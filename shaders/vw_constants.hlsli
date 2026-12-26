@@ -211,6 +211,11 @@ float MaskPresent(int slot)
     return cMaskTints[slot * 2].w;
 }
 
+float MaskHoldsColours(int slot)
+{
+    return cMaskTints[slot * 2 + 1].w;
+}
+
 bool ReflectionFogActive()
 {
     return cReflectionFogRange.w > 0.5;

@@ -68,7 +68,7 @@ public:
     unsigned HeldResources() const;
     int FoamMaskPool() const;
     int UploadedMasks() const;
-    int RequiredMasks() const { return static_cast<int>(m_foamMasks.size()); }
+    int RequiredMasks() const;
     WaterRippleStats RippleStats() const;
     WaterRippleShading RippleShading() const;
     bool RipplesAvailable() const { return m_ripplesAvailable; }
@@ -140,6 +140,7 @@ private:
         bool packed;
         bool present[kPackedFoamMasks];
         IDirect3DTexture9* texture;
+        bool drawn;
     };
 
     struct RegionChunk
@@ -173,6 +174,8 @@ private:
                      double seconds);
     bool FlowDrawn() const { return m_flow && m_flowWindow.anyFlow && m_cfg.waterFlow > 0.0f; }
     void PlanFoamMasks(const WaterData& data);
+    void RequireMasksOf(const WaterPreset& preset);
+    void RequireDrawnMasks(const WaterData& data);
     void EnsureMasks(IDirect3DDevice9* dev);
     void ReleaseMasks();
     const FoamMaskTexture* SingleMask(int32_t index) const;

@@ -7,16 +7,28 @@
 #include <string>
 #include <vector>
 
+constexpr uint32_t kCoverageTexelBytes = 1;
+constexpr uint32_t kColouredTexelBytes = 4;
+constexpr uint32_t kColouredTexelAlpha = 3;
+
 struct WaterMaskLevels
 {
     WaterMask info;
     std::vector<std::vector<uint8_t>> levels;
+    bool coloured = false;
+
+    uint32_t TexelBytes() const { return coloured ? kColouredTexelBytes : kCoverageTexelBytes; }
+    uint8_t Coverage(size_t level, size_t texel) const
+    {
+        return levels[level][coloured ? texel * kColouredTexelBytes + kColouredTexelAlpha : texel];
+    }
 };
 
 struct WaterMaskView
 {
     WaterMask info;
     const uint8_t* const* levels;
+    bool coloured = false;
 };
 
 constexpr int kWaveFoamMaskSlots = 3;

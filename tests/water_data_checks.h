@@ -9,7 +9,6 @@ constexpr float kMeanCoverageTolerance = 0.1f;
 constexpr float kMinimumTintRise = 0.1f;
 constexpr float kGamma = 2.2f;
 constexpr float kChannelMax = 255.0f;
-constexpr uint32_t kMaskSide = 1024;
 constexpr uint32_t kMaskLevels = 11;
 constexpr uint32_t kFoamHigh = 7475833;
 constexpr uint32_t kFoamMid = 7475835;
@@ -17,6 +16,8 @@ constexpr uint32_t kFoamLow = 7475834;
 constexpr uint32_t kFoamRim = 7475836;
 constexpr uint32_t kFoamDepth = 7660147;
 constexpr uint32_t kFoamRiver = 7480794;
+constexpr size_t kGenericMasks = 6;
+constexpr float kDarkestTintRise = 0.005f;
 constexpr int kShoreSlot = static_cast<int>(WaterMaskSlot::ShoreFoam);
 constexpr int kDepthSlot = static_cast<int>(WaterMaskSlot::DepthFoam);
 constexpr uint32_t kSmallMaskSide = 4;
@@ -220,12 +221,13 @@ bool TileMatches(const WaterFftTile* tile, float size, float amplitude, float wi
 
 bool MipChainIsFull(const WaterMaskLevels& mask)
 {
-    if (mask.info.size != kMaskSide || mask.info.mipCount != kMaskLevels || mask.levels.size() != kMaskLevels)
+    if (mask.info.mipCount != mask.levels.size() || mask.levels.empty() ||
+        mask.info.size != 1u << (mask.info.mipCount - 1))
         return false;
-    for (uint32_t level = 0; level < kMaskLevels; ++level)
+    for (uint32_t level = 0; level < mask.info.mipCount; ++level)
     {
-        const size_t side = std::max<size_t>(kMaskSide >> level, 1);
-        if (mask.levels[level].size() != side * side)
+        const size_t side = std::max<size_t>(mask.info.size >> level, 1);
+        if (mask.levels[level].size() != side * side * mask.TexelBytes())
             return false;
     }
     return true;
@@ -269,11 +271,11 @@ WaterMaskLevels WithShiftedLevel(const WaterMaskLevels& mask, size_t level)
     return shifted;
 }
 
-bool TintsBrightenWithCoverage(const WaterMask& info)
+bool TintsBrightenWithCoverage(const WaterMask& info, float minimumRise)
 {
     for (int c = 0; c < 3; ++c)
         if (!(info.tintLow[c] >= 0.0f && info.tintHigh[c] <= 1.0f &&
-              info.tintHigh[c] - info.tintLow[c] >= kMinimumTintRise))
+              info.tintHigh[c] - info.tintLow[c] >= minimumRise))
             return false;
     return true;
 }
@@ -342,6 +344,20 @@ void CheckPresets(const WaterData& data)
           "intensities, foam, flow, roughness and reflection strength are those of WoW Forever's type rows");
 }
 
+void CheckRegionalFoam(const WaterData& data)
+{
+    const std::vector<uint32_t> greenSwamp = {8141225, 8141225, 8141225, 8140736, 8140735, 8140737};
+    const std::vector<uint32_t> brownSwamp = {8166351, 8166351, 8166351, 8166350, 8166349, 8140737};
+    const int green = data.PresetIndexOf(1297);
+    const int brown = data.PresetIndexOf(1313);
+    const int muddy = data.PresetIndexOf(1340);
+    const bool held = green >= 0 && brown >= 0 && muddy >= 0;
+    Check(held && MaskTextures(data, data.Presets()[green]) == greenSwamp &&
+              MaskTextures(data, data.Presets()[brown]) == brownSwamp &&
+              MaskTextures(data, data.Presets()[muddy]) == std::vector<uint32_t>(6, 8343879),
+          "the green and brown swamps and the muddy lakes foam with their own textures");
+}
+
 void CheckTilesAndMasks(const WaterData& data)
 {
     std::vector<uint32_t> tileIds;
@@ -359,26 +375,34 @@ void CheckTilesAndMasks(const WaterData& data)
 
     const std::vector<WaterMaskLevels>& masks = data.Masks();
     std::vector<uint32_t> maskIds;
-    bool full = masks.size() == 6;
+    std::vector<uint32_t> colouredIds;
+    bool full = masks.size() > kGenericMasks;
     bool tinted = full;
     for (const WaterMaskLevels& mask : masks)
     {
+        const bool generic = maskIds.size() < kGenericMasks;
         maskIds.push_back(mask.info.foreverFileDataId);
-        full = full && MipChainIsFull(mask);
-        tinted = tinted && TintsBrightenWithCoverage(mask.info);
+        if (mask.coloured)
+            colouredIds.push_back(mask.info.foreverFileDataId);
+        full = full && MipChainIsFull(mask) && (!generic || mask.info.mipCount == kMaskLevels);
+        tinted = tinted && TintsBrightenWithCoverage(mask.info, generic ? kMinimumTintRise : kDarkestTintRise);
     }
-    Check(maskIds == std::vector<uint32_t>{kFoamHigh, kFoamMid, kFoamLow, kFoamRim, kFoamDepth, kFoamRiver},
-          "the foam masks are the six Elwynn textures, in first-use order");
-    Check(full, "every foam mask is 1024 texels with 11 mip levels down to 1x1");
+    Check(maskIds == std::vector<uint32_t>{kFoamHigh, kFoamMid, kFoamLow, kFoamRim, kFoamDepth, kFoamRiver, 8141225,
+                                           8140736, 8140735, 8140737, 8166351, 8166350, 8166349, 8343879},
+          "the foam masks are the six Elwynn textures, in first-use order, then those of the swamps and muddy lakes");
+    Check(colouredIds == std::vector<uint32_t>{8140736, 8140735, 8166350, 8166349},
+          "the algae and leaves along the swamps' shores and shallows keep their own colours");
+    Check(full, "every foam mask has its mip levels down to 1x1, the generic ones from 1024 texels");
     Check(tinted, "foam mask tints are linear colours in [0, 1] that brighten with coverage");
     if (!full)
         return;
     Check(std::fabs(MeanCoverage(masks[0].levels[0]) - kFoamHighMeanCoverage) <= kMeanCoverageTolerance,
           "foam_high coverage is the BLP alpha channel");
     bool boxFiltered = true;
-    for (const WaterMaskLevels& mask : masks)
-        boxFiltered = boxFiltered && EveryLevelIsBoxFiltered(mask);
-    Check(boxFiltered, "each stored mip level is the 2x2 box filter of the level above, down to 1x1");
+    for (size_t index = 0; index < kGenericMasks; ++index)
+        boxFiltered = boxFiltered && EveryLevelIsBoxFiltered(masks[index]);
+    Check(boxFiltered,
+          "each stored mip level of the generic masks is the 2x2 box filter of the level above, down to 1x1");
     Check(!EveryLevelIsBoxFiltered(WithShiftedLevel(masks[0], kShiftedMaskLevel)),
           "the mip check catches a foam mask whose level 3 is shifted by a texel with its mean kept");
 }
@@ -537,6 +561,7 @@ void CheckWaterData(const std::wstring& outDir, const std::string& waterDataPath
         return;
     CheckPresets(data);
     CheckTilesAndMasks(data);
+    CheckRegionalFoam(data);
 
     const std::vector<uint8_t> original = ReadBytes(waterDataPath);
     Check(original.size() > sizeof(FileHeader), "water data bytes are available for malformed-file checks");

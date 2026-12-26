@@ -328,7 +328,7 @@ uint32_t MipSide(uint32_t size, uint32_t level)
     return side ? side : 1;
 }
 
-bool FillMaskLevel(IDirect3DTexture9* texture, UINT level, const std::vector<uint8_t>& texels, uint32_t side,
+bool FillMaskLevel(IDirect3DTexture9* texture, UINT level, const WaterMaskLevels& mask, uint32_t side,
                    bool luminance)
 {
     D3DLOCKED_RECT locked = {};
@@ -336,11 +336,12 @@ bool FillMaskLevel(IDirect3DTexture9* texture, UINT level, const std::vector<uin
         return false;
     for (uint32_t y = 0; y < side; ++y)
     {
-        const uint8_t* source = texels.data() + static_cast<size_t>(y) * side;
+        const size_t rowBytes = static_cast<size_t>(side) * mask.TexelBytes();
+        const uint8_t* source = mask.levels[level].data() + y * rowBytes;
         auto* row = static_cast<uint8_t*>(locked.pBits) + static_cast<size_t>(y) * locked.Pitch;
-        if (luminance)
+        if (luminance || mask.coloured)
         {
-            std::memcpy(row, source, side);
+            std::memcpy(row, source, rowBytes);
             continue;
         }
         auto* argb = reinterpret_cast<DWORD*>(row);
@@ -358,7 +359,7 @@ IDirect3DTexture9* CreateMaskStaging(IDirect3DDevice9* dev, const WaterMaskLevel
     if (FAILED(dev->CreateTexture(size, size, levels, 0, format, D3DPOOL_SYSTEMMEM, &staging, nullptr)))
         return nullptr;
     for (UINT level = 0; level < levels; ++level)
-        if (!FillMaskLevel(staging, level, mask.levels[level], MipSide(size, level), format == D3DFMT_L8))
+        if (!FillMaskLevel(staging, level, mask, MipSide(size, level), format == D3DFMT_L8))
         {
             staging->Release();
             return nullptr;
@@ -418,6 +419,8 @@ IDirect3DTexture9* CreateMaskTexture(IDirect3DDevice9* dev, const WaterMaskLevel
     const UINT size = mask.info.size;
     for (D3DFORMAT format : {D3DFMT_L8, D3DFMT_A8R8G8B8})
     {
+        if (mask.coloured && format == D3DFMT_L8)
+            continue;
         IDirect3DTexture9* texture = nullptr;
         if (FAILED(dev->CreateTexture(size, size, levels, 0, format, D3DPOOL_DEFAULT, &texture, nullptr)))
             continue;
@@ -836,7 +839,7 @@ void WaterRenderer::PlanFoamMasks(const WaterData& data)
         for (const FoamMaskTexture& mask : m_foamMasks)
             if (mask.packed == packed && std::equal(std::begin(sources), std::end(sources), mask.sources))
                 return;
-        FoamMaskTexture mask = {{sources[0], sources[1], sources[2], sources[3]}, packed, {}, nullptr};
+        FoamMaskTexture mask = {{sources[0], sources[1], sources[2], sources[3]}, packed, {}, nullptr, false};
         m_foamMasks.push_back(mask);
     };
     for (const WaterPreset& preset : data.Presets())
@@ -855,6 +858,38 @@ void WaterRenderer::PlanFoamMasks(const WaterData& data)
     m_masksPlanned = true;
 }
 
+void WaterRenderer::RequireMasksOf(const WaterPreset& preset)
+{
+    const PackedFoamSources sources = PackedSourcesOf(preset);
+    for (FoamMaskTexture& mask : m_foamMasks)
+    {
+        const bool used = mask.packed
+                              ? std::equal(std::begin(sources.masks), std::end(sources.masks), mask.sources)
+                              : mask.sources[0] == preset.masks[kShoreFoamSlot] ||
+                                    mask.sources[0] == preset.masks[kDepthFoamSlot];
+        if (!used || mask.drawn)
+            continue;
+        mask.drawn = true;
+        m_masksUploaded = false;
+    }
+}
+
+void WaterRenderer::RequireDrawnMasks(const WaterData& data)
+{
+    for (int index = 1; index < kWaterClassCount; ++index)
+        if (const WaterPreset* preset = m_draws[index] ? data.Preset(static_cast<WaterClass>(index)) : nullptr)
+            RequireMasksOf(*preset);
+    for (size_t index = 0; index < data.Presets().size() && index < kMaxRegionPresets; ++index)
+        if (m_regionPresets & (1u << index))
+            RequireMasksOf(data.Presets()[index]);
+}
+
+int WaterRenderer::RequiredMasks() const
+{
+    return static_cast<int>(std::count_if(m_foamMasks.begin(), m_foamMasks.end(),
+                                          [](const FoamMaskTexture& mask) { return mask.drawn; }));
+}
+
 void WaterRenderer::EnsureMasks(IDirect3DDevice9* dev)
 {
     const WaterData& data = GlobalWaterData();
@@ -863,6 +898,7 @@ void WaterRenderer::EnsureMasks(IDirect3DDevice9* dev)
         PlanFoamMasks(data);
         m_maskRevision = data.Revision();
     }
+    RequireDrawnMasks(data);
     if (m_masksUploaded)
         return;
     if (m_maskRetryPasses > 0)
@@ -873,6 +909,8 @@ void WaterRenderer::EnsureMasks(IDirect3DDevice9* dev)
     int uploaded = 0;
     for (FoamMaskTexture& mask : m_foamMasks)
     {
+        if (!mask.drawn)
+            continue;
         if (!mask.texture && mask.packed)
         {
             const WaterPackedMask packed = PackFoamMasks(data.Masks(), mask.sources);
@@ -1145,7 +1183,6 @@ bool WaterRenderer::Begin(IDirect3DDevice9* dev, const SceneDepth& depth, const 
         ReleaseTargets();
         return Skip("view matrix not invertible");
     }
-    EnsureMasks(dev);
 
     if (LogEnabled(LogLevel::Info))
         m_gpuTimer.Begin(dev);
@@ -1511,7 +1548,8 @@ void WaterRenderer::FillClassConstants(ShadingConstants& c, const WaterPreset& p
         ClampedTint(info.tintLow, low);
         ClampedTint(info.tintHigh, high);
         c.maskTints[slot * 2] = {low[0], low[1], low[2], 1.0f};
-        c.maskTints[slot * 2 + 1] = {high[0], high[1], high[2], 0.0f};
+        const bool ownColours = slot >= kWaveFoamMaskSlots && data.Masks()[mask].coloured;
+        c.maskTints[slot * 2 + 1] = {high[0], high[1], high[2], ownColours ? 1.0f : 0.0f};
     }
 }
 
@@ -1861,6 +1899,7 @@ bool WaterRenderer::ShadeTaggedWater(IDirect3DDevice9* dev, const SceneDepth& de
     const double seconds = WaterSeconds();
     EnsureRegionMap(dev);
     m_regionPresets = RegionPresetsInView();
+    EnsureMasks(dev);
     const bool wavesPrepared = PrepareWaves(dev);
     BuildReflectionFog();
     CaptureClientState();

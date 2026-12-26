@@ -897,7 +897,7 @@ linear colour). Its liquid presets and FFT tiles are then replaced by those of b
 had changed since, and the water type of each map chunk is written to `data/watertypes.bin`:
 
 ```powershell
-python -I tools/convert_forever_water_types.py <folder with the water type bake> data/waterdata.bin data/watertypes.bin
+python tools/convert_forever_water_types.py <water type bake> <foam textures> data/waterdata.bin data/watertypes.bin
 ```
 
 The bake holds Forever's own GPU rows of its 27 water types, so the mapping of the table's fields is no longer inferred.
@@ -920,10 +920,15 @@ bits; the class stays in the lower three. The shading then runs once per class f
 per type for the others. River chunks (1288) take the client's river class, every other type the lake class. The type of
 the camera's chunk colours the medium under water.
 
-Types 1297 and 1313 (swamps) and 1340 (dirty lake) use foam textures that are not at hand; they take the generic lake's
-foam with their own colours. `WaterDebugView=5` paints every type in a colour of its own, and the log's `water gpu` line
-names the types in view (`regional types 1297+1325`). The table lines up with the river flow maps: 2013 of 2404 moving
-chunks have an entry, against 724 at most when its rows or columns are flipped or swapped.
+Types 1297 and 1313 (green and brown swamps) and 1340 (muddy lakes) foam with eight textures of their own, added to
+`waterdata.bin` after the generic six. The swamps' shore and shallow textures hold algae, duckweed and lily pads of many
+colours; where the fitted tint misses the texels' colours by more than a quarter of their mean, the texture keeps them
+(BGRA, coverage in alpha) and the shading reads them from it. A wave mask smaller than the rapids mask is enlarged to it
+when both are packed into one texture, and a texture is uploaded the first time a water that needs it is drawn.
+
+`WaterDebugView=5` paints every type in a colour of its own, and the log's `water gpu` line names the types in view
+(`regional types 1297+1325`). The table lines up with the river flow maps: 2013 of 2404 moving chunks have an entry,
+against 724 at most when its rows or columns are flipped or swapped.
 
 ### River flow
 
@@ -1693,8 +1698,8 @@ choice, also `ClassicPhase=1` and `Temporal=0.97`, which ends the sky dithering 
 | `WaterQuality` | 2 | 1 128² waves, sky reflections only; 2 256², scene reflections; 3 256², finer reflections |
 | `WaterWaves` | 1 | Wave height 0..2; 0 = flat water |
 | `WaterWind` | 2 | Wind driving the waves, 0.5..10 |
-| `WaterFoam` | 1 (shipped 0.6) | Foam strength of the sea 0..2 |
-| `WaterRiverFoam` | 1 (shipped 1.5) | Foam strength of rivers, lakes and indoor water 0..4. Forever's sea foams up to 15 yd of depth and its rivers up to 1 yd, so one strength cannot suit both |
+| `WaterFoam` | 1 (shipped 0.8) | Foam strength of the sea 0..2 |
+| `WaterRiverFoam` | 1 | Foam strength of rivers, lakes and indoor water 0..4. Forever's sea foams up to 15 yd of depth and its rivers up to 1 yd, so one strength cannot suit both |
 | `WaterReflections` | 1 | Reflection strength 0..2 |
 | `WaterReflectionWaviness` | 0.35 | How far the wave slope bends the reflection rays 0..1; 0 = a mirror, 1 = the full wave normal. It leaves the waves alone, unlike `WaterWaves`; first labelled "Reflection distortion", renamed after the owner took it for a second wave height (2026-11-25), and not "ripple" because `WaterRipples` are the units' wakes |
 | `WaterSpecular` | 1 | Sun or moon glint 0..4 |

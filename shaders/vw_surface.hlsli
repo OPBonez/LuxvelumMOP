@@ -251,7 +251,10 @@ float4 TintedFoam(int slot, float maskCoverage)
 
 float4 FoamLayer(sampler2D mask, int slot, float2 uv, float2 dx, float2 dy)
 {
-    return TintedFoam(slot, tex2Dgrad(mask, uv, dx, dy).r);
+    float4 texel = tex2Dgrad(mask, uv, dx, dy);
+    float ownColours = MaskHoldsColours(slot);
+    float4 tinted = TintedFoam(slot, lerp(texel.r, texel.a, ownColours));
+    return float4(lerp(tinted.rgb, GammaToLinear(texel.rgb), ownColours), tinted.a);
 }
 
 float FoamFade(float distance, float fadeDistance)

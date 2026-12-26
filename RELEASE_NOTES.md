@@ -8,3 +8,4 @@
 - **Separate foam for rivers.** Sea foam and river foam now have their own sliders.
 - **Water by region.** Lakes, rivers and swamps of Kalimdor and the Eastern Kingdoms take the colours, clarity, waves
   and reflections that WoW Forever gives each place, and all water uses its newer values.
+- **Swamps.** Algae, duckweed and lily pads float on the water of swamps, and muddy lakes have muddy foam.

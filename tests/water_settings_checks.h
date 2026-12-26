@@ -95,10 +95,10 @@ bool SameWaterSettings(const Config& a, const Config& b)
 Config ShippedWaterTuning()
 {
     Config tuned;
-    tuned.waterWaves = 0.5f;
+    tuned.waterWaves = 1.0f;
     tuned.waterWind = 1.0f;
-    tuned.waterFoam = 0.6f;
-    tuned.waterRiverFoam = 1.5f;
+    tuned.waterFoam = 0.8f;
+    tuned.waterRiverFoam = 1.0f;
     tuned.waterReflections = 1.0f;
     tuned.waterSpecular = 1.5f;
     tuned.waterMoonGlint = 4.8f;
@@ -167,9 +167,9 @@ void CheckShippedWaterSettings(const std::wstring& shippedIni)
           "WaterRipples defaults to 0.5 in the code and the shipped INI carries the owner's 0.5, and the water under "
           "water is on at its own light by default");
     const std::vector<std::string> lines = IniLines(ReadText(shippedIni));
-    const char* const shippedLines[] = {"Water=1",           "WaterQuality=2",   "WaterWaves=0.5",
-                                        "WaterWind=1",       "WaterFoam=0.6",    "WaterReflections=1",
-                                        "WaterRiverFoam=1.5",
+    const char* const shippedLines[] = {"Water=1",           "WaterQuality=2",   "WaterWaves=1",
+                                        "WaterWind=1",       "WaterFoam=0.8",    "WaterReflections=1",
+                                        "WaterRiverFoam=1",
                                         "WaterReflectionWaviness=0.35", "WaterGlintWidth=4.15",
                                         "WaterSpecular=1.5", "WaterMoonGlint=4.8", "WaterClarity=1",
                                         "WaterZoneColors=0.8", "WaterFlow=1",      "WaterRipples=0.5",
@@ -393,7 +393,7 @@ void CheckSettingChangesLogged(const std::wstring& outDir, const std::wstring& s
     const std::string text = logged();
     std::printf("%s", text.c_str());
     Check(reloaded &&
-              runtime_cost::HasLine(text, "settings from Luxvelum.ini: Density 1 -> 2.5, WaterFoam 0.6 -> 1.5"),
+              runtime_cost::HasLine(text, "settings from Luxvelum.ini: Density 1 -> 2.5, WaterFoam 0.8 -> 1.5"),
           "an INI reload logs the changed keys with their old and new values");
     Check(quietWhileEditing && CountOf(text, "settings: WaterWind 1 -> 4") == 1 &&
               CountOf(text, "WaterWind 1 -> 3") == 0,
