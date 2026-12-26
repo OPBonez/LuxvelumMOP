@@ -637,12 +637,21 @@ AuthoredNoise FogData::UnpackNoise(const Layer& layer)
     return noise;
 }
 
-void FogData::KeepClearLayersWhereStormHasNoFogKeys(const ConditionFog& clearFog, ConditionFog& stormFog)
+void FogData::FillMissingLayers(const ConditionFog& source, ConditionFog& fog)
 {
-    if (stormFog.layerCount > 0)
+    if (fog.layerCount > 0)
         return;
-    stormFog.layerCount = clearFog.layerCount;
-    std::copy(std::begin(clearFog.layers), std::end(clearFog.layers), std::begin(stormFog.layers));
+    fog.layerCount = source.layerCount;
+    std::copy(std::begin(source.layers), std::end(source.layers), std::begin(fog.layers));
+}
+
+FogData::ConditionFog FogData::MapWideFog(int mapId, float halfMinuteOfDay,
+                                          const LightParamsSelection& selection) const
+{
+    for (const Light& light : m_lights)
+        if (light.mapId == mapId && IsMapWide(light))
+            return LightConditionFog(light, halfMinuteOfDay, selection);
+    return {};
 }
 
 FogData::ConditionFog FogData::LightConditionFog(const Light& light, float halfMinuteOfDay,
@@ -651,12 +660,14 @@ FogData::ConditionFog FogData::LightConditionFog(const Light& light, float halfM
     const int effectSlot = selection.screenEffectSlot;
     if (effectSlot >= 0 && effectSlot < kLightParamsSlots && light.paramsBySlot[effectSlot] != 0)
         return ParamsCondition(FindParams(light.paramsBySlot[effectSlot]), halfMinuteOfDay);
-    const ConditionFog clearFog = ParamsCondition(FindParams(light.paramsBySlot[kClearSlot]), halfMinuteOfDay);
+    const int clearSlot = selection.underWater ? kClearUnderWaterSlot : kClearSlot;
+    const int stormSlot = selection.underWater ? kStormUnderWaterSlot : kStormSlot;
+    const ConditionFog clearFog = ParamsCondition(FindParams(light.paramsBySlot[clearSlot]), halfMinuteOfDay);
     const float storm = std::clamp(selection.stormBlend, 0.0f, 1.0f);
-    if (storm <= 0.0f || light.paramsBySlot[kStormSlot] == 0)
+    if (storm <= 0.0f || light.paramsBySlot[stormSlot] == 0)
         return clearFog;
-    ConditionFog stormFog = ParamsCondition(FindParams(light.paramsBySlot[kStormSlot]), halfMinuteOfDay);
-    KeepClearLayersWhereStormHasNoFogKeys(clearFog, stormFog);
+    ConditionFog stormFog = ParamsCondition(FindParams(light.paramsBySlot[stormSlot]), halfMinuteOfDay);
+    FillMissingLayers(clearFog, stormFog);
     return BlendConditions(clearFog, stormFog, storm);
 }
 
@@ -739,11 +750,15 @@ bool FogData::Resolve(int mapId, const float* position, float dayFraction, const
     DirectLightBlend directLight;
     GlowBlend glow;
     GradingBlend grading = {};
+    const ConditionFog waterOfTheMap =
+        selection.underWater ? MapWideFog(mapId, halfMinuteOfDay, selection) : ConditionFog{};
     for (int i = 0; i < blend.count; ++i)
     {
         const Light& light = *blend.lights[i].light;
         const float weight = blend.lights[i].weight / out.coverage;
-        const ConditionFog condition = LightConditionFog(light, halfMinuteOfDay, selection);
+        ConditionFog condition = LightConditionFog(light, halfMinuteOfDay, selection);
+        if (selection.underWater)
+            FillMissingLayers(waterOfTheMap, condition);
         glow.Add(condition.glow, condition.glowPresence, weight);
         grading.Add(condition.grading, weight);
         out.lightIds[out.lightCount] = light.id;

@@ -85,6 +85,10 @@ constexpr int kLowQuality = 1;
 constexpr int kSkyReflectionsOnlyVariant = 0;
 constexpr int kMaskUploadRetryPasses = 60;
 constexpr float kReflectionFogActive = 1.0f;
+constexpr float kLiquidMaterialLight = 2.45f;
+constexpr float kLiquidMaterialSun = 0.5f;
+constexpr float kFullHalo = 1.0f;
+constexpr double kUnderwaterLightLogSeconds = 5.0;
 constexpr int kFftResolutionLow = 128;
 constexpr int kFftResolution = 256;
 constexpr int kFftReferenceResolution = 256;
@@ -273,6 +277,26 @@ bool BuildCommonConstants(const FrameInputs& in, const D3DSURFACE_DESC& depthDes
     std::memcpy(common, rows, sizeof(rows));
     std::memcpy(common[4], viewToWorld, sizeof(viewToWorld));
     return true;
+}
+
+Config UnderwaterFogSettings(const Config& cfg)
+{
+    Config water;
+    water.colorSpace = cfg.colorSpace;
+    water.classicPhase = cfg.classicPhase;
+    water.classicNoise = cfg.classicNoise;
+    water.maxDistance = cfg.maxDistance;
+    water.density = std::max(cfg.underwaterDensity, 0.0f);
+    water.sunScatter = std::max(cfg.underwaterSun, 0.0f);
+    water.moonScatter = std::max(cfg.underwaterSun, 0.0f);
+    water.stockFog = 0;
+    water.interiorAware = cfg.interiorAware;
+    water.interiorDensity = 1.0f;
+    water.azerothSkyColor = 0.0f;
+    water.outlandSkyColor = 0.0f;
+    water.northrendSkyColor = 0.0f;
+    water.tbcStartSkyColor = 0.0f;
+    return water;
 }
 
 float Saturate(float x)
@@ -1645,7 +1669,65 @@ void WaterRenderer::BuildReflectionFog()
                              GlobalFogData().Resolve(m_in.mapId, m_in.camPos, m_in.dayFraction, m_in.lightParams,
                                                      authored);
     const FogParams fog = WithMeanNoise(BuildFogParams(m_in, m_cfg, hasAuthored ? &authored : nullptr));
-    const float exposure = fog.authored ? m_cfg.classicExposure : m_cfg.exposure;
+    UploadReflectionFog(fog, fog.authored ? m_cfg.classicExposure : m_cfg.exposure);
+}
+
+bool WaterRenderer::BuildUnderwaterFog()
+{
+    m_reflectionFog = {};
+    LightParamsSelection selection = m_in.lightParams;
+    selection.underWater = true;
+    AuthoredFog authored = {};
+    const bool hasFog =
+        m_cfg.dataMode == 1 &&
+        GlobalFogData().Resolve(m_in.mapId, m_in.camPos, m_in.dayFraction, selection, authored) &&
+        authored.layerCount > 0;
+    NoteUnderwaterFog(hasFog ? &authored : nullptr);
+    if (!hasFog)
+        return false;
+    FrameInputs in = m_in;
+    in.zoneHalo.sun = kFullHalo;
+    in.zoneHalo.moon = kFullHalo;
+    UploadReflectionFog(WithMeanNoise(BuildFogParams(in, UnderwaterFogSettings(m_cfg), &authored)),
+                        std::max(m_cfg.underwaterBrightness, 0.0f));
+    return true;
+}
+
+void WaterRenderer::NoteUnderwaterFog(const AuthoredFog* authored)
+{
+    int strongest = 0;
+    for (int i = 1; authored && i < authored->lightCount; ++i)
+        if (authored->lightWeights[i] > authored->lightWeights[strongest])
+            strongest = i;
+    const uint32_t light = authored && authored->lightCount > 0 ? authored->lightIds[strongest] : 0;
+    const double now = QpcSeconds();
+    if (light == m_loggedUnderwaterLight ||
+        (m_underwaterLightLogged >= 0.0 && now - m_underwaterLightLogged < kUnderwaterLightLogSeconds))
+        return;
+    m_loggedUnderwaterLight = light;
+    m_underwaterLightLogged = now;
+    if (!authored)
+    {
+        VF_LOG_INFO("under water: no light of map %d holds fog for the water; the liquid's own colours are drawn",
+                    m_in.mapId);
+        return;
+    }
+    char layers[kSummaryTextSize] = {};
+    for (int i = 0; i < authored->layerCount; ++i)
+    {
+        const AuthoredLayer& layer = authored->layers[i];
+        const size_t used = std::strlen(layers);
+        std::snprintf(layers + used, sizeof(layers) - used, "%s%.2f from %.0f yd", used ? ", " : "", layer.density,
+                      layer.start);
+    }
+    const AuthoredLayer& ground = authored->layers[authored->layerCount - 1];
+    VF_LOG_INFO("under water: fog of light %u (%.0f%% of %d lights), densities %s; colour of the last %.2f %.2f %.2f",
+                light, authored->lightWeights[strongest] * 100.0f, authored->lightCount, layers, ground.emissive[0],
+                ground.emissive[1], ground.emissive[2]);
+}
+
+void WaterRenderer::UploadReflectionFog(const FogParams& fog, float exposure)
+{
     auto linearScattered = [&fog, exposure](const float* rgb) {
         float out[3];
         for (int c = 0; c < 3; ++c)
@@ -1727,14 +1809,15 @@ bool WaterRenderer::ShadeUnderwater(IDirect3DDevice9* dev, const SceneDepth& dep
     dev->SetRenderTarget(1, nullptr);
     SetPassState(dev);
     CopyLinearDepth(dev, depth.texture, m_sceneDepth);
-    DrawUnderwaterMedium(dev, m_saved.colour[0], *preset, waterClass);
+    const bool zoneFog = BuildUnderwaterFog();
+    DrawUnderwaterMedium(dev, m_saved.colour[0], *preset, waterClass, zoneFog);
     RestoreTargets(dev);
     m_wavesSimulated = false;
     return true;
 }
 
 void WaterRenderer::DrawUnderwaterMedium(IDirect3DDevice9* dev, IDirect3DSurface9* target, const WaterPreset& preset,
-                                         WaterClass waterClass)
+                                         WaterClass waterClass, bool zoneFog)
 {
     const D3DVIEWPORT9& vp = m_in.viewport;
     const RECT world = ViewportRect(vp);
@@ -1751,9 +1834,10 @@ void WaterRenderer::DrawUnderwaterMedium(IDirect3DDevice9* dev, IDirect3DSurface
     BindClassTextures(dev, preset);
     ShadingConstants constants;
     FillClassConstants(constants, preset, waterClass, WaterSeconds());
-    constants.glintShadow.z = std::max(m_cfg.underwaterLight, 0.0f);
+    constants.reflectionFog = m_reflectionFog;
+    constants.glintShadow.z = zoneFog ? 1.0f : std::max(m_cfg.underwaterBrightness, 0.0f) * kLiquidMaterialLight;
     constants.glintShadow.w = std::max(m_in.liquidDepthBelow, 0.0f);
-    constants.rippleFade.w = std::max(m_cfg.underwaterSun, 0.0f);
+    constants.rippleFade.w = std::max(m_cfg.underwaterSun, 0.0f) * kLiquidMaterialSun;
     dev->SetPixelShaderConstantF(kShadingFirstConstant, &constants.light.x, sizeof(constants) / sizeof(Float4));
     DrawFullscreenTriangle(dev);
 }

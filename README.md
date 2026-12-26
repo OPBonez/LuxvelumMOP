@@ -77,10 +77,11 @@ fog lights that flickered or went out:
   and reflections of the scene with the sky as a fallback. The zone's own water colours can tint it
   (`WaterZoneColors`). The rivers of Kalimdor and the Eastern Kingdoms flow downstream, rougher and foaming where they
   run fast (`WaterFlow`). Magma, slime and custom non-water liquids keep the client's look.
-- **Water under water** (`UnderwaterMedium`): with the camera in a lake, river, the sea or an indoor pool, the water
-  itself absorbs the scene with distance and scatters the sun, moon and sky light in its place, with the colours of
-  that liquid's modern water (`UnderwaterLight`, the glow around the sun or moon `UnderwaterSun`), and the surface
-  seen from below moves with its waves, a mirror of the water below that darkens at grazing angles.
+- **Water under water** (`UnderwaterMedium`): with the camera in a lake, river, the sea or an indoor pool, the scene
+  fades with distance into the water, which has the colour and density WoW Forever gives it in each zone and at each
+  time of day (`UnderwaterDensity`, `UnderwaterBrightness`, `UnderwaterSun`). The surface seen from below moves with
+  its waves, a mirror of the water below that darkens at grazing angles. Rain and snow stay above the surface, and the
+  old client's screen blur is left out (`UnderwaterBlur`).
   Players, creatures, pets and mounts that wade or swim drag a V-shaped wake and stir the water as they start and
   stop (`WaterRipples`), in place of the client's flat splash and wake sprites (`WaterClientSplashes`).
 - **Multisampling**: the game's Multisampling option is kept where the DLL can copy the multisampled depth
@@ -530,25 +531,47 @@ wrongly fogged.
 
 **Water under water.** Under water the client keeps the day/night fog and lighting of the place: `[0xCD8794]` holds the
 LiquidType id of the camera's liquid (`0x790A58 A3 94 87 CD 00`, compared against the LiquidType id range at
-`0x7909F3`-`0x790A0E`), and the light blend `0x7F3230` uses that liquid's own `LightID` (`+0x28`, `0x7F3280 39 7B 28`)
-only while `[0xD39008]` is set (`0x7F3286`). The owner's log of 2026-12-09 shows the stock fog under water equal to the
+`0x7909F3`-`0x790A0E`), and the light blend `0x7F3230` uses that liquid's own `LightID` (`+0x28`, `0x7F3280 39 7B 28`),
+which only magma and slime have. The owner's log of 2026-12-09 shows the stock fog under water equal to the
 fog above (Loch Modan `FF060E1C` from 104 to 661 yd, Sunstrider Isle `FF161626` from 64 to 1057 yd). The screen effect
 blurs a third of the screen while the camera is in liquid (`0x4F8807 C6 45 FF 54`). So at night the scene under water
 was nearly black (Ashenvale), and `Underwater=1` drew the fog of the air, so a lake looked like air with no surface
-above. WoW Forever draws the water as a medium. With `UnderwaterMedium=1` the fog of the air is not drawn under water,
-whatever `Underwater` says, and after the world the water renderer copies the scene and its depth and draws one
-full-screen pass (`vw_underwater.hlsl`): the stock fog is undone with the frame's stock fog colour and range, as on the
-surface, then each pixel keeps `exp(-absorption · d)` of the scene, d its distance in yards, and takes `(1 −
-transmittance)` of the medium's colour, from the preset's bottom scattering colour looking down to its top colour
-looking up, lit by the sky light and the sun or moon through the surface, times `UnderwaterLight`. The sun or moon
-shines along its refracted direction (its horizontal part divided by n = 1.333), dimmed by `exp(-absorption · depth /
-cos)` over the water above the camera, with the preset's phase capped at 6 times the isotropic light and scaled by
-`UnderwaterSun`, so its glow no longer floods the view while the sky light stays. The absorption, colours, phase,
-`WaterClarity` and `WaterZoneColors` are those of the modern water of the camera's liquid: its LiquidType id indexes the
-liquid settings bank (`[0xD43B1C]`), whose entry is classified as the water draws are; when that fails, the class most
-drawn in the frame's liquid pass, which the client still runs under water for the surface it sees from below, and the
-last class seen stays (a lake until one is). Each dive logs `under water: the <class> medium is drawn` with the stock
-fog, and skips are logged as `under water: the water medium was skipped`.
+above. With `UnderwaterMedium=1` the fog of the air is not drawn under water, whatever `Underwater` says, and after the
+world the water renderer copies the scene and its depth and draws one full-screen pass (`vw_underwater.hlsl`): the stock
+fog is undone with the frame's stock fog colour and range, as on the surface, then each pixel is seen through the water
+up to it.
+
+WoW Forever has no separate medium for that. With the camera in liquid it evaluates its volumetric fog from the light
+params in slot 1 of each light (slot 3 in a storm) instead of slot 0 (and 2), and nothing of the water material but the
+surface's own absorption is used below it. Those params are in `fogdata.bin`: most lights hold a fog for their water,
+5 to 13 times as dense as their air's near the ground in the zones compared, green in Loch Modan, teal in the Wetlands,
+brown in the Swamp of Sorrows, thin in Dun Morogh, and it follows the time of day. `FogData::Resolve` takes these slots
+with `LightParamsSelection::underWater`, with the light blend of the air. 50 of the 211 lights of the Eastern Kingdoms
+and Kalimdor point at old light params without fog; Forever draws none there, while the DLL gives them the underwater
+fog of their map's own light, so no lake is left without water. The pass walks each ray in six steps, growing with
+distance, through the closed form the fog of reflections uses, with the noise at its mean. The fog settings of the air
+do not apply: `UnderwaterDensity` scales the density, `UnderwaterBrightness` the colour and `UnderwaterSun` the light of
+the sun or moon in it. On maps without such data (the Classic dungeons, custom maps, `DataMode=0`) the pass keeps the
+medium of builds up to v1.5.2, made from the surface material of the camera's liquid: `exp(-absorption · d)` of the
+scene and `(1 − transmittance)` of the scattering colour, lit by the sky and the sun through the surface, at 2.45 times
+the light and half the sun glow, the owner's settings of then. That medium was drawn everywhere before 2026-12-26, a
+guess from the material that gave every lake of a type the same colour.
+
+The class of the camera's liquid, for the waves of the surface above and for that medium, comes from its LiquidType id,
+which indexes the liquid settings bank (`[0xD43B1C]`), whose entry is classified as the water draws are; when that
+fails, the class most drawn in the frame's liquid pass, which the client still runs under water for the surface it sees
+from below, and the last class seen stays (a lake until one is). Each dive logs `under water: the <class> medium is
+drawn` with the stock fog, `under water: fog of light <id>` names the strongest light and its densities, and skips are
+logged as `under water: the water medium was skipped`.
+
+Three smaller parts follow Forever as well. The colour grading takes the curve of the same underwater params, where it
+was off under water before. The glow composite's blur, a third of the screen while the camera is in liquid, is zeroed in
+the pass colour the client has just written (only while it holds the client's own 0x54, so a drunk character's stronger
+blur stays; `UnderwaterBlur=1` keeps it): Forever's under-water passes hold no blur. And the client's weather call of
+the under-water branch is skipped, since Forever hides rain and snow below the surface. Forever ships shaders for caustics
+and sun shafts under water, but no setting of its client reaches them, and it darkens the screen's edges by a mask
+texture and up to a hundredth per yard of depth, which the DLL leaves out for want of the texture. The darkening of the
+fog and of the lights with depth in the ocean needs nothing: the 3.3.5 client has it (see Under-water light).
 
 The surface seen from below comes from the camera's depth under it: `0x7909B9`-`0x7909C2` (`D9 45 F8 D8 25 64 8F CD 00
 D9 1D 90 87 CD 00`) stores the liquid level the client found at the camera minus the camera height (`0xCD8F64`, the z of
@@ -1259,6 +1282,15 @@ Engine notes behind the code:
   uses it instead (`0x7F346F`). `0x7ECEC0` stores it from the current `ScreenEffect` row (`+0x1C`, called at
   `0x4F712D`; values above 7 become −1) and `0x7ECEE0` clears it. In CoA's `ScreenEffect.dbc` the ghost effect
   (ID 1) and the other death-style effects use slot 4; a few event effects force slots 0, 1, 2, 3 or 5.
+- Under-water light. `0x7F3230` reads the camera's liquid row from the LiquidType bank (`0x7F3269`) and, when its
+  `MaxDarkenDepth` (`+0x18`, `0x7F3352 D8 53 18`) is above zero, scales the fog colour `[0xD38B8C]`, the ambient
+  `[0xD38CAC]` and the direct light `[0xD38CA8]` by `1 + (x − 1)·k` through `0x7ED790`, with x = 1 − depth/max and k the
+  row's fog, ambient and direct intensities (`+0x1C` `0x7F3661 D9 43 1C`, `+0x20` `0x7F3664 D9 43 20`, `+0x24` `0x7F366A
+  D9 43 24`). `[0xD39008]` is the number of the map's lights.
+- Under-water weather. `0x4F91AB` (`E8 80 5E 28 00`) calls `0x77F030` (`8B 0D 44 75 CD 00 E9 15 DA 00 00`), which draws
+  the rain, snow and sand of `0x78CA50` (`0x78AE20`, `0x78BA60`, `0x78C3E0`), takes no arguments and returns nothing
+  used. The same function runs above water from `0x4F9175`, which is left alone. The particles that float in the water come
+  from `0x77F9D0` (`0x4F91EA`) and stay.
 - Current map. The world-transfer loading screen `0x40AD50` (`LoadingScreen.cpp`) stores its map argument in
   `[0xAB63BC]` (`0x40AD56`, `A3 BC 63 AB 00`); `0x40AE0A` and `0x40AECF` set it to −1. In-game logs show map 0 in Elwynn
   Forest. The `farclip` CVar setter `0x780800` reads the map it passes to the clamp from `[0xADFBC4]` (`0x780803`,
@@ -1734,9 +1766,11 @@ choice, also `ClassicPhase=1` and `Temporal=0.97`, which ends the sky dithering 
 | `WaterFlow` | 1 | How fast the rivers of Kalimdor and the Eastern Kingdoms flow 0..2; 0 = still rivers, 1 = as in the modern client. Needs `Data\Luxvelum\waterflow.bin` |
 | `WaterRipples` | 0.5 | Wakes of units in the water 0..2; 0 = no unit reads and no ripple simulation |
 | `WaterClientSplashes` | 0 | 1 keeps the client's splash and wake sprites; 0 hides them for all units while wakes run |
-| `UnderwaterMedium` | 1 | Under water, the water absorbs and scatters the light with its modern colours; 0 = the client's fog under water |
-| `UnderwaterLight` | 1 | Sun, moon and sky light the water scatters under water 0..8; 1 = the modern water's own |
-| `UnderwaterSun` | 1 | Glow around the sun or moon under water 0..4, on top of `UnderwaterLight`; 0 = none |
+| `UnderwaterMedium` | 1 | Under water, draw the water with the colour and density WoW Forever gives it in each zone; 0 = the client's fog under water |
+| `UnderwaterDensity` | 1 | Density of the water under water 0..4; 1 = Forever's |
+| `UnderwaterBrightness` | 1 | Brightness of the water under water 0..4; 1 = Forever's |
+| `UnderwaterSun` | 1 | Light of the sun or moon in the water under water 0..4; 1 = Forever's, 0 = none |
+| `UnderwaterBlur` | 0 | 1 keeps the old client's screen blur under water |
 | `WaterDebugView` | 0 | 1 wave normals, 2 foam, 3 transmittance, 4 reflection, 5 liquid class, 6 ripple height, 7 river flow: its direction as hue, its speed as brightness |
 
 **Glint colour.** The sun's highlight on the water takes the hue of the sun's colour, which tints its disc and the

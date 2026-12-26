@@ -119,6 +119,7 @@ void Attach(HMODULE module)
         PrepareAuthoredNoise();
         InstallTransparentFogHooks();
         InstallCharacterLastHooks();
+        InstallUnderwaterWeatherHook();
         EnableForeverLookOnHookedClient();
     }
     if (engineHooks && InstallWaterHooks())

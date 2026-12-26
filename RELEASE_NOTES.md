@@ -11,3 +11,6 @@
 - **Foam at the shore.** Foam gathers against the ground, rocks and piers and no longer outlines reeds and grass that
   stand in the water.
 - **Swamps.** Algae, duckweed and lily pads float on the water of swamps, and muddy lakes have muddy foam.
+- **Under water by zone.** Under water, each zone now has the water colour and visibility WoW Forever gives it, changing
+  with the time of day: green in Loch Modan, teal in the Wetlands, brown in the Swamp of Sorrows. The screen blur is
+  gone, and rain and snow stay above the surface. New settings: density, brightness and sun under water.

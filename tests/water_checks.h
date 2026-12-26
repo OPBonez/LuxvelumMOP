@@ -1195,11 +1195,11 @@ void CheckWaterMediumUnderWater(BasinClient& client, const Config& base, const I
     dive.underwaterClass = static_cast<int>(WaterClass::Lake);
     const WaterFrameResult lit = client.Render(dive);
     Config dark = on;
-    dark.underwaterLight = 0.0f;
+    dark.underwaterBrightness = 0.0f;
     vf_test_set_config(&dark);
     const WaterFrameResult unlit = client.Render(dive);
     vf_test_set_config(&on);
-    std::printf("     water medium under water: mean luma %.3f lit, %.3f with UnderwaterLight=0, %.3f stock\n",
+    std::printf("     water medium under water: mean luma %.3f lit, %.3f with UnderwaterBrightness=0, %.3f stock\n",
                 MeanLuma(lit.image), MeanLuma(unlit.image), MeanLuma(stock));
     Check(lit.underwater && unlit.underwater && !SameImage(lit.image, stock) &&
               MeanLuma(unlit.image) < MeanLuma(lit.image) && MeanLuma(unlit.image) < MeanLuma(stock),

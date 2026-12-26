@@ -88,7 +88,8 @@ bool SameWaterSettings(const Config& a, const Config& b)
            a.waterClarity == b.waterClarity &&
            a.waterZoneColors == b.waterZoneColors && a.waterFlow == b.waterFlow && a.waterRipples == b.waterRipples &&
            a.waterClientSplashes == b.waterClientSplashes && a.waterDebugView == b.waterDebugView &&
-           a.underwaterMedium == b.underwaterMedium && a.underwaterLight == b.underwaterLight &&
+           a.underwaterMedium == b.underwaterMedium && a.underwaterDensity == b.underwaterDensity &&
+           a.underwaterBrightness == b.underwaterBrightness && a.underwaterBlur == b.underwaterBlur &&
            a.underwaterSun == b.underwaterSun;
 }
 
@@ -106,8 +107,9 @@ Config ShippedWaterTuning()
     tuned.waterClarity = 1.0f;
     tuned.waterZoneColors = 1.0f;
     tuned.waterRipples = 0.5f;
-    tuned.underwaterLight = 2.45f;
-    tuned.underwaterSun = 0.5f;
+    tuned.underwaterDensity = 1.0f;
+    tuned.underwaterBrightness = 1.0f;
+    tuned.underwaterSun = 1.0f;
     return tuned;
 }
 
@@ -163,7 +165,7 @@ void CheckShippedWaterSettings(const std::wstring& shippedIni)
           "the shipped INI's water keys load with its tuned waves, wind, foam, reflections, glint, ripples and light "
           "under water and the built-in defaults of the other water keys");
     Check(Config().waterRipples == 0.5f && store.Get().waterRipples == 0.5f && Config().underwaterMedium &&
-              Config().underwaterLight == 1.0f,
+              Config().underwaterDensity == 1.0f && Config().underwaterBrightness == 1.0f && !Config().underwaterBlur,
           "WaterRipples defaults to 0.5 in the code and the shipped INI carries the owner's 0.5, and the water under "
           "water is on at its own light by default");
     const std::vector<std::string> lines = IniLines(ReadText(shippedIni));
@@ -174,7 +176,8 @@ void CheckShippedWaterSettings(const std::wstring& shippedIni)
                                         "WaterSpecular=1.5", "WaterMoonGlint=4.8", "WaterClarity=1",
                                         "WaterZoneColors=1", "WaterFlow=1",      "WaterRipples=0.5",
                                         "WaterClientSplashes=0",
-                                        "UnderwaterMedium=1", "UnderwaterLight=2.45", "UnderwaterSun=0.5",
+                                        "UnderwaterMedium=1", "UnderwaterDensity=1", "UnderwaterBrightness=1",
+                                        "UnderwaterSun=1", "UnderwaterBlur=0",
                                         "WaterDebugView=0"};
     int found = 0;
     for (const char* shipped : shippedLines)

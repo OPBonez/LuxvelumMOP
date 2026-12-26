@@ -1079,6 +1079,11 @@ bool GroundDepthWanted()
            GlobalConfig().Get().water && WaterWantsGroundDepth(g_worldClient->device());
 }
 
+bool HidesWeatherUnderWater()
+{
+    return !g_failed && !LuxvelumSwitchedOff() && GlobalConfig().Get().underwaterMedium;
+}
+
 bool GodRaySourceWanted()
 {
     return GlobalConfig().Get().godRays > 0.0f;
@@ -1991,6 +1996,12 @@ __declspec(naked) static void ScreenEffectsThunk()
     }
 }
 
+static void __cdecl UnderwaterWeatherThunk()
+{
+    if (!HidesWeatherUnderWater())
+        reinterpret_cast<void(__cdecl*)()>(engine::kWeatherDrawTarget)();
+}
+
 __declspec(naked) static void WaterPassThunk()
 {
     __asm {
@@ -2280,6 +2291,21 @@ void InstallCharacterLastHooks()
     VF_LOG_INFO("opaque M2 list hooks installed at 0x%08X and 0x%08X; the own character is drawn last while god rays "
                 "or water are on",
                 static_cast<unsigned>(kOpaqueFirstListSite), static_cast<unsigned>(kOpaqueSecondListSite));
+}
+
+void InstallUnderwaterWeatherHook()
+{
+    if (!SiteMatches(engine::kUnderwaterWeatherSite, engine::kWeatherDrawTarget) ||
+        !PatchCallSite(engine::kUnderwaterWeatherSite, engine::kWeatherDrawTarget,
+                       reinterpret_cast<const void*>(&UnderwaterWeatherThunk)))
+    {
+        VF_LOG_ERROR("under-water weather hook not installed: the client's call at 0x%08X differs from the 12340 "
+                     "client; rain and snow are drawn under water",
+                     static_cast<unsigned>(engine::kUnderwaterWeatherSite));
+        return;
+    }
+    VF_LOG_INFO("under-water weather hook installed at 0x%08X",
+                static_cast<unsigned>(engine::kUnderwaterWeatherSite));
 }
 
 bool InstallTransparentFogHooks()

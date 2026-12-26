@@ -44,6 +44,7 @@ constexpr unsigned kWaterSceneCopiesHeld = 0x1;
 constexpr unsigned kWaterWaveMapsHeld = 0x2;
 constexpr unsigned kWaterFoamMasksHeld = 0x4;
 constexpr int kWaterFramesBeforeGroundDepthStops = 3;
+constexpr uint32_t kNoLoggedUnderwaterLight = UINT32_MAX;
 constexpr unsigned kWaterRippleMapsHeld = 0x8;
 
 class WaterRenderer
@@ -216,13 +217,16 @@ private:
     void ShadeClasses(IDirect3DDevice9* dev, IDirect3DSurface9* target, IDirect3DSurface9* depthSurface,
                       double seconds);
     void DrawUnderwaterMedium(IDirect3DDevice9* dev, IDirect3DSurface9* target, const WaterPreset& preset,
-                              WaterClass waterClass);
+                              WaterClass waterClass, bool zoneFog);
     void BindClassTextures(IDirect3DDevice9* dev, const WaterPreset& preset);
     Float4 DepthDecode() const;
     void FillClassConstants(ShadingConstants& c, const WaterPreset& preset, WaterClass waterClass,
                             double seconds) const;
     bool ShadeTaggedWater(IDirect3DDevice9* dev, const SceneDepth& depth);
     void BuildReflectionFog();
+    bool BuildUnderwaterFog();
+    void UploadReflectionFog(const FogParams& fog, float exposure);
+    void NoteUnderwaterFog(const AuthoredFog* authored);
     void AddToSummary(bool shaded);
     void LogSummaryWhenDue(IDirect3DDevice9* dev);
 
@@ -279,6 +283,8 @@ private:
     Config m_cfg;
     float m_common[9][4] = {};
     ReflectionFog m_reflectionFog = {};
+    uint32_t m_loggedUnderwaterLight = kNoLoggedUnderwaterLight;
+    double m_underwaterLightLogged = -1.0;
     DWORD m_clientStencil[kWaterStencilStates] = {};
     unsigned m_draws[kWaterClassCount] = {};
     bool m_stencilArmed = false;
