@@ -305,6 +305,16 @@ extern "C" int __cdecl vf_test_water_end(const char** skipReason)
     return end.shaded ? 1 : 0;
 }
 
+extern "C" void __cdecl vf_test_water_start_frame()
+{
+    StartWaterFrame(LatestFogDevice());
+}
+
+extern "C" int __cdecl vf_test_water_keep_ground_depth()
+{
+    return KeepWaterGroundDepth(LatestFogDevice()) ? 1 : 0;
+}
+
 extern "C" void __cdecl vf_test_set_water_seconds(double seconds)
 {
     OverrideWaterSeconds(seconds);

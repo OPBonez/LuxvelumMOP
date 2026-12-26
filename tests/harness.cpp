@@ -86,6 +86,8 @@ extern "C" __declspec(dllimport) int __cdecl vf_test_water_begin(const FrameInpu
 extern "C" __declspec(dllimport) void __cdecl vf_test_water_tag(int);
 extern "C" __declspec(dllimport) void __cdecl vf_test_water_untag();
 extern "C" __declspec(dllimport) int __cdecl vf_test_water_end(const char**);
+extern "C" __declspec(dllimport) void __cdecl vf_test_water_start_frame();
+extern "C" __declspec(dllimport) int __cdecl vf_test_water_keep_ground_depth();
 extern "C" __declspec(dllimport) int __cdecl vf_test_water_underwater(const FrameInputs*, const WaterInputs*, int,
                                                                       const char**);
 extern "C" __declspec(dllimport) void __cdecl vf_test_set_water_seconds(double);
@@ -3683,6 +3685,7 @@ int Run(const std::wstring& outDir, const std::string& dataPath, const std::wstr
     vertex_shader_survey_checks::CheckVertexShaderSurvey();
     draw_order_survey_checks::CheckTheOwnCharacterIsFoundInTheDrawOrder();
     draw_order_survey_checks::CheckTheOwnCharacterIsMovedToTheEndOfTheOpaqueList();
+    draw_order_survey_checks::CheckPlantsAreMovedBehindTheGround();
     grass_wind_checks::CheckGrassWind();
         client_map_checks::CheckCurrentMapFollowsTheFarClipSetter();
         client_glue_checks::CheckLoginAndLoadingScreensFollowTheClientState();
@@ -3781,6 +3784,7 @@ int Run(const std::wstring& outDir, const std::string& dataPath, const std::wstr
     vertex_shader_survey_checks::CheckVertexShaderSurvey();
     draw_order_survey_checks::CheckTheOwnCharacterIsFoundInTheDrawOrder();
     draw_order_survey_checks::CheckTheOwnCharacterIsMovedToTheEndOfTheOpaqueList();
+    draw_order_survey_checks::CheckPlantsAreMovedBehindTheGround();
     grass_wind_checks::CheckGrassWind();
     client_map_checks::CheckCurrentMapFollowsTheFarClipSetter();
     client_glue_checks::CheckLoginAndLoadingScreensFollowTheClientState();

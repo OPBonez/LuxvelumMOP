@@ -211,6 +211,11 @@ float MaskPresent(int slot)
     return cMaskTints[slot * 2].w;
 }
 
+float GroundDepthKept()
+{
+    return cDepthDecode.w;
+}
+
 float MaskHoldsColours(int slot)
 {
     return cMaskTints[slot * 2 + 1].w;

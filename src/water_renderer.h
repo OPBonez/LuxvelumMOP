@@ -43,6 +43,7 @@ constexpr int kWaterStencilStates = 9;
 constexpr unsigned kWaterSceneCopiesHeld = 0x1;
 constexpr unsigned kWaterWaveMapsHeld = 0x2;
 constexpr unsigned kWaterFoamMasksHeld = 0x4;
+constexpr int kWaterFramesBeforeGroundDepthStops = 3;
 constexpr unsigned kWaterRippleMapsHeld = 0x8;
 
 class WaterRenderer
@@ -57,6 +58,9 @@ public:
                const Config& cfg);
     void Tag(IDirect3DDevice9* dev, WaterClass waterClass);
     void Untag(IDirect3DDevice9* dev);
+    void StartFrame();
+    bool WantsGroundDepth() const;
+    bool KeepGroundDepth(IDirect3DDevice9* dev, const SceneDepth& depth);
     bool End(IDirect3DDevice9* dev, const SceneDepth& depth);
     void Abort(IDirect3DDevice9* dev);
     bool ShadeUnderwater(IDirect3DDevice9* dev, const SceneDepth& depth, const FrameInputs& in,
@@ -189,6 +193,10 @@ private:
     void RestoreTargets(IDirect3DDevice9* dev);
     void SetPassState(IDirect3DDevice9* dev);
     void CopyLinearDepth(IDirect3DDevice9* dev, IDirect3DTexture9* depthTexture, IDirect3DTexture9* copy);
+    void CopyWaterDepth(IDirect3DDevice9* dev, IDirect3DTexture9* depthTexture);
+    void CopyGroundDepth(IDirect3DDevice9* dev, IDirect3DTexture9* depthTexture, const D3DVIEWPORT9& vp,
+                         const D3DSURFACE_DESC& depthDesc);
+    bool CreateWaterDepthCopy(IDirect3DDevice9* dev, UINT w, UINT h);
     bool CopySceneColour(IDirect3DDevice9* dev, IDirect3DSurface9* target, const D3DVIEWPORT9& vp);
     void ClearWaterStencil(IDirect3DDevice9* dev, IDirect3DSurface9* target, IDirect3DSurface9* depthSurface,
                            const D3DVIEWPORT9& vp);
@@ -225,6 +233,7 @@ private:
     IDirect3DPixelShader9* m_shade[kWaterQualityLevels] = {};
     IDirect3DPixelShader9* m_underwater = nullptr;
     IDirect3DPixelShader9* m_regionTag = nullptr;
+    IDirect3DPixelShader9* m_groundDepthCopy = nullptr;
     IDirect3DDevice9* m_unsupportedShaderDevice = nullptr;
     IDirect3DStateBlock9* m_state = nullptr;
     IDirect3DTexture9* m_sceneColour = nullptr;
@@ -254,6 +263,9 @@ private:
     UINT m_copyW = 0;
     UINT m_copyH = 0;
     bool m_packedDepth = false;
+    bool m_waterDepthHoldsGround = false;
+    bool m_groundDepthKept = false;
+    int m_framesSinceShaded = kWaterFramesBeforeGroundDepthStops;
     bool m_packedDepthForcedCopies = false;
     bool m_copyFailed = false;
     UINT m_loggedCopyW = 0;
@@ -279,6 +291,7 @@ private:
     int m_shadedClasses = 0;
     unsigned m_shadedClassMask = 0;
     GpuTimer m_gpuTimer{"water"};
+    GpuTimer m_groundDepthTimer{"water ground depth"};
     double m_summaryStart = -1.0;
     unsigned m_summaryClasses = 0;
     int m_summaryWaveResolution = 0;

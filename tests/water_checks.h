@@ -114,6 +114,9 @@ constexpr float kBeachRisePerYard = (kLandZ - kBasinFloorZ) / (kBasinFarX - kBea
 constexpr float kShoreFoamFadeDepth = 0.8f;
 constexpr float kNearShoreDepth = 0.03f;
 constexpr float kMidShoreDepth = 0.25f;
+constexpr float kPlantBehindTheSurfaceYards = 0.02f;
+constexpr float kPlantHalfWidthPixels = 6.0f;
+constexpr DWORD kPlantColour = 0xFF306020;
 constexpr BYTE kNoFoamCoverage = 0;
 constexpr BYTE kVisibleFoamCoverage = 16;
 constexpr int kNormalDebugView = 1;
@@ -475,6 +478,15 @@ const uint32_t* QueuedLiquidRenderer()
     return liquidRenderer;
 }
 
+struct PlantUnderWater
+{
+    float left;
+    float top;
+    float right;
+    float bottom;
+    float rawDepth;
+};
+
 struct WaterFrame
 {
     const WaterStrip* strips = kLakeBasin;
@@ -490,6 +502,8 @@ struct WaterFrame
     IDirect3DSurface9* depthAtEnd = nullptr;
     bool otherPass = true;
     int underwaterClass = 0;
+    bool keepsGroundDepth = false;
+    const PlantUnderWater* plant = nullptr;
 };
 
 struct WaterFrameResult
@@ -504,6 +518,7 @@ struct WaterFrameResult
     bool faulted = false;
     bool fogRendered = false;
     bool shaded = false;
+    bool groundDepthKept = false;
     const char* endSkip = "";
     bool underwater = false;
     const char* underwaterSkip = "";
@@ -554,6 +569,12 @@ public:
         WaterFrameResult result;
         BeginClientFrame();
         DrawScene();
+        vf_test_water_start_frame();
+        if (frame.keepsGroundDepth)
+            result.groundDepthKept = vf_test_water_keep_ground_depth() != 0;
+        if (frame.plant)
+            m_h.DrawPretransformedQuadAtRawDepth(frame.plant->left, frame.plant->top, frame.plant->right,
+                                                 frame.plant->bottom, frame.plant->rawDepth, kPlantColour);
         ApplyClientState();
         WaterSentinel before;
         ReadWaterSentinel(dev, before);
@@ -1787,6 +1808,55 @@ void CheckShoreFoamWidthFollowsTheSlope(Harness& h, const Config& base)
     AssignWaterData(MakeSyntheticWaterData());
 }
 
+float RawDepthBehindTheWater(const WaterView& v, float x, float y, float yardsBehind)
+{
+    const Vec3 d = Sub(Add({x, y, kWaterSurfaceZ}, kGameLikeWorldOffset), v.eye);
+    const float viewZ = d.x * v.view[2] + d.y * v.view[6] + d.z * v.view[10] + yardsBehind;
+    const float unitDepth = (1.0f + v.proj[10] + v.proj[14] / viewZ) * 0.5f;
+    return v.world.MinZ + (v.world.MaxZ - v.world.MinZ) * unitDepth;
+}
+
+void CheckFoamGathersAgainstTheGroundNotPlants(Harness& h, const Config& base)
+{
+    SyntheticWaterData data = MakeSyntheticWaterData();
+    WaterPreset& lake = data.presets[0];
+    Set4(lake.depthFadeFoam, 0.0f, 0.0f, 0.0f, 0.0f);
+    Set4(lake.waveFoam, 0.0f, 0.0f, 0.0f, 0.0f);
+    Set4(lake.shoreFoam, 1.0f, 18.0f, kShoreFoamFadeDepth, 0.0f);
+    lake.masks[static_cast<int>(WaterMaskSlot::ShoreFoam)] = 0;
+    const bool assigned = AssignWaterData(data);
+    Config coverage = WaterConfig(base);
+    coverage.waterDebugView = kFoamCoverageDebugView;
+    vf_test_set_config(&coverage);
+    vf_test_disable_wave_simulation(1);
+    const WaterView view = MakeWaterView({360, 0, 40}, {398, 0, -3});
+    BasinClient client(h, view);
+    const float x = kBeachWaterlineX - kMidShoreDepth / kBeachRisePerYard;
+    const auto pixel = WaterSurfacePixel(view, x, 0.0f);
+    const float centreX = static_cast<float>(pixel.first);
+    const float centreY = static_cast<float>(pixel.second);
+    const PlantUnderWater plant = {centreX - kPlantHalfWidthPixels, centreY - 1.0f, centreX + kPlantHalfWidthPixels,
+                                   centreY + 1.0f, RawDepthBehindTheWater(view, x, 0.0f, kPlantBehindTheSurfaceYards)};
+    WaterFrame frame;
+    client.Render(frame);
+    frame.plant = &plant;
+    const WaterFrameResult against = client.Render(frame);
+    frame.keepsGroundDepth = true;
+    const WaterFrameResult behind = client.Render(frame);
+    vf_test_disable_wave_simulation(0);
+    const BYTE againstCoverage = against.image.At(pixel.first, pixel.second)[1];
+    const BYTE behindCoverage = behind.image.At(pixel.first, pixel.second)[1];
+    std::printf("     foam at a plant under water: %u against its own depth, %u with the ground's depth kept (%s)\n",
+                againstCoverage, behindCoverage, behind.groundDepthKept ? "kept" : "not kept");
+    Check(assigned && against.began && behind.began && behind.stateKept && behind.groundDepthKept &&
+              againstCoverage >= kVisibleFoamCoverage && behindCoverage <= kNoFoamCoverage,
+          "shore foam gathers against the ground whose depth was kept before the plants, not against a plant that "
+          "stands in the water");
+    const Config on = WaterConfig(base);
+    vf_test_set_config(&on);
+    AssignWaterData(MakeSyntheticWaterData());
+}
+
 SyntheticWaterData RoughWater()
 {
     SyntheticWaterData rough = MakeSyntheticWaterData();
@@ -2764,6 +2834,7 @@ void CheckWaterPass(Harness& h, const std::wstring& outDir, const std::string& w
     CheckFailedFoamMaskUploadsRetry(client, base);
     CheckFlatWaterHasNoCrestFoam(client, base);
     CheckShoreFoamWidthFollowsTheSlope(h, base);
+    CheckFoamGathersAgainstTheGroundNotPlants(h, base);
     CheckOccluderEdgesKeepWaveDetail(h, base);
     CheckReflectionsCarryTheirSourcesFog(h, base);
     CheckSkyReflectionsCarryTheSkysFog(h, base);

@@ -27,6 +27,7 @@ struct WaterPixel
     float2 uv;
     float waterZ;
     float sceneZ;
+    float groundZ;
     float3 position;
     float3 toCamera;
     float cameraDistance;
@@ -86,13 +87,15 @@ WaterPixel ReconstructWaterPixel(float2 pixel)
 {
     WaterPixel w;
     w.uv = CopyUv(pixel);
-    w.waterZ = CopiedViewDepth(sWaterDepth, w.uv);
+    float4 waterTexel = tex2Dlod(sWaterDepth, float4(w.uv, 0, 0));
+    w.waterZ = dot(waterTexel.rgb, cDepthDecode.rgb);
     w.sceneZ = max(CopiedViewDepth(sSceneDepth, w.uv), w.waterZ);
+    w.groundZ = lerp(w.sceneZ, max(LinearDepth(waterTexel.g), w.sceneZ), GroundDepthKept());
     float3 worldRay = ViewToWorldDirection(ViewRayAtUnitDepth(pixel));
     w.position = CameraPositionWorld() + worldRay * w.waterZ;
     w.toCamera = normalize(-worldRay);
     w.cameraDistance = w.waterZ * length(worldRay);
-    w.columnDepth = max(0, (w.sceneZ - w.waterZ) * -worldRay.z);
+    w.columnDepth = max(0, (w.groundZ - w.waterZ) * -worldRay.z);
     float3 rayStepX = ViewToWorldDirection(ViewRayAtUnitDepth(pixel + float2(1, 0))) - worldRay;
     float3 rayStepY = ViewToWorldDirection(ViewRayAtUnitDepth(pixel + float2(0, 1))) - worldRay;
     w.footprintX = PlaneFootprint(worldRay, rayStepX, w.waterZ);
@@ -299,7 +302,7 @@ float4 FoamAlbedo(WaterPixel w, WaterFlow flow, WaveState waves)
     float2 dy = -w.footprintY.yx * kAdtTilesPerYard;
     float f = max(waves.foam.x, 0);
     float shoreWeight = cShoreFoam.x * FoamFade(w.columnDepth * ShoreDistancePerDepth(), cShoreFoam.z);
-    float depthWeight = cDepthFadeFoam.x * FoamFade(w.sceneZ - w.waterZ, cDepthFadeFoam.z);
+    float depthWeight = cDepthFadeFoam.x * FoamFade(w.groundZ - w.waterZ, cDepthFadeFoam.z);
     float4 foam = 0;
     [branch] if (f * WaveFoamIntensity() > 0)
         foam = WaveFoam(adtUv, dx, dy, f);

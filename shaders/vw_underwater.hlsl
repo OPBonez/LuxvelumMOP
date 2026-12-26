@@ -78,6 +78,7 @@ WaterPixel SurfaceAbove(float2 pixel, float3 worldRay, float surfaceViewZ)
     w.uv = CopyUv(pixel);
     w.waterZ = surfaceViewZ;
     w.sceneZ = surfaceViewZ;
+    w.groundZ = surfaceViewZ;
     w.position = CameraPositionWorld() + worldRay * surfaceViewZ;
     w.toCamera = normalize(-worldRay);
     w.cameraDistance = surfaceViewZ * length(worldRay);

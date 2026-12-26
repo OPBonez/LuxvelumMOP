@@ -351,9 +351,9 @@ model it draws, or the model at the end of its parents (model `+0x48`, at most f
 the camera focus; the survey uses the same test, so the staff counts as attached. A list stays as the client built it
 when an instanced group (type 2, which draws the next `+0x1C` indices as one) mixes the character with other models,
 when an element of type 4, which may merge with the next ones of its type, would meet another of that type or touch the
-character's, or when an element cannot be read. The split runs only with god rays on and a readable focus; the survey
-names the character's runs after it as `opaque M2 pass after the split`, and every 30 seconds the log counts the passes
-drawn so, the elements and models moved and the lists left as built. That build changes nothing on screen: the ray
+character's, or when an element cannot be read. The split runs only with god rays or water on and a readable focus; the
+survey names the character's runs after it as `opaque M2 pass after the split`, and every 30 seconds the log counts the
+passes drawn so, the elements and models moved and the lists left as built. That build changes nothing on screen: the ray
 source is still taken after the world, and the next step takes it at the split.
 The owner's log of test build 28 (2026-12-02) showed the own character drawn last in every opaque pass that held it, 26
 of its batches from one root and one attached model (the staff) after 194 to 296 others, with no list left as built for
@@ -588,6 +588,20 @@ foam's diffuse term, added in display space and clamped at white. Forever's pass
 light instead, so foam in full sun took the colour of the direct light alone. In Westfall at noon (the owner's log of
 2026-12-26: direct `A89466`, ambient `427AA2`) that made white foam tan, and it looked like dirt on the sea bed; the
 sum is `EAFFFF`.
+
+**Foam and plants.** Shore foam and the foam of shallow water grow where little water stands before what lies behind the
+surface. Read from the finished scene, that is also every reed and grass blade in the water: the owner's Loch Modan
+screenshots of 2026-12-26 showed straight foam outlines around the polygons of the reeds. So in the world's opaque M2
+pass the DLL draws the solid elements first, then keeps a copy of the depth, then draws the alpha-keyed elements (reeds,
+leaves, fences, nets) and the own character; the client draws its grass after that pass. The copy goes into the second
+channel of the water depth's `G32R32F` texture, since the shading pass already uses all 16 samplers, as the device depth
+the client wrote. The foam and the damping of the waves near the shore measure the water down to the ground of that
+copy: terrain, map objects, rocks, piers and the solid parts of models. Refraction, absorption, the soft waterline and
+reflections still use the finished scene. The copy is taken only while water was shaded in the last frames; without it,
+as in the first frame of water in view, where the format is missing or where the list hooks are not installed, foam
+gathers against the finished scene as before. A list whose cut-outs lie between merging elements keeps them in place.
+Forever's intersection foam reads its opaque depth prepass; whether grass is in it is not known. `Luxvelum.log` counts
+the frames with a copy, the cut-out elements drawn after it and the copy's GPU time (`water ground depth`).
 
 **Reflection rays.** The reflection ray leaves the surface along a normal whose wave slope is scaled by
 `WaterReflectionWaviness` (shipped 0.35), while the Fresnel weight, the roughness and the sun's glint keep the full
@@ -1179,6 +1193,16 @@ Engine notes behind the code:
   Gx matrix stack pushes and pops, so the DLL calls it again for the parts of a list. The calls at `0x823D1F`
   (`E8 0C F4 FF FF`) and `0x823D3B` (`E8 F0 F3 FF FF`) are the hooked sites. An attached model keeps its parent at
   `+0x48` and takes the parent's `+0x88` (`0x82E36A 8B 46 48 85 C0 74 0E F6 40 04 01 75 08`).
+- World draw order. `0x4F8EA0` draws the map (sky, distant terrain, terrain, map objects), the opaque M2 pass 0
+  (`0x4F911D E8 8E AB 32 00` to `0x823CB0`), the grass (`0x4F9154 E8 B7 5E 28 00` to `0x77F010`), the M2 pass 2
+  (`0x4F916B`) and the liquids (`0x4F9170`). The pass 0 of other scenes, such as portraits, comes from other calls.
+- M2 material of an opaque element. For types 0, 1 and 2 the batch is at element `+0x28` (`0x8203D8 8B 46 50 8B 50 28`,
+  `0x820B09` the same) and its material index is the word at batch `+0x0A`, into the file header's materials at `+0x74`,
+  4 bytes each (`0x8203ED 0F B7 4A 0A 8B 56 48 8B 52 74 8D 0C 8A`, `0x820B1E` the same, `0x820764 8B CA 0F B7 51 0A 8B
+  48 74`). The header is `+0x150` of the model's `+0x2C` (`0x823A20 8B 50 2C 89 56 68`, `0x823A5A 8B 88 50 01 00 00 89
+  4E 48`). The blend mode is the word at material `+2`; elements above 1 leave the opaque lists (`0x822733 66 83 78 02
+  01 77`), so an opaque element is solid (0) or alpha-keyed (1). An instanced group is drawn with its first element's
+  material.
 - M2 unfogged batch. The batch is `esi` throughout `0x81FB10` (`0x81FB18 8B F1`); seven calls reach it (`0x82040D`,
   `0x8209E6`, `0x820B3E`, `0x820FA6`, `0x8210CD`, `0x821606`, `0x82307D`). It reads the material
   (`0x81FB58 8B 8E 98 00 00 00`), takes mode 0 when its flags have 0x2 (`0x81FB61 F6 01 02`) or the lighting's fog

@@ -8,6 +8,7 @@
 
 #include "ps_vw_depth.h"
 #include "ps_vw_depth_packed.h"
+#include "ps_vw_ground_depth.h"
 #include "ps_vw_region_tag.h"
 #include "ps_vw_shade_high.h"
 #include "ps_vw_shade_low.h"
@@ -495,6 +496,8 @@ void WaterRenderer::ReleaseDefaultPool()
 {
     ReleaseTargets();
     m_gpuTimer.Release();
+    m_groundDepthTimer.Release();
+    m_groundDepthKept = false;
     ReleaseMasks();
     m_flowFailed = false;
     m_regionFailed = false;
@@ -526,6 +529,7 @@ void WaterRenderer::ReleaseAll()
         SafeRelease(shader);
     SafeRelease(m_underwater);
     SafeRelease(m_regionTag);
+    SafeRelease(m_groundDepthCopy);
     SafeRelease(m_flat);
     SafeRelease(m_flow);
     m_flowWindow = {};
@@ -571,6 +575,7 @@ bool WaterRenderer::EnsureShaders(IDirect3DDevice9* dev)
         {"ps_vw_shade_high", g_ps_vw_shade_high, &m_shade[2]},
         {"ps_vw_underwater", g_ps_vw_underwater, &m_underwater},
         {"ps_vw_region_tag", g_ps_vw_region_tag, &m_regionTag},
+        {"ps_vw_ground_depth", g_ps_vw_ground_depth, &m_groundDepthCopy},
     };
     static const D3DVERTEXELEMENT9 kElements[] = {
         {0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
@@ -636,6 +641,12 @@ bool WaterRenderer::EnsureStateBlock(IDirect3DDevice9* dev)
     return true;
 }
 
+bool WaterRenderer::CreateWaterDepthCopy(IDirect3DDevice9* dev, UINT w, UINT h)
+{
+    m_waterDepthHoldsGround = CreateTarget(dev, w, h, D3DFMT_G32R32F, &m_waterDepth);
+    return m_waterDepthHoldsGround || CreateTarget(dev, w, h, D3DFMT_R32F, &m_waterDepth);
+}
+
 bool WaterRenderer::EnsureCopies(IDirect3DDevice9* dev, IDirect3DSurface9* target, UINT w, UINT h)
 {
     if (m_sceneColour && m_copyW == w && m_copyH == h && m_packedDepthForcedCopies == g_packedDepthForced)
@@ -644,6 +655,7 @@ bool WaterRenderer::EnsureCopies(IDirect3DDevice9* dev, IDirect3DSurface9* targe
     SafeRelease(m_sceneDepth);
     SafeRelease(m_waterDepth);
     m_copyW = m_copyH = 0;
+    m_groundDepthKept = false;
     if (m_copyFailed)
         return Skip("water copies unavailable");
     D3DSURFACE_DESC desc = {};
@@ -651,12 +663,13 @@ bool WaterRenderer::EnsureCopies(IDirect3DDevice9* dev, IDirect3DSurface9* targe
     const bool colour = CreateTarget(dev, w, h, desc.Format, &m_sceneColour) ||
                         CreateTarget(dev, w, h, D3DFMT_A8R8G8B8, &m_sceneColour);
     m_packedDepth = g_packedDepthForced || !CreateTarget(dev, w, h, D3DFMT_R32F, &m_sceneDepth) ||
-                    !CreateTarget(dev, w, h, D3DFMT_R32F, &m_waterDepth);
+                    !CreateWaterDepthCopy(dev, w, h);
     bool depth = !m_packedDepth;
     if (m_packedDepth)
     {
         SafeRelease(m_sceneDepth);
         SafeRelease(m_waterDepth);
+        m_waterDepthHoldsGround = false;
         depth = CreateTarget(dev, w, h, D3DFMT_A8R8G8B8, &m_sceneDepth) &&
                 CreateTarget(dev, w, h, D3DFMT_A8R8G8B8, &m_waterDepth);
     }
@@ -676,8 +689,9 @@ bool WaterRenderer::EnsureCopies(IDirect3DDevice9* dev, IDirect3DSurface9* targe
     m_loggedCopyW = w;
     m_loggedCopyH = h;
     m_loggedPackedDepth = m_packedDepth;
-    LogWrite(newCopies ? LogLevel::Info : LogLevel::Debug, "water copies: %ux%u, depth %s", w, h,
-             m_packedDepth ? "packed rgba8" : "r32f");
+    LogWrite(newCopies ? LogLevel::Info : LogLevel::Debug, "water copies: %ux%u, depth %s%s", w, h,
+             m_packedDepth ? "packed rgba8" : "r32f",
+             m_waterDepthHoldsGround ? ", the shore foam's beside the water's" : "");
     return true;
 }
 
@@ -1117,6 +1131,74 @@ void WaterRenderer::CopyLinearDepth(IDirect3DDevice9* dev, IDirect3DTexture9* de
     DrawFullscreenTriangle(dev);
 }
 
+void WaterRenderer::CopyWaterDepth(IDirect3DDevice9* dev, IDirect3DTexture9* depthTexture)
+{
+    if (m_groundDepthKept)
+        dev->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED);
+    CopyLinearDepth(dev, depthTexture, m_waterDepth);
+    dev->SetRenderState(D3DRS_COLORWRITEENABLE, kColourWriteAll);
+}
+
+void WaterRenderer::CopyGroundDepth(IDirect3DDevice9* dev, IDirect3DTexture9* depthTexture, const D3DVIEWPORT9& vp,
+                                    const D3DSURFACE_DESC& depthDesc)
+{
+    SetTarget(dev, m_waterDepth);
+    dev->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_GREEN);
+    dev->SetPixelShader(m_groundDepthCopy);
+    const Float4 placement = {static_cast<float>(vp.X), static_cast<float>(vp.Y),
+                              1.0f / static_cast<float>(depthDesc.Width), 1.0f / static_cast<float>(depthDesc.Height)};
+    dev->SetPixelShaderConstantF(0, &placement.x, 1);
+    BindPointSampler(dev, 0, depthTexture, D3DTADDRESS_CLAMP);
+    DrawFullscreenTriangle(dev);
+}
+
+void WaterRenderer::StartFrame()
+{
+    m_groundDepthKept = false;
+    m_framesSinceShaded = std::min(m_framesSinceShaded + 1, kWaterFramesBeforeGroundDepthStops);
+}
+
+bool WaterRenderer::WantsGroundDepth() const
+{
+    return m_framesSinceShaded < kWaterFramesBeforeGroundDepthStops && m_waterDepthHoldsGround && m_waterDepth &&
+           m_groundDepthCopy && m_state;
+}
+
+bool WaterRenderer::KeepGroundDepth(IDirect3DDevice9* dev, const SceneDepth& depth)
+{
+    m_groundDepthKept = false;
+    D3DVIEWPORT9 vp = {};
+    if (!WantsGroundDepth() || m_armed || !dev || !depth.texture || !depth.bound ||
+        dev->TestCooperativeLevel() != D3D_OK || FAILED(dev->GetViewport(&vp)) || vp.Width != m_copyW ||
+        vp.Height != m_copyH)
+        return false;
+    SaveTargets(dev);
+    D3DSURFACE_DESC depthDesc = {};
+    if (!UsableTargets(depth.bound, vp, depthDesc))
+    {
+        ReleaseTargets();
+        return false;
+    }
+    if (LogEnabled(LogLevel::Info))
+        m_groundDepthTimer.Begin(dev);
+    CaptureClientState();
+    for (DWORD i = 1; i < kMaxRenderTargets; ++i)
+        dev->SetRenderTarget(i, nullptr);
+    m_groundDepthKept = depth.Refresh(dev);
+    if (m_groundDepthKept)
+    {
+        dev->SetDepthStencilSurface(nullptr);
+        SetPassState(dev);
+        CopyGroundDepth(dev, depth.texture, vp, depthDesc);
+    }
+    RestoreTargets(dev);
+    if (m_groundDepthKept)
+        m_groundDepthTimer.End();
+    else
+        m_groundDepthTimer.Cancel();
+    return m_groundDepthKept;
+}
+
 void WaterRenderer::ClearWaterStencil(IDirect3DDevice9* dev, IDirect3DSurface9* target,
                                       IDirect3DSurface9* depthSurface, const D3DVIEWPORT9& vp)
 {
@@ -1399,7 +1481,7 @@ WaterRenderer::Float4 WaterRenderer::DepthDecode() const
 {
     const float packedUnit = kWaterMaxViewDepth / kPackedDepthLevels * kByteMax;
     return m_packedDepth ? Float4{packedUnit * kHighByteWeight, packedUnit * kMidByteWeight, packedUnit, 0.0f}
-                         : Float4{1.0f, 0.0f, 0.0f, 0.0f};
+                         : Float4{1.0f, 0.0f, 0.0f, m_groundDepthKept ? 1.0f : 0.0f};
 }
 
 void WaterRenderer::FillClassConstants(ShadingConstants& c, const WaterPreset& preset, WaterClass waterClass,
@@ -1843,6 +1925,9 @@ void WaterRenderer::LogSummaryWhenDue(IDirect3DDevice9* dev)
     m_summaryStart = now;
     char gpu[kSummaryTextSize] = {};
     DescribeGpuTime(m_gpuTimer, dev, gpu, sizeof(gpu));
+    char groundDepth[kSummaryTextSize] = {};
+    if (WantsGroundDepth())
+        DescribeGpuTime(m_groundDepthTimer, dev, groundDepth, sizeof(groundDepth));
     char classes[kSummaryTextSize] = {};
     for (int index = 1; index < kWaterClassCount; ++index)
         if (m_summaryClasses & (1u << index))
@@ -1873,6 +1958,8 @@ void WaterRenderer::LogSummaryWhenDue(IDirect3DDevice9* dev)
     VF_LOG_INFO("%s, classes %s, regional types %s, waves %s, ripples %s",
                 gpu[0] ? gpu : "water gpu timing unavailable", classes[0] ? classes : "none",
                 types[0] ? types : "none", waves, ripples);
+    if (groundDepth[0])
+        VF_LOG_INFO("  %s", groundDepth);
     m_summaryClasses = 0;
     m_summaryRegions = 0;
     m_summaryWaveResolution = 0;
@@ -1918,13 +2005,14 @@ bool WaterRenderer::ShadeTaggedWater(IDirect3DDevice9* dev, const SceneDepth& de
     m_ripplesShaded = SimulateRipples(dev, seconds);
     FillRippleConstants(seconds);
     SetPassState(dev);
-    CopyLinearDepth(dev, depth.texture, m_waterDepth);
+    CopyWaterDepth(dev, depth.texture);
     ShadeClasses(dev, m_saved.colour[0], depth.bound, seconds);
     RestoreTargets(dev);
     m_lastSeconds = seconds;
     LogWaveState();
     if (m_shadedClasses == 0)
         return Skip("no water preset for the drawn classes");
+    m_framesSinceShaded = 0;
     if (!m_loggedFirstShade)
     {
         m_loggedFirstShade = true;
