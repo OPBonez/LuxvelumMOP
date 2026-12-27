@@ -1,4 +1,4 @@
-## What's new in v1.5.3
+## What's new in v1.6.0
 
 - **Drifting fog moves as it should.** Fog that drifts in patches, such as the ground fog of the Plaguelands and most
   storms, used patches many times too large that barely moved. They now have the size and speed of WoW Forever's.
@@ -16,3 +16,5 @@
 - **Under water by zone.** Under water, each zone now has the water colour and visibility WoW Forever gives it, changing
   with the time of day: green in Loch Modan, teal in the Wetlands, brown in the Swamp of Sorrows. The screen blur is
   gone, and rain and snow stay above the surface. New settings: density, brightness and sun under water.
+
+Tested in game by the owner on 2026-12-27 (Windows, DXVK).
