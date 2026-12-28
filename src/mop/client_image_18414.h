@@ -1,0 +1,50 @@
+#pragma once
+
+#include <windows.h>
+
+#include <cstdint>
+
+namespace mop
+{
+constexpr uint32_t kClientTimestamp = 0x539B64F3;
+constexpr uintptr_t kClientPreferredImageBase = 0x140000000ull;
+
+constexpr uintptr_t kLoadedOnceRva = 0x0129F600;
+constexpr uintptr_t kD3d11ModuleRva = 0x0129F608;
+constexpr uintptr_t kDxgiModuleRva = 0x0129F610;
+constexpr uintptr_t kD3d11CreateDeviceRva = 0x0129F618;
+constexpr uintptr_t kCreateDXGIFactory1Rva = 0x0129F620;
+
+constexpr uintptr_t kLoadD3dLibRva = 0x0011D6F0;
+constexpr uintptr_t kCreateDeviceRva = 0x0011EDBD;
+constexpr uintptr_t kDeviceSetFormatRva = 0x00120520;
+
+class ClientImage18414
+{
+public:
+    bool Attach();
+
+    bool attached() const { return attached_; }
+    uintptr_t base() const { return base_; }
+    uintptr_t imageSize() const { return imageSize_; }
+
+    uintptr_t Resolve(uintptr_t rva) const { return base_ + rva; }
+
+    template <typename T>
+    T* At(uintptr_t rva) const
+    {
+        return reinterpret_cast<T*>(base_ + rva);
+    }
+
+    bool Contains(uintptr_t address) const { return address >= base_ && address < base_ + imageSize_; }
+
+private:
+    bool TimestampMatches() const;
+
+    uintptr_t base_ = 0;
+    uintptr_t imageSize_ = 0;
+    bool attached_ = false;
+};
+
+extern ClientImage18414 g_clientImage;
+}

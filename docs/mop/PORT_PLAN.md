@@ -1,0 +1,111 @@
+# Porting Luxvelum to Mists of Pandaria 5.4.8
+
+## What this port is
+
+Luxvelum draws volumetric fog and water in the 3.3.5a (12340) client through a **32-bit Direct3D 9** DLL: it wraps
+the D3D9 device, retargets engine call sites with x86 thunks and renders `ps_3_0` passes. The target chosen on
+29 December 2026 is the **64-bit Direct3D 11** client, `Wow-64-rebuffed.exe` of build 18414.
+
+Between those two there is almost no code in common. What carries over is the design — the pass structure, the fog
+model, the data formats and the hard-won doctrine in `AGENTS.md` and `HANDOVER.md`. What does not carry over:
+
+| Subsystem | 3.3.5a | 5.4.8 target | Carries over |
+|---|---|---|---|
+| Device wrapper | `d3d9_wrap`, `IDirect3DDevice9` | `ID3D11Device` + `ID3D11DeviceContext` + `IDXGISwapChain` | design only |
+| Depth access | INTZ, RESZ, NVAPI (`msaa_depth`) | `D3D11_BIND_SHADER_RESOURCE` on the depth texture, or a resolve copy | design only |
+| Shaders | ~45 `ps_3_0` / `vs_3_0` | `ps_5_0` / `vs_5_0`, compute available | the maths, not the code |
+| Hooks | x86 call-site thunks | x64 thunks, 5-byte relative jumps no longer reach | design only |
+| Client addresses | 259 absolute, base `0x400000` fixed | RVAs resolved at run time, `DYNAMICBASE` set | none |
+| Fog and water data | `data/*.bin` from 3.3.5 DBCs + Forever kit | needs Cataclysm and Pandaria maps added | formats carry over |
+| Config, logging, overlay | `config`, `log`, `overlay`, ImGui | mostly portable C++ | most of it |
+
+The honest summary: this is a rewrite of the rendering half against a reused design, not a translation.
+
+## Decisions taken
+
+- **Target** `Wow-64-rebuffed.exe`, build 18414, Direct3D 11, 64-bit. See `docs/mop/CLIENT_18414.md`.
+- **Addresses are RVAs.** The client sets `DYNAMICBASE`; `mop::ClientImage18414` resolves every address against the
+  running module base and refuses an image whose `TimeDateStamp` is not `0x539B64F3`.
+- **Everything is derived from the raw binary.** No offset dumps and no disassembler database; `tools/mop/` does the
+  analysis, anchored on the client's own assert and log strings and on the `.pdata` function table.
+- **Fog first, in stages.** Each stage ends in something testable in the game.
+- **Development on `mop-dev`.** `albert-main` stays at upstream `Stormhand-dev/Luxvelum` so upstream fixes can still
+  be taken one by one, as `HANDOVER.md` requires.
+
+## Stages
+
+### Stage 0 — the DLL loads and owns the device *(in progress)*
+
+Prove the foundation before any rendering.
+
+- [x] Identify the target image, its ASLR behaviour and the rebuffed patches
+- [x] Build the analysis toolkit: `tools/mop/client_image.py`, `function_table.py`, `xref_index.py`
+- [x] Find `CGxDeviceD3d11::ILoadD3dLib` and the four Direct3D globals — the hook point
+- [x] Find the device-creation call and establish that `ppDevice` and `ppImmediateContext` come from the call
+- [x] `mop::ClientImage18414`, the RVA resolver with the timestamp guard
+- [ ] Install CMake and get an x64 configuration building a stub `Luxvelum64.dll`
+- [ ] A loader: `version.dll` proxy, x64 — the client imports `VERSION.dll`, so the 3.3.5a approach still applies
+- [ ] Hook `kD3d11CreateDeviceRva`, capture device, context and swap chain, log them, pass the call through
+- [ ] **Test:** the game starts, plays normally, and `Logs\Luxvelum.log` names the device, the feature level and the
+      swap-chain format
+
+### Stage 1 — a pass of our own on the screen
+
+- [ ] Hook `IDXGISwapChain::Present` through its vtable, from the captured swap chain
+- [ ] Full-screen triangle, a trivial `ps_5_0`, render-state save and restore around it
+- [ ] **Test:** a tint over the 3D view that an INI key switches off
+
+### Stage 2 — depth
+
+The one real unknown of the early stages. Under D3D9 this cost Luxvelum the whole `msaa_depth` module; under D3D11,
+intercepting `ID3D11Device::CreateTexture2D` to add `D3D11_BIND_SHADER_RESOURCE` to the client's depth-stencil, or
+resolving it into a texture of our own, should replace it.
+
+- [ ] Find how `CGxDeviceD3d11` creates its depth-stencil (`CGxD3d11Texture.cpp` anchors at RVA `0x12DBF0`,
+      `0x12E883`, `0x12F6E0`)
+- [ ] Obtain a readable depth buffer with the owner's 8x MSAA
+- [ ] **Test:** a shader that renders linear depth as grey, correct at the horizon and against water
+
+### Stage 3 — frame inputs
+
+Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addresses represent.
+
+- [ ] Camera position, target, view and projection matrices
+- [ ] Map id, day fraction, far clip
+- [ ] Zone fog colour and distance, sun and moon direction
+- [ ] **Test:** logged values that track the game — sun angle against game time, fog colour against zone
+
+### Stage 4 — the fog itself
+
+- [ ] Port `fog_data`, `fog_model` and `zone_halo` — portable C++, little changed
+- [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
+      layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
+- [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`
+- [ ] **Test:** distance haze and ground mist in Elwynn and in the Jade Forest, day and night
+
+### Later stages
+
+Local lights, god rays, PBR water, grass wind, colour grading and the ImGui overlay — each only after the fog
+stands. Several may be dropped: the owner's client already runs MoP's own sun shafts (`sunShafts "2"`) and water
+(`waterDetail "3"`), which the 3.3.5a client did not have.
+
+## Known risks
+
+- **Anti-cheat.** `Scan.dll`, `Scan-64.dll` and `Warden` ship with this client, and the port patches a global in
+  the client's memory and hooks a vtable. `rebuffed.dll` already does the same, so injection as such is tolerated,
+  but the owner should confirm with the realm before any public build.
+- **The D3D11 renderer is less hookable than D3D9 was.** Deferred contexts, state objects and the client's own
+  render-target management mean a pass of ours must save and restore more state than `ps_3_0` ever did.
+- **`rebuffed.dll` patches the client at run time.** Its patches are logged by RVA in `Logs\rebuffed.log`; any
+  address this port takes must be checked against that list before it is trusted.
+- **Data.** The fog and water kits were built for the old world. Pandaria, Cataclysm's zones and the changed
+  Eastern Kingdoms and Kalimdor have no fog data, and producing it is a project in itself.
+
+## Toolchain
+
+| | |
+|---|---|
+| Compiler | MSVC 14.51 (`VC\Tools\MSVC\14.51.36231`), x64 host and target |
+| Shaders | `fxc.exe` from the Windows 10 SDK 10.0.26100.0 |
+| Python | 3.14.6, with `capstone` 5.0.7 and `pefile` 2024.8.26 |
+| CMake | **not installed** — needed before Stage 0 can build |

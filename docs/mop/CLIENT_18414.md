@@ -1,0 +1,150 @@
+# Client 18414 — reverse-engineering evidence
+
+This file is to the Mists of Pandaria port what the "Reverse engineering" sections of `README.md` are to the
+3.3.5a build: every client address Luxvelum relies on, with the disassembly that establishes it. Code carries no
+comments (`AGENTS.md`); the evidence lives here.
+
+## Target image
+
+The port targets the 64-bit Direct3D 11 client, as decided on 29 December 2026.
+
+| | |
+|---|---|
+| Build | Mists of Pandaria 5.4.8 (18414) |
+| Launched binary | `Wow-64-rebuffed.exe` |
+| Machine | x86-64 (`IMAGE_FILE_MACHINE_AMD64`) |
+| Preferred image base | `0x140000000` |
+| `TimeDateStamp` | `0x539B64F3` |
+| `DllCharacteristics` | `0x8140` — **`DYNAMICBASE` set** |
+| Graphics backend | `CGxDeviceD3d11`, feature levels 11_0 / 10_1 / 10_0, `D3D11_SDK_VERSION` 7 |
+| Reference install | `D:\Game Installs\Whitemane\Games\whitemane-18414` (GameFreedom) |
+
+`Wow.exe` (x86) and `Wow-64.exe` (x64) both ship both backends, `CGxDeviceD3d` (Direct3D 9) and `CGxDeviceD3d11`.
+The owner's `WTF\Config.wtf` sets `gxApi "D3D11"` and `Logs\gx.log` records `CGxDeviceD3d11::DeviceSetFormat()`
+with shader model `5_0`, so the D3D11 path is the one in use.
+
+### ASLR
+
+Unlike the 3.3.5a client, which always loads at `0x00400000` and lets Luxvelum hold absolute addresses, this image
+sets `DYNAMICBASE` and carries a `.reloc` section. **Every client address is stored as an RVA and resolved against
+the running module base**; `src/mop/client_image_18414.h` holds the RVAs and `ClientImage18414` the resolution.
+The absolute VAs quoted below are the preferred-base form, `0x140000000 + RVA`, and are for reading the evidence
+only.
+
+### `Wow-64-rebuffed.exe` against stock `Wow-64.exe`
+
+The launcher starts the rebuffed binary, which is the stock image with 79 bytes changed in three runs:
+
+| File offset | RVA | Change |
+|---|---|---|
+| `0x000230` | header | `c6 66` → `00 68` |
+| `0x00040A` | `0x00100A` | `42 ba 2c 00` → `c2 66 e8 00` |
+| `0x0E86AD0` | `0xE876D0` | 85 zero bytes → a stub opening `48 83 EC 28 E8 …` |
+
+That is an entry-point redirection into an added stub, which loads `rebuffed.dll`; the import table is byte-identical
+and `rebuffed.dll` then applies its own patches at run time, logging each to `Logs\rebuffed.log`. None of the three
+runs falls inside the `CGxDeviceD3d11` code, so the addresses here hold for both binaries, which share the
+`TimeDateStamp` above.
+
+MD5: stock `bed40e3fd4567801237d9c422b566b9d`, rebuffed `903df742caaff6ea45d6b5328d6ea0e5`.
+
+## Finding the D3D11 device
+
+`Wow-64.exe` keeps the `__FILE__` strings of its asserts and the format strings of its graphics log. They anchor the
+whole `CGxDeviceD3d11` class, which `tools/mop/` resolves by scanning the executable sections for RIP-relative
+references to a string and mapping each reference to its enclosing function through the `.pdata` exception
+directory, 76,510 functions with exact bounds.
+
+| String | Enclosing function | RVA |
+|---|---|---|
+| `CGxDeviceD3d11\CGxD3d11Device.cpp` | four functions | `0x11E6E0`, `0x11E8D4`, `0x11EDBD`, `0x11F890` |
+| `CGxDeviceD3d11\CGxD3d11Texture.cpp` | three functions | `0x12DBF0`, `0x12E883`, `0x12F6E0` |
+| `CGxDeviceD3d11\CGxD3d11Shader.cpp` | one function | `0x1307E3` |
+| `CGxDeviceD3d11\CGxD3d11State.cpp` | one function | `0x133394` |
+| `CGxDeviceD3d11::DeviceSetFormat():` | `CGxDeviceD3d11::DeviceSetFormat` | `0x120520` |
+| `d3d11.dll`, `dxgi.dll`, `D3D11CreateDevice` | `CGxDeviceD3d11::ILoadD3dLib` | `0x11D6F0` |
+
+### `CGxDeviceD3d11::ILoadD3dLib` — RVA `0x11D6F0`
+
+```
+14011D6F0  sub   rsp, 0x28
+14011D6F4  mov   eax, dword [rip+0x1181F06]        ; loadedOnce   0x14129F600
+14011D6FE  mov   dword [rip+0x1181EFC], eax
+14011D706  jne   0x14011D7DE
+14011D70C  lea   rcx, [rip+0xD8C9D5]               ; "d3d11.dll"
+14011D713  call  qword [rip+0xD6B2CF]              ; LoadLibraryA
+14011D719  mov   qword [rip+0x1181EE8], rax        ; hD3d11Dll    0x14129F608
+14011D73D  lea   rcx, [rip+0xD8C944]               ; "dxgi.dll"
+14011D744  call  qword [rip+0xD6B29E]              ; LoadLibraryA
+14011D74A  mov   qword [rip+0x1181EBF], rax        ; hDxgiDll     0x14129F610
+14011D76E  mov   rcx, qword [rip+0x1181E93]        ; hD3d11Dll
+14011D775  lea   rdx, [rip+0xD8C8A4]               ; "D3D11CreateDevice"
+14011D77C  call  qword [rip+0xD6B276]              ; GetProcAddress
+14011D782  mov   qword [rip+0x1181E8F], rax        ; pfnD3D11CreateDevice   0x14129F618
+14011D7A6  mov   rcx, qword [rip+0x1181E63]        ; hDxgiDll
+14011D7AD  lea   rdx, [rip+0xD8C7FC]               ; "CreateDXGIFactory1"
+14011D7B4  call  qword [rip+0xD6B23E]              ; GetProcAddress
+14011D7BA  mov   qword [rip+0x1181E5F], rax        ; pfnCreateDXGIFactory1  0x14129F620
+14011D7DE  mov   eax, 1
+14011D7E7  ret
+```
+
+The client reaches Direct3D 11 through four globals, not through an import thunk. The error string says
+`CreateDXGIFactory`, but the symbol fetched is `CreateDXGIFactory1`.
+
+| Global | RVA | Holds |
+|---|---|---|
+| `kLoadedOnceRva` | `0x129F600` | the guard that makes the loader run once |
+| `kD3d11ModuleRva` | `0x129F608` | `HMODULE` of `d3d11.dll` |
+| `kDxgiModuleRva` | `0x129F610` | `HMODULE` of `dxgi.dll` |
+| `kD3d11CreateDeviceRva` | `0x129F618` | `PFN_D3D11_CREATE_DEVICE` |
+| `kCreateDXGIFactory1Rva` | `0x129F620` | `CreateDXGIFactory1` |
+
+Every use of those globals lies in the `CGxDeviceD3d11` code:
+
+| Global | Read or called from |
+|---|---|
+| `pfnD3D11CreateDevice` | `call` at `0x11BD78` (in `0x11BD10`) and `0x11EEC3` (in `0x11EDBD`) |
+| `pfnCreateDXGIFactory1` | `call` at `0x11D848`, `0x11E2E4`, `0x11ED79`, `0x11F8F4` |
+| both | cleared together in `0x11BCC3`, re-read in `0x11F890` |
+
+**This is the port's hook point.** Writing a wrapper's address into `kD3d11CreateDeviceRva` after `ILoadD3dLib` has
+run, and before the device is created, intercepts device creation without a trampoline, a vtable patch or any
+knowledge of the client's object layout — the same doctrine as the 3.3.5a build's `GetProcAddress` IAT slot
+(`engine::kGetProcAddressSlot`), with the client's own indirection taking the place of the import table.
+
+### Device creation — RVA `0x11EDBD`
+
+```
+14011EE8D  mov   dword [rsp+0x30], 7               ; D3D11_SDK_VERSION
+14011EE99  mov   rcx, qword [r13+0x29B0]           ; pAdapter, from the device object
+14011EEA0  lea   rax, [rbp-0x10]
+14011EEA9  mov   dword [rbp-0x10], 0xB000          ; D3D_FEATURE_LEVEL_11_0
+14011EEB0  mov   dword [rbp-0x0C], 0xA100          ; D3D_FEATURE_LEVEL_10_1
+14011EEB7  mov   dword [rbp-0x08], 0xA000          ; D3D_FEATURE_LEVEL_10_0
+14011EEBE  mov   qword [rsp+0x20], rax             ; pFeatureLevels
+14011EEC3  call  qword [rip+0x118074F]             ; pfnD3D11CreateDevice
+14011EEC9  test  eax, eax
+14011EECB  js    0x14011F0C3
+14011EED1  mov   edx, dword [rsp+0x60]             ; the feature level obtained
+14011EED5  cmp   edx, 0xA000
+```
+
+`rsi` carries `ppDevice` and `r14` `ppImmediateContext`: the failure path at `0x11EEF8` and `0x11EF09` releases both
+through `vtable+0x10`, `IUnknown::Release`. `r13` is the `CGxDeviceD3d11` instance, which holds the DXGI adapter at
+`+0x29B0` and takes a result at `+0x299C`. On a 10_0 level with multisampling the client logs
+`Failed to create D3D 10 Device with Multisample…` and gives up.
+
+Because the wrapper takes `ppDevice` and `ppImmediateContext` from the call itself, the port needs no offset into the
+`CGxDeviceD3d11` instance to reach the device, the context or, through `IDXGIDevice`, the swap chain.
+
+## Open — still to establish
+
+The addresses above carry Stage 0 only. Still unestablished, each needing the same treatment:
+
+- the world-render call site, the opaque M2 pass, the liquid surface pass and the screen-effects pass — the
+  3.3.5a counterparts are `engine::kWorldRenderSite` and its neighbours
+- the camera and the frame's view and projection matrices
+- the map id, the day fraction, the zone fog colour and distance, and the light table
+- the unit list for water contacts, and the client's ripple events
+- the `LightIntBand` records, for choosing the matching `fogdata*.bin`
