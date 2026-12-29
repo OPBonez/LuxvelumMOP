@@ -34,7 +34,7 @@ The honest summary: this is a rewrite of the rendering half against a reused des
 
 ## Stages
 
-### Stage 0 — the DLL loads and owns the device *(in progress)*
+### Stage 0 — the DLL loads and owns the device *(done, tested in the game)*
 
 Prove the foundation before any rendering.
 
@@ -47,12 +47,15 @@ Prove the foundation before any rendering.
 - [x] A loader: `version.dll` proxy, x64 — rewritten without the 32-bit `__asm` thunks, as typed forwarders
 - [x] Hook `kD3d11CreateDeviceRva`, capture the device and context, log them, pass the call through
 - [x] `tools/mop/verify_offsets.py`, the offline guard over every address Stage 0 relies on
-- [ ] **Test, in the game:** install, start the client, play normally, and read `Logs\Luxvelum.log` — it should
-      name the base the client loaded at, the hook result, the reference count and the device, context and feature
-      level of the device the client creates
+- [x] **Tested in the game, 29 December 2026.** The client attached at base `0x7FF655080000`, the hook installed
+      before the client loaded Direct3D, and three `D3D11CreateDevice` calls were intercepted: a capability probe,
+      the rendering device and a throwaway for format enumeration. The game played and shut down normally.
+      `docs/mop/CLIENT_18414.md` holds the sequence.
 
 ### Stage 1 — a pass of our own on the screen
 
+- [ ] Wrap `CreateDXGIFactory1` and `IDXGIFactory::CreateSwapChain` — this, not the order of the device calls, is
+      what identifies the rendering device among the three
 - [ ] Hook `IDXGISwapChain::Present` through its vtable, from the captured swap chain
 - [ ] Full-screen triangle, a trivial `ps_5_0`, render-state save and restore around it
 - [ ] **Test:** a tint over the 3D view that an INI key switches off

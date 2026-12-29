@@ -26,7 +26,7 @@ const char* FeatureLevelName(D3D_FEATURE_LEVEL level)
     }
 }
 
-void CaptureSwapChain(ID3D11Device* device)
+void DescribeAdapter(ID3D11Device* device)
 {
     IDXGIDevice* dxgiDevice = nullptr;
     if (FAILED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgiDevice))))
@@ -63,18 +63,23 @@ HRESULT WINAPI CreateDeviceWrapper(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver
     }
 
     ++g_capture.creationCount;
-    g_capture.device = device ? *device : nullptr;
+
+    ID3D11Device* created = device ? *device : nullptr;
+    if (!created)
+    {
+        VF_LOG_INFO("mop: call %u was a capability probe, feature level %s, flags 0x%X", g_capture.creationCount,
+                    FeatureLevelName(obtainedLevel ? *obtainedLevel : static_cast<D3D_FEATURE_LEVEL>(0)), flags);
+        return hr;
+    }
+
+    g_capture.device = created;
     g_capture.context = context ? *context : nullptr;
     g_capture.featureLevel = obtainedLevel ? *obtainedLevel : static_cast<D3D_FEATURE_LEVEL>(0);
 
-    VF_LOG_INFO("mop: device %u created, feature level %s, device %p, context %p, flags 0x%X",
-                g_capture.creationCount, FeatureLevelName(g_capture.featureLevel),
-                static_cast<void*>(g_capture.device), static_cast<void*>(g_capture.context), flags);
-
-    if (g_capture.device)
-    {
-        CaptureSwapChain(g_capture.device);
-    }
+    VF_LOG_INFO("mop: call %u created device %p, context %p, feature level %s, flags 0x%X", g_capture.creationCount,
+                static_cast<void*>(g_capture.device), static_cast<void*>(g_capture.context),
+                FeatureLevelName(g_capture.featureLevel), flags);
+    DescribeAdapter(created);
     return hr;
 }
 

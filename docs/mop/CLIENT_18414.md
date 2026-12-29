@@ -165,6 +165,39 @@ through `vtable+0x10`, `IUnknown::Release`. `r13` is the `CGxDeviceD3d11` instan
 Because the wrapper takes `ppDevice` and `ppImmediateContext` from the call itself, the port needs no offset into the
 `CGxDeviceD3d11` instance to reach the device, the context or, through `IDXGIDevice`, the swap chain.
 
+## What the client does at startup, observed in the game
+
+The first run of the Stage 0 build on the owner's client, 29 December 2026, 21:03. `Logs\Luxvelum.log` beside the
+client's own `Logs\gx.log`:
+
+| Time | Luxvelum | `gx.log` | Reading |
+|---|---|---|---|
+| 21:03:10.284 | hook installed, references 1 | | installed long before the client wanted Direct3D |
+| 21:03:16.637 | call 1, `ppDevice` null, flags `0x1` | `D3d11AdapterInfer()` | a capability probe, not a device |
+| 21:03:16.849 | | `DeviceSetFormat`, `D3D11 Device Destroyed` | |
+| 21:03:17.056 | call 2, device `0x391AFC0`, flags `0x1` | `Shader Model: 5_0`, `Caps:` at .059 | **the rendering device** |
+| 21:03:18.257 | call 3, device `0x1277CBB0`, flags `0x0` | `GxAdapterFormats():` at .257 | a throwaway, for enumerating formats |
+
+Three facts follow, and each one corrects an assumption the port had made.
+
+**The image really is relocated.** The client attached at base `0x7FF655080000`, not at its preferred
+`0x140000000`. Every address had to be resolved against that base; the absolute addresses the 3.3.5a build uses
+would have pointed into nothing. `DYNAMICBASE` is not theoretical on this client.
+
+**`D3D11CreateDevice` is called three times, and only one call makes the rendering device.** The first passes a null
+`ppDevice`, which is the documented way to ask what the adapter supports without creating anything; a wrapper that
+treats every call as a device captures a null. The third coincides to the millisecond with `GxAdapterFormats()` and
+is discarded once the formats are read. Taking the last call, or the first, captures the wrong device.
+
+Which call is the renderer cannot be told from the arguments alone — calls 2 and 3 differ only in
+`D3D11_CREATE_DEVICE_SINGLETHREADED`, and the client's own log is what distinguishes them here. The port must
+therefore identify the rendering device by the device the swap chain is created on, through
+`CreateDXGIFactory1` and `IDXGIFactory::CreateSwapChain`, rather than by the order or the flags of these calls.
+Until then the capture keeps the last device that was actually created and ignores the probes.
+
+**The client ran normally with the DLL in it.** It reached the realm, created and destroyed its devices and shut
+down without a crash, and nothing rejected the injection on this run.
+
 ## Verifying these addresses
 
 `tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, three
@@ -182,3 +215,4 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the map id, the day fraction, the zone fog colour and distance, and the light table
 - the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
+- `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs
