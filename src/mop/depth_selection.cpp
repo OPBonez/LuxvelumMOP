@@ -1,6 +1,7 @@
 #include "depth_selection.h"
 
 #include "vtable_hook.h"
+#include "depth_view_pass.h"
 #include "../log.h"
 
 #include <map>
@@ -13,6 +14,12 @@ constexpr size_t kDrawIndexedSlot = 12;
 constexpr size_t kDrawSlot = 13;
 constexpr size_t kOMSetRenderTargetsSlot = 33;
 constexpr size_t kClearDepthStencilViewSlot = 53;
+constexpr size_t kDrawIndexedInstancedSlot = 20;
+constexpr size_t kDrawInstancedSlot = 21;
+constexpr size_t kDrawAutoSlot = 38;
+constexpr size_t kDrawIndexedInstancedIndirectSlot = 39;
+constexpr size_t kDrawInstancedIndirectSlot = 40;
+constexpr size_t kExecuteCommandListSlot = 58;
 constexpr unsigned kMinimumSceneDraws = 32;
 
 using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
@@ -20,11 +27,22 @@ using DrawFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
 using SetRenderTargetsFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
                                                     ID3D11DepthStencilView*);
 using ClearDepthFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT, FLOAT, UINT8);
+using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
+using DrawInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
+using DrawAutoFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*);
+using DrawIndirectFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Buffer*, UINT);
+using ExecuteCommandListFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*, BOOL);
 
 DrawIndexedFn g_realDrawIndexed = nullptr;
 DrawFn g_realDraw = nullptr;
 SetRenderTargetsFn g_realSetRenderTargets = nullptr;
 ClearDepthFn g_realClearDepth = nullptr;
+DrawIndexedInstancedFn g_realDrawIndexedInstanced = nullptr;
+DrawInstancedFn g_realDrawInstanced = nullptr;
+DrawAutoFn g_realDrawAuto = nullptr;
+DrawIndirectFn g_realDrawIndexedInstancedIndirect = nullptr;
+DrawIndirectFn g_realDrawInstancedIndirect = nullptr;
+ExecuteCommandListFn g_realExecuteCommandList = nullptr;
 
 struct DepthUse
 {
@@ -45,6 +63,11 @@ struct CallCounts
     unsigned long long setTargets = 0;
     unsigned long long clearDepth = 0;
     unsigned long long drawsWithoutDepth = 0;
+    unsigned long long drawIndexedInstanced = 0;
+    unsigned long long drawInstanced = 0;
+    unsigned long long drawAuto = 0;
+    unsigned long long drawIndirect = 0;
+    unsigned long long commandLists = 0;
 };
 
 CallCounts g_calls;
@@ -219,6 +242,53 @@ void STDMETHODCALLTYPE DrawWrapper(ID3D11DeviceContext* context, UINT vertexCoun
     g_realDraw(context, vertexCount, startVertex);
 }
 
+void STDMETHODCALLTYPE DrawIndexedInstancedWrapper(ID3D11DeviceContext* context, UINT indexCountPerInstance,
+                                                   UINT instanceCount, UINT startIndex, INT baseVertex,
+                                                   UINT startInstance)
+{
+    ++g_calls.drawIndexedInstanced;
+    CountDraw(context);
+    g_realDrawIndexedInstanced(context, indexCountPerInstance, instanceCount, startIndex, baseVertex, startInstance);
+}
+
+void STDMETHODCALLTYPE DrawInstancedWrapper(ID3D11DeviceContext* context, UINT vertexCountPerInstance,
+                                            UINT instanceCount, UINT startVertex, UINT startInstance)
+{
+    ++g_calls.drawInstanced;
+    CountDraw(context);
+    g_realDrawInstanced(context, vertexCountPerInstance, instanceCount, startVertex, startInstance);
+}
+
+void STDMETHODCALLTYPE DrawAutoWrapper(ID3D11DeviceContext* context)
+{
+    ++g_calls.drawAuto;
+    CountDraw(context);
+    g_realDrawAuto(context);
+}
+
+void STDMETHODCALLTYPE DrawIndexedInstancedIndirectWrapper(ID3D11DeviceContext* context, ID3D11Buffer* arguments,
+                                                           UINT offset)
+{
+    ++g_calls.drawIndirect;
+    CountDraw(context);
+    g_realDrawIndexedInstancedIndirect(context, arguments, offset);
+}
+
+void STDMETHODCALLTYPE DrawInstancedIndirectWrapper(ID3D11DeviceContext* context, ID3D11Buffer* arguments,
+                                                    UINT offset)
+{
+    ++g_calls.drawIndirect;
+    CountDraw(context);
+    g_realDrawInstancedIndirect(context, arguments, offset);
+}
+
+void STDMETHODCALLTYPE ExecuteCommandListWrapper(ID3D11DeviceContext* context, ID3D11CommandList* list,
+                                                 BOOL restoreState)
+{
+    ++g_calls.commandLists;
+    g_realExecuteCommandList(context, list, restoreState);
+}
+
 void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UINT count,
                                                ID3D11RenderTargetView* const* targets, ID3D11DepthStencilView* depth)
 {
@@ -307,7 +377,22 @@ void InstallDepthSelection(ID3D11DeviceContext* context)
     g_realDraw = reinterpret_cast<DrawFn>(draw);
     g_realSetRenderTargets = reinterpret_cast<SetRenderTargetsFn>(targets);
     g_realClearDepth = reinterpret_cast<ClearDepthFn>(clear);
-    VF_LOG_INFO("mop: draws, render targets and depth clears hooked; the busiest depth buffer wins");
+
+    g_realDrawIndexedInstanced = reinterpret_cast<DrawIndexedInstancedFn>(
+        HookVtableSlot(context, kDrawIndexedInstancedSlot, reinterpret_cast<void*>(&DrawIndexedInstancedWrapper)));
+    g_realDrawInstanced = reinterpret_cast<DrawInstancedFn>(
+        HookVtableSlot(context, kDrawInstancedSlot, reinterpret_cast<void*>(&DrawInstancedWrapper)));
+    g_realDrawAuto = reinterpret_cast<DrawAutoFn>(
+        HookVtableSlot(context, kDrawAutoSlot, reinterpret_cast<void*>(&DrawAutoWrapper)));
+    g_realDrawIndexedInstancedIndirect = reinterpret_cast<DrawIndirectFn>(HookVtableSlot(
+        context, kDrawIndexedInstancedIndirectSlot, reinterpret_cast<void*>(&DrawIndexedInstancedIndirectWrapper)));
+    g_realDrawInstancedIndirect = reinterpret_cast<DrawIndirectFn>(
+        HookVtableSlot(context, kDrawInstancedIndirectSlot, reinterpret_cast<void*>(&DrawInstancedIndirectWrapper)));
+    g_realExecuteCommandList = reinterpret_cast<ExecuteCommandListFn>(
+        HookVtableSlot(context, kExecuteCommandListSlot, reinterpret_cast<void*>(&ExecuteCommandListWrapper)));
+
+    VF_LOG_INFO("mop: every draw entry point, render targets and depth clears hooked on context %p",
+                static_cast<void*>(context));
 }
 
 void AllowDepthSnapshot(bool allowed)
@@ -413,10 +498,13 @@ void EndDepthSelectionFrame()
     const bool census = (g_frames % kCensusFrames) == 0;
     if (census)
     {
-        VF_LOG_INFO("mop: after %u frames: DrawIndexed %llu, Draw %llu, OMSetRenderTargets %llu, "
-                    "ClearDepthStencilView %llu, draws with no depth bound %llu",
-                    g_frames, g_calls.drawIndexed, g_calls.draw, g_calls.setTargets, g_calls.clearDepth,
-                    g_calls.drawsWithoutDepth);
+        VF_LOG_INFO("mop: after %u frames: DrawIndexed %llu, Draw %llu, DrawIndexedInstanced %llu, "
+                    "DrawInstanced %llu, DrawAuto %llu, indirect %llu, command lists %llu",
+                    g_frames, g_calls.drawIndexed, g_calls.draw, g_calls.drawIndexedInstanced,
+                    g_calls.drawInstanced, g_calls.drawAuto, g_calls.drawIndirect, g_calls.commandLists);
+        VF_LOG_INFO("mop:   OMSetRenderTargets %llu, ClearDepthStencilView %llu, draws with no depth bound %llu",
+                    g_calls.setTargets, g_calls.clearDepth, g_calls.drawsWithoutDepth);
+        ReportDepthViewTally();
         if (g_use.empty())
         {
             VF_LOG_INFO("mop:   no depth-stencil view was ever bound");
