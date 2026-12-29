@@ -1,5 +1,6 @@
 #include "stage_one_pass.h"
 
+#include "pipeline_state.h"
 #include "../log.h"
 
 #include "shaders/mp_fullscreen_vs.h"
@@ -9,8 +10,6 @@ namespace mop
 {
 namespace
 {
-constexpr UINT kShaderResourceSlots = 4;
-
 StageOneSettings g_settings;
 
 ID3D11VertexShader* g_vertexShader = nullptr;
@@ -24,38 +23,6 @@ ID3D11Device* g_resourceDevice = nullptr;
 bool g_resourcesFailed = false;
 bool g_reportedFirstFrame = false;
 
-struct SavedState
-{
-    UINT viewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
-    UINT scissorCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    D3D11_RECT scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
-    ID3D11RasterizerState* rasteriser = nullptr;
-    ID3D11BlendState* blend = nullptr;
-    FLOAT blendFactor[4] = {};
-    UINT sampleMask = 0;
-    ID3D11DepthStencilState* depthStencil = nullptr;
-    UINT stencilReference = 0;
-    ID3D11RenderTargetView* renderTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
-    ID3D11DepthStencilView* depthView = nullptr;
-    ID3D11VertexShader* vertexShader = nullptr;
-    ID3D11PixelShader* pixelShader = nullptr;
-    ID3D11GeometryShader* geometryShader = nullptr;
-    ID3D11HullShader* hullShader = nullptr;
-    ID3D11DomainShader* domainShader = nullptr;
-    ID3D11Buffer* vertexConstants[1] = {};
-    ID3D11Buffer* pixelConstants[1] = {};
-    ID3D11ShaderResourceView* pixelResources[kShaderResourceSlots] = {};
-    ID3D11InputLayout* inputLayout = nullptr;
-    D3D11_PRIMITIVE_TOPOLOGY topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
-    ID3D11Buffer* indexBuffer = nullptr;
-    DXGI_FORMAT indexFormat = DXGI_FORMAT_UNKNOWN;
-    UINT indexOffset = 0;
-    ID3D11Buffer* vertexBuffers[1] = {};
-    UINT vertexStrides[1] = {};
-    UINT vertexOffsets[1] = {};
-};
-
 template <typename T>
 void SafeRelease(T*& object)
 {
@@ -64,73 +31,6 @@ void SafeRelease(T*& object)
         object->Release();
         object = nullptr;
     }
-}
-
-void Save(ID3D11DeviceContext* context, SavedState& state)
-{
-    context->RSGetViewports(&state.viewportCount, state.viewports);
-    context->RSGetScissorRects(&state.scissorCount, state.scissors);
-    context->RSGetState(&state.rasteriser);
-    context->OMGetBlendState(&state.blend, state.blendFactor, &state.sampleMask);
-    context->OMGetDepthStencilState(&state.depthStencil, &state.stencilReference);
-    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, state.renderTargets, &state.depthView);
-    context->VSGetShader(&state.vertexShader, nullptr, nullptr);
-    context->PSGetShader(&state.pixelShader, nullptr, nullptr);
-    context->GSGetShader(&state.geometryShader, nullptr, nullptr);
-    context->HSGetShader(&state.hullShader, nullptr, nullptr);
-    context->DSGetShader(&state.domainShader, nullptr, nullptr);
-    context->VSGetConstantBuffers(0, 1, state.vertexConstants);
-    context->PSGetConstantBuffers(0, 1, state.pixelConstants);
-    context->PSGetShaderResources(0, kShaderResourceSlots, state.pixelResources);
-    context->IAGetInputLayout(&state.inputLayout);
-    context->IAGetPrimitiveTopology(&state.topology);
-    context->IAGetIndexBuffer(&state.indexBuffer, &state.indexFormat, &state.indexOffset);
-    context->IAGetVertexBuffers(0, 1, state.vertexBuffers, state.vertexStrides, state.vertexOffsets);
-}
-
-void Restore(ID3D11DeviceContext* context, SavedState& state)
-{
-    context->RSSetViewports(state.viewportCount, state.viewports);
-    context->RSSetScissorRects(state.scissorCount, state.scissors);
-    context->RSSetState(state.rasteriser);
-    context->OMSetBlendState(state.blend, state.blendFactor, state.sampleMask);
-    context->OMSetDepthStencilState(state.depthStencil, state.stencilReference);
-    context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, state.renderTargets, state.depthView);
-    context->VSSetShader(state.vertexShader, nullptr, 0);
-    context->PSSetShader(state.pixelShader, nullptr, 0);
-    context->GSSetShader(state.geometryShader, nullptr, 0);
-    context->HSSetShader(state.hullShader, nullptr, 0);
-    context->DSSetShader(state.domainShader, nullptr, 0);
-    context->VSSetConstantBuffers(0, 1, state.vertexConstants);
-    context->PSSetConstantBuffers(0, 1, state.pixelConstants);
-    context->PSSetShaderResources(0, kShaderResourceSlots, state.pixelResources);
-    context->IASetInputLayout(state.inputLayout);
-    context->IASetPrimitiveTopology(state.topology);
-    context->IASetIndexBuffer(state.indexBuffer, state.indexFormat, state.indexOffset);
-    context->IASetVertexBuffers(0, 1, state.vertexBuffers, state.vertexStrides, state.vertexOffsets);
-
-    SafeRelease(state.rasteriser);
-    SafeRelease(state.blend);
-    SafeRelease(state.depthStencil);
-    for (auto& view : state.renderTargets)
-    {
-        SafeRelease(view);
-    }
-    SafeRelease(state.depthView);
-    SafeRelease(state.vertexShader);
-    SafeRelease(state.pixelShader);
-    SafeRelease(state.geometryShader);
-    SafeRelease(state.hullShader);
-    SafeRelease(state.domainShader);
-    SafeRelease(state.vertexConstants[0]);
-    SafeRelease(state.pixelConstants[0]);
-    for (auto& view : state.pixelResources)
-    {
-        SafeRelease(view);
-    }
-    SafeRelease(state.inputLayout);
-    SafeRelease(state.indexBuffer);
-    SafeRelease(state.vertexBuffers[0]);
 }
 
 bool CreateResources(ID3D11Device* device)
@@ -259,8 +159,8 @@ void DrawStageOnePass(const RenderTarget& target)
     }
 
     ID3D11DeviceContext* context = target.context;
-    SavedState state;
-    Save(context, state);
+    PipelineState state;
+    SavePipelineState(context, state);
 
     D3D11_VIEWPORT viewport = {};
     viewport.Width = static_cast<FLOAT>(target.width);
@@ -286,7 +186,7 @@ void DrawStageOnePass(const RenderTarget& target)
     context->PSSetConstantBuffers(0, 1, &g_constants);
     context->Draw(3, 0);
 
-    Restore(context, state);
+    RestorePipelineState(context, state);
 
     if (!g_reportedFirstFrame)
     {

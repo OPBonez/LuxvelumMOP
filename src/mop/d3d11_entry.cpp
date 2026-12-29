@@ -1,6 +1,7 @@
 #include "d3d11_entry.h"
 
 #include "client_image_18414.h"
+#include "depth_access.h"
 #include "dxgi_capture.h"
 #include "../log.h"
 
@@ -81,6 +82,7 @@ HRESULT WINAPI CreateDeviceWrapper(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver
                 static_cast<void*>(g_capture.device), static_cast<void*>(g_capture.context),
                 FeatureLevelName(g_capture.featureLevel), flags);
     DescribeAdapter(created);
+    InstallDepthAccess(created);
     return hr;
 }
 

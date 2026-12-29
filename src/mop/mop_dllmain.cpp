@@ -5,6 +5,8 @@
 
 #include "client_image_18414.h"
 #include "d3d11_entry.h"
+#include "depth_access.h"
+#include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "../install_paths.h"
 #include "../log.h"
@@ -85,9 +87,15 @@ void StartLuxvelum()
 
     const mop::StageOneSettings settings = ReadSettings(paths.ini);
     mop::ConfigureStageOnePass(settings);
-    VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f", paths.ini.c_str(),
-                settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1], settings.tint[2],
-                settings.tint[3]);
+    const bool depthAccess = GetPrivateProfileIntA("Luxvelum", "DepthAccess", 1, paths.ini.c_str()) != 0;
+    mop::AllowDepthAccess(depthAccess);
+    const bool depthView =
+        depthAccess && GetPrivateProfileIntA("Luxvelum", "StageTwoDepthView", 0, paths.ini.c_str()) != 0;
+    mop::EnableDepthView(depthView);
+    VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",
+                paths.ini.c_str(), settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1],
+                settings.tint[2], settings.tint[3], depthView ? "on" : "off");
+    VF_LOG_INFO("mop: depth access %s", depthAccess ? "on" : "off");
 
     HANDLE thread = CreateThread(nullptr, 0, &InstallThread, nullptr, 0, nullptr);
     if (thread)

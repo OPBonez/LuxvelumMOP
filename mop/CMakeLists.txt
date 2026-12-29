@@ -30,7 +30,7 @@ function(mop_shader name source profile)
     set(out ${SHADER_OUT}/${name}.h)
     add_custom_command(
         OUTPUT ${out}
-        COMMAND "${FXC}" /nologo /O3 /T ${profile} /E main /Vn g_${name}
+        COMMAND "${FXC}" /nologo /O3 /T ${profile} /E main /Vn g_${name} ${ARGN}
                 /Fh ${out} ${SHADER_DIR}/${source}
         DEPENDS ${SHADER_DIR}/${source}
         COMMENT "fxc ${name}"
@@ -40,6 +40,8 @@ endfunction()
 
 mop_shader(mp_fullscreen_vs mp_fullscreen_vs.hlsl vs_5_0)
 mop_shader(mp_stage_one mp_stage_one.hlsl ps_5_0)
+mop_shader(mp_depth_view mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=1)
+mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
 
 add_custom_target(mop_shaders DEPENDS ${MOP_SHADER_HEADERS})
 
@@ -49,6 +51,9 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/d3d11_entry.cpp
     ${REPO_ROOT}/src/mop/dxgi_capture.cpp
     ${REPO_ROOT}/src/mop/stage_one_pass.cpp
+    ${REPO_ROOT}/src/mop/depth_access.cpp
+    ${REPO_ROOT}/src/mop/depth_view_pass.cpp
+    ${REPO_ROOT}/src/mop/pipeline_state.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)
 

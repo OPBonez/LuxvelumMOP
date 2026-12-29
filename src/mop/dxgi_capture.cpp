@@ -1,5 +1,7 @@
 #include "dxgi_capture.h"
 
+#include "depth_access.h"
+#include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "vtable_hook.h"
 #include "../log.h"
@@ -79,7 +81,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
         ReleaseStageOneTargets();
         RecordSwapChain(swapChain, nullptr);
     }
-    if (swapChain == g_target.swapChain)
+    if (swapChain == g_target.swapChain && !DrawDepthView(g_target))
     {
         DrawStageOnePass(g_target);
     }
@@ -92,6 +94,8 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
     if (swapChain == g_target.swapChain)
     {
         ReleaseStageOneTargets();
+        ReleaseDepthViewResources();
+        ForgetDepthSurfaces();
     }
 
     const HRESULT hr = g_realResizeBuffers(swapChain, bufferCount, width, height, format, flags);
