@@ -58,6 +58,10 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         ID3D11DeviceContext* context = nullptr;
         device->GetImmediateContext(&context);
         g_target.context = context;
+        if (context)
+        {
+            context->Release();
+        }
         device->Release();
     }
 

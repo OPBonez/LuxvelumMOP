@@ -198,6 +198,37 @@ Until then the capture keeps the last device that was actually created and ignor
 **The client ran normally with the DLL in it.** It reached the realm, created and destroyed its devices and shut
 down without a crash, and nothing rejected the injection on this run.
 
+## Which device renders, settled
+
+Stage 1 answered the question the device calls had left open, in the game on 29 December 2026:
+
+```
+21:31:19.318  call 1 was a capability probe, feature level 11_0, flags 0x1
+21:31:20.627  call 2 created device 0x4531750, context 0x4532AD8, flags 0x1
+21:31:20.637  swap chain 1 is 0x85C4AA0 on device 0x4531750, window 0x1A0C18, 2384x1490, format 28, 1 sample(s)
+21:31:21.737  call 3 created device 0x889E8E0, context 0x889FC68, flags 0x0
+```
+
+The swap chain is made on the device of **call 2**, and no swap chain is ever made on call 3's device. That is the
+same device the client's own `gx.log` attributes its `Shader Model: 5_0` and `Caps:` lines to, ten milliseconds
+later — two independent routes to the same answer, one of them available at run time.
+
+A port that kept the last device created would have taken `0x889E8E0`, which never presents a frame. Identify the
+rendering device by the device its swap chain is created on, and by nothing else.
+
+The client made exactly one swap chain on this run, called `ResizeBuffers` on it once before the first frame, and
+destroyed a device at `21:31:19.928` between the probe and the rendering device — before Stage 1 had built
+anything, but a reminder that resources must not outlive the device that owns them.
+
+### The image base moves every launch
+
+| Run | Base |
+|---|---|
+| 29 December, 21:03 | `0x7FF655080000` |
+| 29 December, 21:31 | `0x7FF676840000` |
+
+Two launches of the same binary, two different bases, neither the preferred `0x140000000`. Addresses are RVAs.
+
 ## Verifying these addresses
 
 `tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, three

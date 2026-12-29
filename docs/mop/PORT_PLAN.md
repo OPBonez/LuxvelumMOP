@@ -52,13 +52,16 @@ Prove the foundation before any rendering.
       the rendering device and a throwaway for format enumeration. The game played and shut down normally.
       `docs/mop/CLIENT_18414.md` holds the sequence.
 
-### Stage 1 — a pass of our own on the screen
+### Stage 1 — a pass of our own on the screen *(done, tested in the game)*
 
-- [ ] Wrap `CreateDXGIFactory1` and `IDXGIFactory::CreateSwapChain` — this, not the order of the device calls, is
+- [x] Wrap `CreateDXGIFactory1` and `IDXGIFactory::CreateSwapChain` — this, not the order of the device calls, is
       what identifies the rendering device among the three
-- [ ] Hook `IDXGISwapChain::Present` through its vtable, from the captured swap chain
-- [ ] Full-screen triangle, a trivial `ps_5_0`, render-state save and restore around it
-- [ ] **Test:** a tint over the 3D view that an INI key switches off
+- [x] Hook `IDXGISwapChain::Present` and `ResizeBuffers` through the swap chain's vtable
+- [x] Full-screen triangle, a `ps_5_0` tint, with the pipeline state saved and restored around it
+- [x] Resources rebuilt when the device changes, and the back-buffer view dropped before `ResizeBuffers`
+- [x] **Tested in the game, 29 December 2026:** the tint draws over 2384x1490, the client's own rendering is
+      unaffected, and `StageOnePass=0` switches it off. The swap chain identified the rendering device as the
+      second of the three created.
 
 ### Stage 2 — depth
 
