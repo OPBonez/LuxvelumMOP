@@ -256,6 +256,53 @@ not, so size alone separates them, and it matched exactly: 2384x1490 against a 2
 expect it to be replaced repeatedly within a session, and must not accumulate the old ones: the port tracks only
 buffers shaped like the swap chain, and releases a tracked buffer as soon as one of the same size supersedes it.
 
+## Stage 3 reconnaissance — the frame inputs
+
+The fog needs more than geometry, and the two kinds of input come from different places.
+
+**Geometric** — camera position, the view and projection matrices. These exist on the GPU side as well: the client
+uploads them to constant buffers every frame, and the exact matrices it renders with can be taken from there,
+without reading a single client global. Taking them from the client instead means reading its camera, and then
+rebuilding matrices that must agree exactly with the depth buffer already captured, or the fog's depth
+reconstruction is wrong.
+
+**Semantic** — map id, day fraction, zone fog colour and distance, sun and moon direction, the light tables. None
+of this is on the GPU side. It can only come from the client's own memory, which is what the 148 addresses of the
+3.3.5a `engine.cpp` represent.
+
+### Anchors found
+
+The client keeps its `__FILE__` strings, and the build path confirms the branch:
+`d:\buildserver\wow\3\work\wow-code\branches\wow-patch-5_4_8-branch-fastpatch-0\...`
+
+| Anchor | Address | References |
+|---|---|---|
+| `Camera.cpp` | `0x140EB4068` | 54, across 38 functions, spanning RVA `0x1EF310` to `0x74E420` |
+| `CameraManager.cpp` | `0x140EFFD90` | |
+| `CameraMode*.cpp`, `CameraTarget.cpp` | `0x140F0A168` onward | the camera mode hierarchy |
+| `WorldFrame.cpp` | `0x140F0A31F` | |
+| `WorldView.cpp` | `0x140F43B1F` | |
+| `FMapWeather.cpp` | `0x140F436FF` | weather, which carries fog |
+| `farclip`, `horizonFarclipScale` | `0x140F43438`, `0x140F433C8` | the CVar names |
+| `Time_Win32.cpp` | `0x140E94FD0` | |
+
+### What did not work, and why it matters
+
+`CGxDevice`'s methods are **virtual**, so a search for direct calls to `CGxDeviceD3d11::DeviceSetFormat`,
+`ILoadD3dLib` or the device-creation function finds none: the client reaches them through a vtable. The vtable
+fragment holding `DeviceSetFormat` sits at `0x140EAA478`, but walking it from there yields only four entries and
+no write site, so the full table and the constructor that installs it have not been pinned down yet. Reaching the
+`CGxDevice` singleton that way, and through it the matrix stack, is therefore not yet a finished route.
+
+Frequency analysis over the 38 `Camera.cpp` functions gives candidate globals — `0x14141C2D0` with six
+referencing instructions, and a cluster at `0x141461844` to `0x141461854` — but nothing that identifies itself as
+the camera without being read in a running client.
+
+**The lesson of Stages 0 to 2 applies here too.** Every assumption that survived static analysis in those stages
+had to be corrected against a running client: the three device calls, the already-readable depth buffer, the
+repeatedly remade scene depth. Candidate addresses for the camera should be logged from the game and checked
+against what the player is doing, not trusted because the disassembly looks right.
+
 ## Verifying these addresses
 
 `tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, three
