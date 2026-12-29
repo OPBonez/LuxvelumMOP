@@ -5,6 +5,7 @@
 #include "../log.h"
 
 #include <map>
+#include <cstring>
 
 namespace mop
 {
@@ -72,6 +73,7 @@ struct CallCounts
 
 CallCounts g_calls;
 unsigned g_frames = 0;
+ID3D11DeviceContext* g_hookedContext = nullptr;
 constexpr unsigned kCensusFrames = 300;
 
 CRITICAL_SECTION g_lock;
@@ -90,6 +92,28 @@ bool g_snapshotTaken = false;
 unsigned g_clearsOnBusiest = 0;
 SceneDepthChoice g_choice;
 bool g_reported = false;
+
+const char* ModuleNameFor(void* address)
+{
+    static char name[MAX_PATH];
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCSTR>(address), &module) ||
+        !GetModuleFileNameA(module, name, MAX_PATH))
+    {
+        return "unknown";
+    }
+    const char* slash = strrchr(name, '\\');
+    return slash ? slash + 1 : name;
+}
+
+void ReportHookSlot(ID3D11DeviceContext* context, size_t slot, void* ours, const char* label)
+{
+    void** table = *reinterpret_cast<void***>(context);
+    void* live = table[slot];
+    VF_LOG_INFO("mop:   slot %zu (%s) holds %p in %s, ours is %p%s", slot, label, live, ModuleNameFor(live), ours,
+                live == ours ? "" : " -- OVERWRITTEN");
+}
 
 void EnsureLock()
 {
@@ -354,6 +378,22 @@ void STDMETHODCALLTYPE ClearDepthWrapper(ID3D11DeviceContext* context, ID3D11Dep
 }
 }
 
+void ReportHookSlots(ID3D11DeviceContext* context)
+{
+    if (!context)
+    {
+        return;
+    }
+    ReportHookSlot(context, kDrawIndexedSlot, reinterpret_cast<void*>(&DrawIndexedWrapper), "DrawIndexed");
+    ReportHookSlot(context, kDrawSlot, reinterpret_cast<void*>(&DrawWrapper), "Draw");
+    ReportHookSlot(context, kDrawIndexedInstancedSlot, reinterpret_cast<void*>(&DrawIndexedInstancedWrapper),
+                   "DrawIndexedInstanced");
+    ReportHookSlot(context, kOMSetRenderTargetsSlot, reinterpret_cast<void*>(&SetRenderTargetsWrapper),
+                   "OMSetRenderTargets");
+    ReportHookSlot(context, kClearDepthStencilViewSlot, reinterpret_cast<void*>(&ClearDepthWrapper),
+                   "ClearDepthStencilView");
+}
+
 void InstallDepthSelection(ID3D11DeviceContext* context)
 {
     if (!context || g_realDraw)
@@ -391,6 +431,7 @@ void InstallDepthSelection(ID3D11DeviceContext* context)
     g_realExecuteCommandList = reinterpret_cast<ExecuteCommandListFn>(
         HookVtableSlot(context, kExecuteCommandListSlot, reinterpret_cast<void*>(&ExecuteCommandListWrapper)));
 
+    g_hookedContext = context;
     VF_LOG_INFO("mop: every draw entry point, render targets and depth clears hooked on context %p",
                 static_cast<void*>(context));
 }
@@ -505,6 +546,7 @@ void EndDepthSelectionFrame()
         VF_LOG_INFO("mop:   OMSetRenderTargets %llu, ClearDepthStencilView %llu, draws with no depth bound %llu",
                     g_calls.setTargets, g_calls.clearDepth, g_calls.drawsWithoutDepth);
         ReportDepthViewTally();
+        ReportHookSlots(g_hookedContext);
         if (g_use.empty())
         {
             VF_LOG_INFO("mop:   no depth-stencil view was ever bound");
