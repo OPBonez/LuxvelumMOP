@@ -18,6 +18,7 @@ ID3D11PixelShader* g_singleSample = nullptr;
 ID3D11PixelShader* g_multiSample = nullptr;
 ID3D11DepthStencilState* g_depthState = nullptr;
 ID3D11RasterizerState* g_rasteriserState = nullptr;
+ID3D11Buffer* g_constants = nullptr;
 ID3D11RenderTargetView* g_backBufferView = nullptr;
 ID3D11Device* g_resourceDevice = nullptr;
 bool g_resourcesFailed = false;
@@ -61,7 +62,17 @@ bool CreateResources(ID3D11Device* device)
     rasteriser.FillMode = D3D11_FILL_SOLID;
     rasteriser.CullMode = D3D11_CULL_NONE;
     rasteriser.DepthClipEnable = FALSE;
-    return SUCCEEDED(device->CreateRasterizerState(&rasteriser, &g_rasteriserState));
+    if (FAILED(device->CreateRasterizerState(&rasteriser, &g_rasteriserState)))
+    {
+        return false;
+    }
+
+    D3D11_BUFFER_DESC constants = {};
+    constants.ByteWidth = sizeof(float) * 4;
+    constants.Usage = D3D11_USAGE_DYNAMIC;
+    constants.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    return SUCCEEDED(device->CreateBuffer(&constants, nullptr, &g_constants));
 }
 
 bool EnsureBackBufferView(const RenderTarget& target)
@@ -140,6 +151,14 @@ bool DrawDepthView(const RenderTarget& target)
     viewport.Height = static_cast<FLOAT>(target.height);
     viewport.MaxDepth = 1.0f;
 
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (SUCCEEDED(context->Map(g_constants, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    {
+        const float size[4] = {static_cast<float>(depth->width), static_cast<float>(depth->height), 0.0f, 0.0f};
+        memcpy(mapped.pData, size, sizeof(size));
+        context->Unmap(g_constants, 0);
+    }
+
     ID3D11ShaderResourceView* depthView = depth->view;
     ID3D11ShaderResourceView* const noResource[1] = {nullptr};
 
@@ -156,6 +175,7 @@ bool DrawDepthView(const RenderTarget& target)
     context->GSSetShader(nullptr, nullptr, 0);
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
+    context->PSSetConstantBuffers(0, 1, &g_constants);
     context->PSSetShaderResources(0, 1, &depthView);
     context->Draw(3, 0);
     context->PSSetShaderResources(0, 1, noResource);
@@ -174,6 +194,7 @@ bool DrawDepthView(const RenderTarget& target)
 void ReleaseDepthViewResources()
 {
     SafeRelease(g_backBufferView);
+    SafeRelease(g_constants);
     SafeRelease(g_rasteriserState);
     SafeRelease(g_depthState);
     SafeRelease(g_multiSample);

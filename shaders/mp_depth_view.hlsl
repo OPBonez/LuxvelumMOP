@@ -8,6 +8,12 @@ Texture2DMS<float> DepthBuffer : register(t0);
 Texture2D<float> DepthBuffer : register(t0);
 #endif
 
+cbuffer DepthView : register(b0)
+{
+    float2 depthSize;
+    float2 padding;
+};
+
 struct Vertex
 {
     float4 position : SV_Position;
@@ -16,7 +22,7 @@ struct Vertex
 
 float4 main(Vertex vertex) : SV_Target
 {
-    int2 pixel = int2(vertex.position.xy);
+    int2 pixel = int2(vertex.uv * depthSize);
 
 #if DEPTH_SAMPLES > 1
     float depth = DepthBuffer.Load(pixel, 0);

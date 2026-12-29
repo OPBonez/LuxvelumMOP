@@ -9,6 +9,7 @@ namespace mop
 {
 namespace
 {
+constexpr unsigned kDepthReportLimit = 16;
 constexpr size_t kCreateTexture2DSlot = 5;
 constexpr size_t kCreateDepthStencilViewSlot = 10;
 
@@ -36,6 +37,10 @@ std::map<ID3D11Resource*, RetypedDepth> g_retyped;
 DepthSurface g_scene;
 unsigned g_retypedCount = 0;
 bool g_allowed = true;
+unsigned g_textureCount = 0;
+unsigned g_depthCount = 0;
+unsigned g_reportedDepth = 0;
+bool g_reportedNoMatch = false;
 
 struct DepthFormats
 {
@@ -51,6 +56,8 @@ const DepthFormats kDepthFormats[] = {
     {DXGI_FORMAT_D32_FLOAT_S8X24_UINT, DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS},
 };
 
+void EnsureLock();
+
 const DepthFormats* FormatsFor(DXGI_FORMAT depth)
 {
     for (const auto& entry : kDepthFormats)
@@ -61,6 +68,42 @@ const DepthFormats* FormatsFor(DXGI_FORMAT depth)
         }
     }
     return nullptr;
+}
+
+const DepthFormats* FormatsForTypeless(DXGI_FORMAT typeless)
+{
+    for (const auto& entry : kDepthFormats)
+    {
+        if (entry.typeless == typeless)
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+void Track(ID3D11Texture2D* texture, const D3D11_TEXTURE2D_DESC& description, const DepthFormats& formats,
+           const char* how)
+{
+    RetypedDepth record;
+    record.depthFormat = formats.depth;
+    record.shaderFormat = formats.shader;
+    record.width = description.Width;
+    record.height = description.Height;
+    record.sampleCount = description.SampleDesc.Count;
+
+    EnsureLock();
+    EnterCriticalSection(&g_lock);
+    if (g_retyped.find(texture) == g_retyped.end())
+    {
+        texture->AddRef();
+    }
+    g_retyped[texture] = record;
+    ++g_retypedCount;
+    LeaveCriticalSection(&g_lock);
+
+    VF_LOG_INFO("mop: depth texture %p %s, %ux%u, %u sample(s)", static_cast<void*>(texture), how, record.width,
+                record.height, record.sampleCount);
 }
 
 void EnsureLock()
@@ -84,15 +127,49 @@ void ReleaseScene()
 HRESULT STDMETHODCALLTYPE CreateTexture2DWrapper(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* description,
                                                  const D3D11_SUBRESOURCE_DATA* initial, ID3D11Texture2D** texture)
 {
+    ++g_textureCount;
+
     if (!g_allowed || !description || (description->BindFlags & D3D11_BIND_DEPTH_STENCIL) == 0)
     {
         return g_realCreateTexture2D(device, description, initial, texture);
     }
 
-    const DepthFormats* formats = FormatsFor(description->Format);
-    if (!formats || (description->BindFlags & D3D11_BIND_SHADER_RESOURCE) != 0 ||
-        description->Usage != D3D11_USAGE_DEFAULT)
+    ++g_depthCount;
+    if (g_reportedDepth < kDepthReportLimit)
     {
+        ++g_reportedDepth;
+        VF_LOG_INFO("mop: depth-stencil %u asked for: %ux%u, format %d, bind 0x%X, usage %d, %u sample(s)",
+                    g_depthCount, description->Width, description->Height, static_cast<int>(description->Format),
+                    description->BindFlags, static_cast<int>(description->Usage), description->SampleDesc.Count);
+    }
+
+    if (description->Usage != D3D11_USAGE_DEFAULT)
+    {
+        return g_realCreateTexture2D(device, description, initial, texture);
+    }
+
+    const DepthFormats* alreadyTypeless = FormatsForTypeless(description->Format);
+    if (alreadyTypeless)
+    {
+        D3D11_TEXTURE2D_DESC readable = *description;
+        const bool needsBinding = (description->BindFlags & D3D11_BIND_SHADER_RESOURCE) == 0;
+        readable.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
+
+        const HRESULT hr = g_realCreateTexture2D(device, &readable, initial, texture);
+        if (SUCCEEDED(hr) && texture && *texture)
+        {
+            Track(*texture, readable, *alreadyTypeless,
+                  needsBinding ? "was typeless and gained a shader-resource binding" : "was already readable");
+            return hr;
+        }
+        return g_realCreateTexture2D(device, description, initial, texture);
+    }
+
+    const DepthFormats* formats = FormatsFor(description->Format);
+    if (!formats)
+    {
+        VF_LOG_INFO("mop: depth-stencil %u left alone, format %d is not one the port knows", g_depthCount,
+                    static_cast<int>(description->Format));
         return g_realCreateTexture2D(device, description, initial, texture);
     }
 
@@ -100,33 +177,17 @@ HRESULT STDMETHODCALLTYPE CreateTexture2DWrapper(ID3D11Device* device, const D3D
     readable.Format = formats->typeless;
     readable.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
 
-    HRESULT hr = g_realCreateTexture2D(device, &readable, initial, texture);
+    const HRESULT hr = g_realCreateTexture2D(device, &readable, initial, texture);
     if (FAILED(hr))
     {
+        VF_LOG_ERROR("mop: depth-stencil %u could not be made readable, hr 0x%08X; left as the client asked",
+                     g_depthCount, static_cast<unsigned>(hr));
         return g_realCreateTexture2D(device, description, initial, texture);
     }
 
     if (texture && *texture)
     {
-        RetypedDepth record;
-        record.depthFormat = description->Format;
-        record.shaderFormat = formats->shader;
-        record.width = description->Width;
-        record.height = description->Height;
-        record.sampleCount = description->SampleDesc.Count;
-
-        EnsureLock();
-        EnterCriticalSection(&g_lock);
-        if (g_retyped.find(*texture) == g_retyped.end())
-        {
-            (*texture)->AddRef();
-        }
-        g_retyped[*texture] = record;
-        ++g_retypedCount;
-        LeaveCriticalSection(&g_lock);
-
-        VF_LOG_DEBUG("mop: depth texture %p made readable, %ux%u, %u sample(s), format %d", static_cast<void*>(*texture),
-                     record.width, record.height, record.sampleCount, static_cast<int>(record.depthFormat));
+        Track(*texture, readable, *formats, "retyped and made readable");
     }
     return hr;
 }
@@ -238,6 +299,48 @@ const DepthSurface* SceneDepth(ID3D11Device* device, unsigned width, unsigned he
 
     if (!match)
     {
+        const double wanted = static_cast<double>(width) / static_cast<double>(height);
+        double closest = 0.0;
+        for (const auto& entry : g_retyped)
+        {
+            if (entry.second.width == 0 || entry.second.height == 0)
+            {
+                continue;
+            }
+            const double aspect = static_cast<double>(entry.second.width) / static_cast<double>(entry.second.height);
+            const double difference = aspect > wanted ? aspect - wanted : wanted - aspect;
+            if (difference > 0.05)
+            {
+                continue;
+            }
+            const double area = static_cast<double>(entry.second.width) * entry.second.height;
+            if (area > closest)
+            {
+                closest = area;
+                match = entry.first;
+                record = entry.second;
+            }
+        }
+        if (match)
+        {
+            VF_LOG_INFO("mop: no depth buffer of exactly %ux%u; taking the %ux%u one, whose shape matches", width,
+                        height, record.width, record.height);
+        }
+    }
+
+    if (!match)
+    {
+        if (!g_reportedNoMatch)
+        {
+            g_reportedNoMatch = true;
+            VF_LOG_ERROR("mop: no readable depth buffer of %ux%u; %u texture(s) seen, %u depth-stencil(s), %u retyped",
+                         width, height, g_textureCount, g_depthCount, g_retypedCount);
+            for (const auto& entry : g_retyped)
+            {
+                VF_LOG_ERROR("mop:   retyped depth %ux%u, %u sample(s)", entry.second.width, entry.second.height,
+                             entry.second.sampleCount);
+            }
+        }
         LeaveCriticalSection(&g_lock);
         return nullptr;
     }
