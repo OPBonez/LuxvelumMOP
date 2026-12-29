@@ -46,6 +46,16 @@ bool g_lockReady = false;
 std::map<ID3D11Resource*, Mapping> g_mapped;
 std::map<ID3D11Resource*, UINT> g_constantBuffers;
 std::map<unsigned long long, Sighting> g_sightings;
+
+struct PositionSighting
+{
+    unsigned count = 0;
+    float latest[3] = {};
+    float largestStep = 0.0f;
+    bool seen = false;
+};
+
+std::map<unsigned long long, PositionSighting> g_positions;
 FrameMatrices g_matrices;
 unsigned g_frame = 0;
 float g_viewportAspect = 0.0f;
@@ -90,8 +100,57 @@ unsigned long long SightingKey(ID3D11Resource* resource, UINT offset)
     return (reinterpret_cast<unsigned long long>(resource) << 8) ^ offset;
 }
 
+bool LooksLikeWorldPosition(const float* value)
+{
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const float magnitude = std::fabs(value[axis]);
+        if (!(magnitude < 1.0e6f) || magnitude > 64000.0f)
+        {
+            return false;
+        }
+    }
+    const float horizontal = std::fabs(value[0]) > std::fabs(value[1]) ? std::fabs(value[0]) : std::fabs(value[1]);
+    return horizontal > 200.0f && std::fabs(value[2]) < 4000.0f;
+}
+
+void ScanPositions(ID3D11Resource* resource, const unsigned char* data, UINT size)
+{
+    for (UINT offset = 0; offset + 3 * sizeof(float) <= size; offset += 4)
+    {
+        float value[3];
+        std::memcpy(value, data + offset, sizeof(value));
+        if (!LooksLikeWorldPosition(value))
+        {
+            continue;
+        }
+
+        PositionSighting& sighting = g_positions[SightingKey(resource, offset)];
+        if (sighting.seen)
+        {
+            float step = 0.0f;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const float delta = std::fabs(value[axis] - sighting.latest[axis]);
+                if (delta > step)
+                {
+                    step = delta;
+                }
+            }
+            if (step > sighting.largestStep)
+            {
+                sighting.largestStep = step;
+            }
+        }
+        sighting.seen = true;
+        sighting.count += 1;
+        std::memcpy(sighting.latest, value, sizeof(value));
+    }
+}
+
 void ScanBuffer(ID3D11Resource* resource, const unsigned char* data, UINT size)
 {
+    ScanPositions(resource, data, size);
     for (UINT offset = 0; offset + sizeof(Matrix4) <= size; offset += 16)
     {
         Matrix4 candidate;
@@ -203,8 +262,22 @@ void ReportConstantScan()
     EnsureLock();
     EnterCriticalSection(&g_lock);
 
-    VF_LOG_INFO("mop: constant scan over %u frames found %u steady matrix slot(s)", g_frame,
-                static_cast<unsigned>(g_sightings.size()));
+    VF_LOG_INFO("mop: constant scan over %u frames found %u steady matrix slot(s) and %u world-position slot(s)",
+                g_frame, static_cast<unsigned>(g_sightings.size()), static_cast<unsigned>(g_positions.size()));
+
+    unsigned positionsShown = 0;
+    for (const auto& entry : g_positions)
+    {
+        const PositionSighting& sighting = entry.second;
+        if (sighting.count * 4 < g_frame || positionsShown >= kReportLimit)
+        {
+            continue;
+        }
+        ++positionsShown;
+        VF_LOG_INFO("mop:   world position candidate %.1f %.1f %.1f, written %u time(s), largest step %.1f",
+                    sighting.latest[0], sighting.latest[1], sighting.latest[2], sighting.count,
+                    sighting.largestStep);
+    }
 
     const FrameMatrices empty;
     g_matrices = empty;

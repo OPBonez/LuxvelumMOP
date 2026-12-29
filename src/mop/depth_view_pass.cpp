@@ -24,6 +24,8 @@ ID3D11RenderTargetView* g_backBufferView = nullptr;
 ID3D11Device* g_resourceDevice = nullptr;
 bool g_resourcesFailed = false;
 bool g_reportedFirstFrame = false;
+const void* g_reportedSource = nullptr;
+bool g_reportedFromSnapshot = false;
 
 template <typename T>
 void SafeRelease(T*& object)
@@ -204,12 +206,15 @@ bool DrawDepthView(const RenderTarget& target)
 
     RestorePipelineState(context, state);
 
-    if (!g_reportedFirstFrame)
+    const bool fromSnapshot = chosen && chosen->fromSnapshot;
+    if (!g_reportedFirstFrame || depthView != g_reportedSource || fromSnapshot != g_reportedFromSnapshot)
     {
         g_reportedFirstFrame = true;
-        VF_LOG_INFO("mop: the depth view drew its first frame from a %ux%u depth buffer with %u sample(s), %s",
+        g_reportedSource = depthView;
+        g_reportedFromSnapshot = fromSnapshot;
+        VF_LOG_INFO("mop: the depth view is drawing a %ux%u depth buffer with %u sample(s), %s",
                     depth->width, depth->height, depth->sampleCount,
-                    chosen ? (chosen->fromSnapshot ? "a copy taken before the clear" : "the live buffer")
+                    chosen ? (fromSnapshot ? "a copy taken before the clear" : "the live buffer")
                            : "found by size");
     }
     return true;

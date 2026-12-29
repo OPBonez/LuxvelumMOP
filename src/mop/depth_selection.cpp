@@ -30,7 +30,26 @@ struct DepthUse
 {
     unsigned draws = 0;
     unsigned lastFrameDraws = 0;
+    unsigned peakDraws = 0;
+    unsigned width = 0;
+    unsigned height = 0;
+    unsigned sampleCount = 0;
+    void* texture = nullptr;
+    bool measured = false;
 };
+
+struct CallCounts
+{
+    unsigned long long drawIndexed = 0;
+    unsigned long long draw = 0;
+    unsigned long long setTargets = 0;
+    unsigned long long clearDepth = 0;
+    unsigned long long drawsWithoutDepth = 0;
+};
+
+CallCounts g_calls;
+unsigned g_frames = 0;
+constexpr unsigned kCensusFrames = 300;
 
 CRITICAL_SECTION g_lock;
 bool g_lockReady = false;
@@ -176,6 +195,7 @@ void CountDraw(ID3D11DeviceContext* context)
 {
     if (!g_current)
     {
+        ++g_calls.drawsWithoutDepth;
         return;
     }
     EnsureLock();
@@ -187,12 +207,14 @@ void CountDraw(ID3D11DeviceContext* context)
 void STDMETHODCALLTYPE DrawIndexedWrapper(ID3D11DeviceContext* context, UINT indexCount, UINT startIndex,
                                           INT baseVertex)
 {
+    ++g_calls.drawIndexed;
     CountDraw(context);
     g_realDrawIndexed(context, indexCount, startIndex, baseVertex);
 }
 
 void STDMETHODCALLTYPE DrawWrapper(ID3D11DeviceContext* context, UINT vertexCount, UINT startVertex)
 {
+    ++g_calls.draw;
     CountDraw(context);
     g_realDraw(context, vertexCount, startVertex);
 }
@@ -200,6 +222,33 @@ void STDMETHODCALLTYPE DrawWrapper(ID3D11DeviceContext* context, UINT vertexCoun
 void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UINT count,
                                                ID3D11RenderTargetView* const* targets, ID3D11DepthStencilView* depth)
 {
+    ++g_calls.setTargets;
+    if (depth)
+    {
+        EnsureLock();
+        EnterCriticalSection(&g_lock);
+        DepthUse& use = g_use[depth];
+        const bool measured = use.measured;
+        LeaveCriticalSection(&g_lock);
+        if (!measured)
+        {
+            ID3D11Texture2D* texture = TextureOf(depth);
+            D3D11_TEXTURE2D_DESC description = {};
+            if (texture)
+            {
+                texture->GetDesc(&description);
+                texture->Release();
+            }
+            EnterCriticalSection(&g_lock);
+            DepthUse& fill = g_use[depth];
+            fill.measured = true;
+            fill.texture = texture;
+            fill.width = description.Width;
+            fill.height = description.Height;
+            fill.sampleCount = description.SampleDesc.Count;
+            LeaveCriticalSection(&g_lock);
+        }
+    }
     if (g_snapshotAllowed && g_current && g_current == g_busiest && g_current != depth)
     {
         EnsureLock();
@@ -218,6 +267,7 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
 void STDMETHODCALLTYPE ClearDepthWrapper(ID3D11DeviceContext* context, ID3D11DepthStencilView* view, UINT flags,
                                          FLOAT depth, UINT8 stencil)
 {
+    ++g_calls.clearDepth;
     if (g_snapshotAllowed && view && view == g_busiest && !g_snapshotTaken)
     {
         EnsureLock();
@@ -341,6 +391,10 @@ void EndDepthSelectionFrame()
     for (auto& entry : g_use)
     {
         entry.second.lastFrameDraws = entry.second.draws;
+        if (entry.second.draws > entry.second.peakDraws)
+        {
+            entry.second.peakDraws = entry.second.draws;
+        }
         if (entry.second.draws > most)
         {
             most = entry.second.draws;
@@ -353,6 +407,27 @@ void EndDepthSelectionFrame()
     {
         g_busiest = busiest;
         g_busiestDraws = most;
+    }
+
+    ++g_frames;
+    const bool census = (g_frames % kCensusFrames) == 0;
+    if (census)
+    {
+        VF_LOG_INFO("mop: after %u frames: DrawIndexed %llu, Draw %llu, OMSetRenderTargets %llu, "
+                    "ClearDepthStencilView %llu, draws with no depth bound %llu",
+                    g_frames, g_calls.drawIndexed, g_calls.draw, g_calls.setTargets, g_calls.clearDepth,
+                    g_calls.drawsWithoutDepth);
+        if (g_use.empty())
+        {
+            VF_LOG_INFO("mop:   no depth-stencil view was ever bound");
+        }
+        for (const auto& entry : g_use)
+        {
+            VF_LOG_INFO("mop:   view %p texture %p %ux%u %u sample(s), peak %u draw(s) in a frame%s",
+                        static_cast<void*>(entry.first), entry.second.texture, entry.second.width,
+                        entry.second.height, entry.second.sampleCount, entry.second.peakDraws,
+                        entry.first == g_busiest ? ", chosen" : "");
+        }
     }
 
     LeaveCriticalSection(&g_lock);
