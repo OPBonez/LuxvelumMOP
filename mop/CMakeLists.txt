@@ -54,6 +54,8 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/depth_access.cpp
     ${REPO_ROOT}/src/mop/depth_view_pass.cpp
     ${REPO_ROOT}/src/mop/pipeline_state.cpp
+    ${REPO_ROOT}/src/mop/matrix_shapes.cpp
+    ${REPO_ROOT}/src/mop/constant_scan.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)
 

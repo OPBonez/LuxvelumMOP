@@ -1,5 +1,6 @@
 #include "dxgi_capture.h"
 
+#include "constant_scan.h"
 #include "depth_access.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
@@ -65,6 +66,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         {
             context->Release();
         }
+        InstallConstantScan(g_target.context);
         device->Release();
     }
 
@@ -82,6 +84,9 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
         ReleaseStageOneTargets();
         RecordSwapChain(swapChain, nullptr);
     }
+    BeginConstantScanFrame();
+    ReportConstantScan();
+
     if (swapChain == g_target.swapChain && !DrawDepthView(g_target))
     {
         DrawStageOnePass(g_target);
