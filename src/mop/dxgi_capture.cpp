@@ -54,6 +54,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
     g_target.height = description.BufferDesc.Height;
     g_target.format = description.BufferDesc.Format;
     g_target.sampleCount = description.SampleDesc.Count;
+    ExpectSceneDepthSize(g_target.width, g_target.height);
 
     if (device)
     {
@@ -110,6 +111,7 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
             g_target.format = description.BufferDesc.Format;
             g_target.sampleCount = description.SampleDesc.Count;
         }
+        ExpectSceneDepthSize(g_target.width, g_target.height);
         VF_LOG_INFO("mop: swap chain resized to %ux%u", g_target.width, g_target.height);
     }
     return hr;

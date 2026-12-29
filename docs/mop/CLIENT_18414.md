@@ -229,6 +229,33 @@ anything, but a reminder that resources must not outlive the device that owns th
 
 Two launches of the same binary, two different bases, neither the preferred `0x140000000`. Addresses are RVAs.
 
+## Depth, as the client already provides it
+
+Stage 2 set out to make the client's depth buffer readable and found it readable already. Every depth-stencil the
+client creates, in the game on 29 December 2026:
+
+| Depth-stencil | Size | Format | Bind flags | What it is |
+|---|---|---|---|---|
+| 1 to 4 | 2384x1490 | 44, `R24G8_TYPELESS` | `0x48` | the scene depth, remade on every resize |
+| 5 | 128x128 | 44 | `0x48` | a small shadow or cube face |
+| 6 to 10 | 2048x2048 | 44 | `0x48` | the shadow map cascades |
+
+`0x48` is `D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE`, and the format is already typeless. The client
+asks for readable depth itself, which its own `SSAO` setting explains: screen-space occlusion has to read depth.
+
+So on this client the port needs no retyping at all. It still hooks `CreateTexture2D`, because a client with SSAO
+off may well ask for a plain `D24_UNORM_S8_UINT` buffer with no shader binding, and because
+`CreateDepthStencilView` must then be fixed up; but on the owner's settings every depth-stencil takes the path
+that only records what the client already made.
+
+**Scene depth is the one whose size matches the swap chain.** The shadow maps are square and the scene depth is
+not, so size alone separates them, and it matched exactly: 2384x1490 against a 2384x1490 swap chain.
+
+**The scene depth is remade often.** Four 2384x1490 buffers appeared in one session, each after a
+`ResizeBuffers` — three of them while the window was simply being used. Anything holding a depth texture must
+expect it to be replaced repeatedly within a session, and must not accumulate the old ones: the port tracks only
+buffers shaped like the swap chain, and releases a tracked buffer as soon as one of the same size supersedes it.
+
 ## Verifying these addresses
 
 `tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, three

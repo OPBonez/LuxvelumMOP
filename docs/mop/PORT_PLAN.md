@@ -63,18 +63,21 @@ Prove the foundation before any rendering.
       unaffected, and `StageOnePass=0` switches it off. The swap chain identified the rendering device as the
       second of the three created.
 
-### Stage 2 — depth
+### Stage 2 — depth *(done, tested in the game)*
 
-The one real unknown of the early stages. Under D3D9 this cost Luxvelum the whole `msaa_depth` module; under D3D11,
-intercepting `ID3D11Device::CreateTexture2D` to add `D3D11_BIND_SHADER_RESOURCE` to the client's depth-stencil, or
-resolving it into a texture of our own, should replace it.
+The one real unknown of the early stages, and the cheapest in the end. Under D3D9 it cost Luxvelum the whole
+`msaa_depth` module, with NVAPI and RESZ paths; under D3D11 the client hands it over.
 
-- [ ] Find how `CGxDeviceD3d11` creates its depth-stencil (`CGxD3d11Texture.cpp` anchors at RVA `0x12DBF0`,
-      `0x12E883`, `0x12F6E0`)
-- [ ] Obtain a readable depth buffer with the owner's 8x MSAA
-- [ ] **Test:** a shader that renders linear depth as grey, correct at the horizon and against water
+- [x] Hook `CreateTexture2D` to give a depth-stencil a typeless format and `D3D11_BIND_SHADER_RESOURCE`, and
+      `CreateDepthStencilView` to supply the format a typeless resource cannot infer
+- [x] Track the buffers the client already makes readable, which on the owner's settings is all of them
+- [x] Pick scene depth by the swap chain's size, which separates it from the square shadow maps
+- [x] Hold tracked buffers by a reference, release a buffer when one of the same size supersedes it, and track
+      only buffers shaped like the swap chain, since the scene depth is remade on every resize
+- [x] **Tested in the game, 29 December 2026:** the depth view drew from the 2384x1490 scene depth. The owner's
+      client runs without MSAA at present, so the multisampled path is written but untested.
 
-### Stage 3 — frame inputs
+### Stage 3 — frame inputs *(next)*
 
 Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addresses represent.
 

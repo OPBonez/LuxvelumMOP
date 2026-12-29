@@ -41,6 +41,8 @@ unsigned g_textureCount = 0;
 unsigned g_depthCount = 0;
 unsigned g_reportedDepth = 0;
 bool g_reportedNoMatch = false;
+unsigned g_sceneWidth = 0;
+unsigned g_sceneHeight = 0;
 
 struct DepthFormats
 {
@@ -57,6 +59,7 @@ const DepthFormats kDepthFormats[] = {
 };
 
 void EnsureLock();
+void ReleaseScene();
 
 const DepthFormats* FormatsFor(DXGI_FORMAT depth)
 {
@@ -82,9 +85,34 @@ const DepthFormats* FormatsForTypeless(DXGI_FORMAT typeless)
     return nullptr;
 }
 
+bool CouldBeSceneDepth(unsigned width, unsigned height)
+{
+    if (g_sceneWidth == 0 || g_sceneHeight == 0)
+    {
+        return true;
+    }
+    if (width == g_sceneWidth && height == g_sceneHeight)
+    {
+        return true;
+    }
+    if (width == 0 || height == 0)
+    {
+        return false;
+    }
+    const double wanted = static_cast<double>(g_sceneWidth) / static_cast<double>(g_sceneHeight);
+    const double aspect = static_cast<double>(width) / static_cast<double>(height);
+    const double difference = aspect > wanted ? aspect - wanted : wanted - aspect;
+    return difference <= 0.05;
+}
+
 void Track(ID3D11Texture2D* texture, const D3D11_TEXTURE2D_DESC& description, const DepthFormats& formats,
            const char* how)
 {
+    if (!CouldBeSceneDepth(description.Width, description.Height))
+    {
+        return;
+    }
+
     RetypedDepth record;
     record.depthFormat = formats.depth;
     record.shaderFormat = formats.shader;
@@ -94,6 +122,25 @@ void Track(ID3D11Texture2D* texture, const D3D11_TEXTURE2D_DESC& description, co
 
     EnsureLock();
     EnterCriticalSection(&g_lock);
+
+    for (auto entry = g_retyped.begin(); entry != g_retyped.end();)
+    {
+        if (entry->first != texture && entry->second.width == record.width &&
+            entry->second.height == record.height)
+        {
+            if (g_scene.texture == entry->first)
+            {
+                ReleaseScene();
+            }
+            entry->first->Release();
+            entry = g_retyped.erase(entry);
+        }
+        else
+        {
+            ++entry;
+        }
+    }
+
     if (g_retyped.find(texture) == g_retyped.end())
     {
         texture->AddRef();
@@ -228,6 +275,12 @@ HRESULT STDMETHODCALLTYPE CreateDepthStencilViewWrapper(ID3D11Device* device, ID
 
     return g_realCreateDepthStencilView(device, resource, &supplied, view);
 }
+}
+
+void ExpectSceneDepthSize(unsigned width, unsigned height)
+{
+    g_sceneWidth = width;
+    g_sceneHeight = height;
 }
 
 void AllowDepthAccess(bool allowed)
