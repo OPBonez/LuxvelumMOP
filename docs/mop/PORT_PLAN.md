@@ -43,11 +43,13 @@ Prove the foundation before any rendering.
 - [x] Find `CGxDeviceD3d11::ILoadD3dLib` and the four Direct3D globals — the hook point
 - [x] Find the device-creation call and establish that `ppDevice` and `ppImmediateContext` come from the call
 - [x] `mop::ClientImage18414`, the RVA resolver with the timestamp guard
-- [ ] Install CMake and get an x64 configuration building a stub `Luxvelum64.dll`
-- [ ] A loader: `version.dll` proxy, x64 — the client imports `VERSION.dll`, so the 3.3.5a approach still applies
-- [ ] Hook `kD3d11CreateDeviceRva`, capture device, context and swap chain, log them, pass the call through
-- [ ] **Test:** the game starts, plays normally, and `Logs\Luxvelum.log` names the device, the feature level and the
-      swap-chain format
+- [x] Install CMake and get an x64 configuration building a stub `Luxvelum64.dll`
+- [x] A loader: `version.dll` proxy, x64 — rewritten without the 32-bit `__asm` thunks, as typed forwarders
+- [x] Hook `kD3d11CreateDeviceRva`, capture the device and context, log them, pass the call through
+- [x] `tools/mop/verify_offsets.py`, the offline guard over every address Stage 0 relies on
+- [ ] **Test, in the game:** install, start the client, play normally, and read `Logs\Luxvelum.log` — it should
+      name the base the client loaded at, the hook result, the reference count and the device, context and feature
+      level of the device the client creates
 
 ### Stage 1 — a pass of our own on the screen
 
@@ -108,4 +110,7 @@ stands. Several may be dropped: the owner's client already runs MoP's own sun sh
 | Compiler | MSVC 14.51 (`VC\Tools\MSVC\14.51.36231`), x64 host and target |
 | Shaders | `fxc.exe` from the Windows 10 SDK 10.0.26100.0 |
 | Python | 3.14.6, with `capstone` 5.0.7 and `pefile` 2024.8.26 |
-| CMake | **not installed** — needed before Stage 0 can build |
+| CMake | 4.5.2 |
+| Generator | `NMake Makefiles` under `vcvarsall.bat x64` — the BuildTools instance is not registered, so CMake's Visual Studio generator does not find it |
+| Configure | `cmake -S mop -B build-mop -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release` |
+| Build | `cmake --build build-mop` → `Luxvelum64.dll` and `version.dll` |

@@ -108,10 +108,37 @@ Every use of those globals lies in the `CGxDeviceD3d11` code:
 | `pfnCreateDXGIFactory1` | `call` at `0x11D848`, `0x11E2E4`, `0x11ED79`, `0x11F8F4` |
 | both | cleared together in `0x11BCC3`, re-read in `0x11F890` |
 
-**This is the port's hook point.** Writing a wrapper's address into `kD3d11CreateDeviceRva` after `ILoadD3dLib` has
-run, and before the device is created, intercepts device creation without a trampoline, a vtable patch or any
-knowledge of the client's object layout — the same doctrine as the 3.3.5a build's `GetProcAddress` IAT slot
+**This is the port's hook point.** Writing a wrapper's address into `kD3d11CreateDeviceRva` intercepts device
+creation without a trampoline, a vtable patch or any knowledge of the client's object layout — the same doctrine as the 3.3.5a build's `GetProcAddress` IAT slot
 (`engine::kGetProcAddressSlot`), with the client's own indirection taking the place of the import table.
+
+### `CGxDeviceD3d11::IUnloadD3dLib` — RVA `0x11BCB0`
+
+```
+14011BCB0  sub   rsp, 0x28
+14011BCB4  dec   dword [rip+0x1183946]            ; loadedOnce
+14011BCBA  jne   0x14011BD08                      ; still referenced, nothing to do
+14011BCBC  mov   rcx, qword [rip+0x1183945]       ; hD3d11Dll
+14011BCCF  call  qword [rip+0xD6CD1B]             ; FreeLibrary
+14011BCD5  mov   qword [rip+0x118392C], rbx       ; hD3d11Dll    = 0
+14011BCE8  call  qword [rip+0xD6CD02]             ; FreeLibrary
+14011BCEE  mov   qword [rip+0x118391B], rbx       ; hDxgiDll     = 0
+14011BCF5  mov   qword [rip+0x118391C], rbx       ; pfnD3D11CreateDevice   = 0
+14011BCFC  mov   qword [rip+0x118391D], rbx       ; pfnCreateDXGIFactory1  = 0
+```
+
+**`loadedOnce` is a reference count, not a one-shot flag.** `ILoadD3dLib` increments it and does the real work
+only when it was zero; `IUnloadD3dLib` decrements it and frees the libraries and clears all four pointers only when
+it reaches zero. The name used here keeps the sense the load side gives it.
+
+This decides how the port installs itself. Taking the count from 0 to 1 and filling the four globals in its place
+does two things at once:
+
+- `ILoadD3dLib` then returns early and never overwrites the wrapper pointer;
+- `IUnloadD3dLib` can never reach zero on the client's own balanced calls, so a device reset or a teardown cannot
+  free the libraries or clear the wrapper.
+
+The reference the port holds is what pins the hook. `tools/mop/verify_offsets.py` guards the bytes this depends on.
 
 ### Device creation — RVA `0x11EDBD`
 
@@ -137,6 +164,13 @@ through `vtable+0x10`, `IUnknown::Release`. `r13` is the `CGxDeviceD3d11` instan
 
 Because the wrapper takes `ppDevice` and `ppImmediateContext` from the call itself, the port needs no offset into the
 `CGxDeviceD3d11` instance to reach the device, the context or, through `IDXGIDevice`, the swap chain.
+
+## Verifying these addresses
+
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, three
+RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
+`Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
+against the owner's client before trusting a build, and after any client patch.
 
 ## Open — still to establish
 
