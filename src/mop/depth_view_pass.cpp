@@ -112,8 +112,12 @@ bool DrawDepthView(const RenderTarget& target)
 
     if (target.device != g_resourceDevice)
     {
+        const bool hadDevice = g_resourceDevice != nullptr;
         ReleaseDepthViewResources();
-        ForgetDepthSurfaces();
+        if (hadDevice)
+        {
+            ForgetDepthSurfaces();
+        }
         g_resourceDevice = target.device;
         g_resourcesFailed = false;
         g_reportedFirstFrame = false;

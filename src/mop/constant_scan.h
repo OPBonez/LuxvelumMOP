@@ -21,6 +21,7 @@ struct FrameMatrices
 
 void InstallConstantScan(ID3D11DeviceContext* context);
 void BeginConstantScanFrame();
+void SetConstantScanAspect(float aspect);
 void ReportConstantScan();
 const FrameMatrices& CapturedMatrices();
 }

@@ -66,6 +66,10 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         {
             context->Release();
         }
+        if (g_target.height > 0)
+        {
+            SetConstantScanAspect(static_cast<float>(g_target.width) / static_cast<float>(g_target.height));
+        }
         InstallConstantScan(g_target.context);
         device->Release();
     }

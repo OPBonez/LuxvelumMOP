@@ -3,6 +3,7 @@
 #include "vtable_hook.h"
 #include "../log.h"
 
+#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -34,6 +35,10 @@ struct Sighting
     unsigned count = 0;
     unsigned frame = 0;
     MatrixShape shape = MatrixShape::None;
+    Matrix4 latest;
+    float camera[3] = {};
+    bool hasCamera = false;
+    float aspect = 0.0f;
 };
 
 CRITICAL_SECTION g_lock;
@@ -43,6 +48,7 @@ std::map<ID3D11Resource*, UINT> g_constantBuffers;
 std::map<unsigned long long, Sighting> g_sightings;
 FrameMatrices g_matrices;
 unsigned g_frame = 0;
+float g_viewportAspect = 0.0f;
 bool g_reported = false;
 
 void EnsureLock()
@@ -102,21 +108,14 @@ void ScanBuffer(ID3D11Resource* resource, const unsigned char* data, UINT size)
         sighting.frame = g_frame;
         sighting.shape = shape;
 
-        if (shape == MatrixShape::Projection)
+        sighting.latest = candidate;
+        if (shape == MatrixShape::Projection && candidate.m[0] != 0.0f)
         {
-            g_matrices.projection = candidate;
-            g_matrices.hasProjection = true;
+            sighting.aspect = candidate.m[5] / candidate.m[0];
         }
-        else if (shape == MatrixShape::View)
+        if (shape == MatrixShape::View)
         {
-            g_matrices.view = candidate;
-            g_matrices.hasView = true;
-            g_matrices.hasCamera = CameraFromView(candidate, g_matrices.cameraPosition);
-        }
-        else if (shape == MatrixShape::ViewProjection)
-        {
-            g_matrices.viewProjection = candidate;
-            g_matrices.hasViewProjection = true;
+            sighting.hasCamera = CameraFromView(candidate, sighting.camera);
         }
         g_matrices.frame = g_frame;
     }
@@ -188,6 +187,11 @@ void BeginConstantScanFrame()
     ++g_frame;
 }
 
+void SetConstantScanAspect(float aspect)
+{
+    g_viewportAspect = aspect;
+}
+
 void ReportConstantScan()
 {
     if (g_reported || g_frame <= kDiscoveryFrames || !g_realMap)
@@ -202,32 +206,74 @@ void ReportConstantScan()
     VF_LOG_INFO("mop: constant scan over %u frames found %u steady matrix slot(s)", g_frame,
                 static_cast<unsigned>(g_sightings.size()));
 
+    const FrameMatrices empty;
+    g_matrices = empty;
+
+    float bestCameraDistance = 0.0f;
+    float bestAspectError = 1.0e9f;
+
     unsigned shown = 0;
     for (const auto& entry : g_sightings)
     {
-        if (entry.second.count < 8 || shown >= kReportLimit)
+        const Sighting& sighting = entry.second;
+        if (sighting.count < 8)
         {
             continue;
         }
-        ++shown;
-        VF_LOG_INFO("mop:   a %s matrix was written %u time(s), last in frame %u",
-                    MatrixShapeName(entry.second.shape), entry.second.count, entry.second.frame);
+
+        if (sighting.shape == MatrixShape::View && sighting.hasCamera)
+        {
+            const float distance = std::sqrt(sighting.camera[0] * sighting.camera[0] +
+                                             sighting.camera[1] * sighting.camera[1] +
+                                             sighting.camera[2] * sighting.camera[2]);
+            if (shown < kReportLimit)
+            {
+                ++shown;
+                VF_LOG_INFO("mop:   view written %u time(s), camera %.1f %.1f %.1f, %.0f from the origin",
+                            sighting.count, sighting.camera[0], sighting.camera[1], sighting.camera[2], distance);
+            }
+            if (distance > bestCameraDistance)
+            {
+                bestCameraDistance = distance;
+                g_matrices.view = sighting.latest;
+                g_matrices.hasView = true;
+                g_matrices.cameraPosition[0] = sighting.camera[0];
+                g_matrices.cameraPosition[1] = sighting.camera[1];
+                g_matrices.cameraPosition[2] = sighting.camera[2];
+                g_matrices.hasCamera = true;
+            }
+        }
+        else if (sighting.shape == MatrixShape::Projection)
+        {
+            const float error = sighting.aspect > g_viewportAspect ? sighting.aspect - g_viewportAspect
+                                                                   : g_viewportAspect - sighting.aspect;
+            if (shown < kReportLimit)
+            {
+                ++shown;
+                VF_LOG_INFO("mop:   projection written %u time(s), aspect %.4f against the viewport's %.4f",
+                            sighting.count, sighting.aspect, g_viewportAspect);
+            }
+            if (error < bestAspectError)
+            {
+                bestAspectError = error;
+                g_matrices.projection = sighting.latest;
+                g_matrices.hasProjection = true;
+            }
+        }
     }
 
     if (g_matrices.hasProjection)
     {
-        VF_LOG_INFO("mop: projection %.4f %.4f %.4f %.4f / %.4f %.4f", g_matrices.projection.m[0],
-                    g_matrices.projection.m[5], g_matrices.projection.m[10], g_matrices.projection.m[11],
-                    g_matrices.projection.m[14], g_matrices.projection.m[15]);
+        VF_LOG_INFO("mop: chosen projection %.4f %.4f %.4f %.4f %.4f %.4f, aspect error %.5f",
+                    g_matrices.projection.m[0], g_matrices.projection.m[5], g_matrices.projection.m[10],
+                    g_matrices.projection.m[11], g_matrices.projection.m[14], g_matrices.projection.m[15],
+                    bestAspectError);
     }
     if (g_matrices.hasCamera)
     {
-        VF_LOG_INFO("mop: camera position %.2f %.2f %.2f", g_matrices.cameraPosition[0], g_matrices.cameraPosition[1],
-                    g_matrices.cameraPosition[2]);
+        VF_LOG_INFO("mop: chosen camera %.2f %.2f %.2f, %.0f from the origin", g_matrices.cameraPosition[0],
+                    g_matrices.cameraPosition[1], g_matrices.cameraPosition[2], bestCameraDistance);
     }
-    VF_LOG_INFO("mop: shapes seen: projection %s, view %s, view-projection %s",
-                g_matrices.hasProjection ? "yes" : "no", g_matrices.hasView ? "yes" : "no",
-                g_matrices.hasViewProjection ? "yes" : "no");
 
     LeaveCriticalSection(&g_lock);
 }
