@@ -24,7 +24,7 @@ std::string ClientFolder()
     }
     const std::string full(path, length);
     const size_t slash = full.find_last_of("\\/");
-    return slash == std::string::npos ? std::string() : full.substr(0, slash);
+    return slash == std::string::npos ? std::string() : full.substr(0, slash + 1);
 }
 
 void ReportInstall(mop::EntryHookResult result)
@@ -55,7 +55,7 @@ void StartLuxvelum()
     const InstallPaths paths = ClientInstallPaths(ClientFolder());
     LogOpen(paths.log.c_str());
     LogSetLevel(static_cast<int>(LogLevel::Debug));
-    VF_LOG_INFO("mop: Luxvelum64 attached, waiting for the loader lock before touching Direct3D");
+    VF_LOG_INFO("mop: Luxvelum64 attached in %s, logging to %s", ClientFolder().c_str(), LogPath());
 
     HANDLE thread = CreateThread(nullptr, 0, &InstallThread, nullptr, 0, nullptr);
     if (thread)
