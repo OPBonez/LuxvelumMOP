@@ -1,9 +1,11 @@
 #include <windows.h>
 
+#include <cstdlib>
 #include <string>
 
 #include "client_image_18414.h"
 #include "d3d11_entry.h"
+#include "stage_one_pass.h"
 #include "../install_paths.h"
 #include "../log.h"
 
@@ -44,6 +46,30 @@ void ReportInstall(mop::EntryHookResult result)
                 mop::DescribeEntryHookResult(result), mop::ClientDirect3DReferenceCount());
 }
 
+float ProfileFloat(const std::string& iniPath, const char* key, float fallback)
+{
+    char value[64] = {};
+    const DWORD length =
+        GetPrivateProfileStringA("Luxvelum", key, "", value, static_cast<DWORD>(sizeof(value)), iniPath.c_str());
+    if (length == 0)
+    {
+        return fallback;
+    }
+    return static_cast<float>(atof(value));
+}
+
+mop::StageOneSettings ReadSettings(const std::string& iniPath)
+{
+    mop::StageOneSettings settings;
+    settings.enabled = GetPrivateProfileIntA("Luxvelum", "Enable", 1, iniPath.c_str()) != 0 &&
+                       GetPrivateProfileIntA("Luxvelum", "StageOnePass", 1, iniPath.c_str()) != 0;
+    settings.tint[0] = ProfileFloat(iniPath, "StageOneRed", settings.tint[0]);
+    settings.tint[1] = ProfileFloat(iniPath, "StageOneGreen", settings.tint[1]);
+    settings.tint[2] = ProfileFloat(iniPath, "StageOneBlue", settings.tint[2]);
+    settings.tint[3] = ProfileFloat(iniPath, "StageOneStrength", settings.tint[3]);
+    return settings;
+}
+
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
@@ -56,6 +82,12 @@ void StartLuxvelum()
     LogOpen(paths.log.c_str());
     LogSetLevel(static_cast<int>(LogLevel::Debug));
     VF_LOG_INFO("mop: Luxvelum64 attached in %s, logging to %s", ClientFolder().c_str(), LogPath());
+
+    const mop::StageOneSettings settings = ReadSettings(paths.ini);
+    mop::ConfigureStageOnePass(settings);
+    VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f", paths.ini.c_str(),
+                settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1], settings.tint[2],
+                settings.tint[3]);
 
     HANDLE thread = CreateThread(nullptr, 0, &InstallThread, nullptr, 0, nullptr);
     if (thread)

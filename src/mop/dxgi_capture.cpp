@@ -1,0 +1,178 @@
+#include "dxgi_capture.h"
+
+#include "stage_one_pass.h"
+#include "vtable_hook.h"
+#include "../log.h"
+
+namespace mop
+{
+namespace
+{
+constexpr size_t kCreateSwapChainSlot = 10;
+constexpr size_t kPresentSlot = 8;
+constexpr size_t kResizeBuffersSlot = 13;
+
+using CreateFactoryFn = HRESULT(WINAPI*)(REFIID, void**);
+using CreateSwapChainFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*,
+                                                      IDXGISwapChain**);
+using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+using ResizeBuffersFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+
+CreateFactoryFn g_realCreateFactory = nullptr;
+CreateSwapChainFn g_realCreateSwapChain = nullptr;
+PresentFn g_realPresent = nullptr;
+ResizeBuffersFn g_realResizeBuffers = nullptr;
+
+RenderTarget g_target;
+bool g_swapChainHooked = false;
+unsigned g_swapChainCount = 0;
+
+void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
+{
+    DXGI_SWAP_CHAIN_DESC description = {};
+    if (FAILED(swapChain->GetDesc(&description)))
+    {
+        return;
+    }
+
+    ID3D11Device* device = nullptr;
+    if (owner)
+    {
+        owner->QueryInterface(__uuidof(ID3D11Device), reinterpret_cast<void**>(&device));
+    }
+    if (!device)
+    {
+        swapChain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&device));
+    }
+
+    g_target.swapChain = swapChain;
+    g_target.device = device;
+    g_target.window = description.OutputWindow;
+    g_target.width = description.BufferDesc.Width;
+    g_target.height = description.BufferDesc.Height;
+    g_target.format = description.BufferDesc.Format;
+    g_target.sampleCount = description.SampleDesc.Count;
+
+    if (device)
+    {
+        ID3D11DeviceContext* context = nullptr;
+        device->GetImmediateContext(&context);
+        g_target.context = context;
+        device->Release();
+    }
+
+    ++g_swapChainCount;
+    VF_LOG_INFO("mop: swap chain %u is %p on device %p, window %p, %ux%u, format %d, %u sample(s)", g_swapChainCount,
+                static_cast<void*>(swapChain), static_cast<void*>(g_target.device),
+                static_cast<void*>(g_target.window), g_target.width, g_target.height,
+                static_cast<int>(g_target.format), g_target.sampleCount);
+}
+
+HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags)
+{
+    if (swapChain != g_target.swapChain)
+    {
+        ReleaseStageOneTargets();
+        RecordSwapChain(swapChain, nullptr);
+    }
+    if (swapChain == g_target.swapChain)
+    {
+        DrawStageOnePass(g_target);
+    }
+    return g_realPresent(swapChain, syncInterval, flags);
+}
+
+HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT bufferCount, UINT width, UINT height,
+                                               DXGI_FORMAT format, UINT flags)
+{
+    if (swapChain == g_target.swapChain)
+    {
+        ReleaseStageOneTargets();
+    }
+
+    const HRESULT hr = g_realResizeBuffers(swapChain, bufferCount, width, height, format, flags);
+
+    if (SUCCEEDED(hr) && swapChain == g_target.swapChain)
+    {
+        DXGI_SWAP_CHAIN_DESC description = {};
+        if (SUCCEEDED(swapChain->GetDesc(&description)))
+        {
+            g_target.width = description.BufferDesc.Width;
+            g_target.height = description.BufferDesc.Height;
+            g_target.format = description.BufferDesc.Format;
+            g_target.sampleCount = description.SampleDesc.Count;
+        }
+        VF_LOG_INFO("mop: swap chain resized to %ux%u", g_target.width, g_target.height);
+    }
+    return hr;
+}
+
+void HookSwapChain(IDXGISwapChain* swapChain)
+{
+    if (g_swapChainHooked)
+    {
+        return;
+    }
+
+    void* present = HookVtableSlot(swapChain, kPresentSlot, reinterpret_cast<void*>(&PresentWrapper));
+    void* resize = HookVtableSlot(swapChain, kResizeBuffersSlot, reinterpret_cast<void*>(&ResizeBuffersWrapper));
+    if (!present)
+    {
+        VF_LOG_ERROR("mop: the swap chain's Present could not be hooked");
+        return;
+    }
+
+    g_realPresent = reinterpret_cast<PresentFn>(present);
+    g_realResizeBuffers = reinterpret_cast<ResizeBuffersFn>(resize);
+    g_swapChainHooked = true;
+    VF_LOG_INFO("mop: Present and ResizeBuffers hooked");
+}
+
+HRESULT STDMETHODCALLTYPE CreateSwapChainWrapper(IDXGIFactory* factory, IUnknown* device,
+                                                 DXGI_SWAP_CHAIN_DESC* description, IDXGISwapChain** swapChain)
+{
+    const HRESULT hr = g_realCreateSwapChain(factory, device, description, swapChain);
+    if (FAILED(hr) || !swapChain || !*swapChain)
+    {
+        VF_LOG_ERROR("mop: the client's CreateSwapChain failed, hr 0x%08X", static_cast<unsigned>(hr));
+        return hr;
+    }
+
+    RecordSwapChain(*swapChain, device);
+    HookSwapChain(*swapChain);
+    return hr;
+}
+
+HRESULT WINAPI CreateFactoryWrapper(REFIID riid, void** factory)
+{
+    const HRESULT hr = g_realCreateFactory(riid, factory);
+    if (FAILED(hr) || !factory || !*factory)
+    {
+        return hr;
+    }
+
+    if (!g_realCreateSwapChain)
+    {
+        void* original =
+            HookVtableSlot(*factory, kCreateSwapChainSlot, reinterpret_cast<void*>(&CreateSwapChainWrapper));
+        if (original)
+        {
+            g_realCreateSwapChain = reinterpret_cast<CreateSwapChainFn>(original);
+            VF_LOG_INFO("mop: CreateSwapChain hooked on factory %p", static_cast<void*>(*factory));
+        }
+    }
+    return hr;
+}
+}
+
+void* InstallFactoryWrapper(void* realCreateFactory)
+{
+    g_realCreateFactory = reinterpret_cast<CreateFactoryFn>(realCreateFactory);
+    return reinterpret_cast<void*>(&CreateFactoryWrapper);
+}
+
+const RenderTarget& CapturedRenderTarget()
+{
+    return g_target;
+}
+}

@@ -11,14 +11,49 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
+file(GLOB FXC_CANDIDATES "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/10.*/x64/fxc.exe")
+if(FXC_CANDIDATES)
+    list(SORT FXC_CANDIDATES COMPARE NATURAL ORDER DESCENDING)
+    list(GET FXC_CANDIDATES 0 FXC_DEFAULT)
+endif()
+set(FXC "${FXC_DEFAULT}" CACHE FILEPATH "HLSL compiler (fxc.exe)")
+if(NOT EXISTS "${FXC}")
+    message(FATAL_ERROR "fxc.exe not found; install the Windows SDK or set -DFXC=<path>")
+endif()
+
+set(SHADER_DIR ${REPO_ROOT}/shaders)
+set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${SHADER_OUT})
+
+set(MOP_SHADER_HEADERS)
+function(mop_shader name source profile)
+    set(out ${SHADER_OUT}/${name}.h)
+    add_custom_command(
+        OUTPUT ${out}
+        COMMAND "${FXC}" /nologo /O3 /T ${profile} /E main /Vn g_${name}
+                /Fh ${out} ${SHADER_DIR}/${source}
+        DEPENDS ${SHADER_DIR}/${source}
+        COMMENT "fxc ${name}"
+        VERBATIM)
+    set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
+endfunction()
+
+mop_shader(mp_fullscreen_vs mp_fullscreen_vs.hlsl vs_5_0)
+mop_shader(mp_stage_one mp_stage_one.hlsl ps_5_0)
+
+add_custom_target(mop_shaders DEPENDS ${MOP_SHADER_HEADERS})
+
 add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/mop_dllmain.cpp
     ${REPO_ROOT}/src/mop/client_image_18414.cpp
     ${REPO_ROOT}/src/mop/d3d11_entry.cpp
+    ${REPO_ROOT}/src/mop/dxgi_capture.cpp
+    ${REPO_ROOT}/src/mop/stage_one_pass.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)
 
-target_include_directories(Luxvelum64 PRIVATE ${REPO_ROOT}/src)
+add_dependencies(Luxvelum64 mop_shaders)
+target_include_directories(Luxvelum64 PRIVATE ${REPO_ROOT}/src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(Luxvelum64 PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(Luxvelum64 PRIVATE d3d11 dxgi)
 

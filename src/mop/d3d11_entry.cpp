@@ -1,6 +1,7 @@
 #include "d3d11_entry.h"
 
 #include "client_image_18414.h"
+#include "dxgi_capture.h"
 #include "../log.h"
 
 namespace mop
@@ -124,7 +125,7 @@ EntryHookResult InstallD3d11EntryHook()
     if (InterlockedCompareExchange(referenceCount, 1, 0) == 0)
     {
         const bool written = WriteGlobal(kD3d11ModuleRva, d3d11) && WriteGlobal(kDxgiModuleRva, dxgi) &&
-                             WriteGlobal(kCreateDXGIFactory1Rva, createFactory) &&
+                             WriteGlobal(kCreateDXGIFactory1Rva, InstallFactoryWrapper(createFactory)) &&
                              WriteGlobal(kD3d11CreateDeviceRva, wrapper);
         if (!written)
         {
@@ -139,7 +140,11 @@ EntryHookResult InstallD3d11EntryHook()
     {
         g_realCreateDevice = reinterpret_cast<CreateDeviceFn>(*clientEntry);
     }
-    if (!WriteGlobal(kD3d11CreateDeviceRva, wrapper))
+
+    void** clientFactoryEntry = g_clientImage.At<void*>(kCreateDXGIFactory1Rva);
+    void* clientFactory = *clientFactoryEntry ? *clientFactoryEntry : createFactory;
+    if (!WriteGlobal(kCreateDXGIFactory1Rva, InstallFactoryWrapper(clientFactory)) ||
+        !WriteGlobal(kD3d11CreateDeviceRva, wrapper))
     {
         return EntryHookResult::GlobalsUnwritable;
     }
