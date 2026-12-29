@@ -3,9 +3,12 @@
 #include "vtable_hook.h"
 #include "../log.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <vector>
 
 namespace mop
 {
@@ -14,90 +17,81 @@ namespace
 constexpr size_t kMapSlot = 14;
 constexpr size_t kUnmapSlot = 15;
 constexpr UINT kLargestScannedBuffer = 4096;
-constexpr unsigned kDiscoveryFrames = 240;
-constexpr unsigned kReportLimit = 12;
+constexpr unsigned kWindowFrames = 90;
+constexpr ULONGLONG kWindowSpacingMs = 8000;
+constexpr unsigned kWindowLimit = 40;
+constexpr size_t kVoteLimit = 20000;
+constexpr size_t kReportedByWrites = 4;
+constexpr size_t kReportedByDistance = 3;
+constexpr size_t kReportedPositions = 8;
 
 using MapFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT,
                                           D3D11_MAPPED_SUBRESOURCE*);
 using UnmapFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT);
-
-MapFn g_realMap = nullptr;
-UnmapFn g_realUnmap = nullptr;
+using VoteKey = std::array<int, 3>;
 
 struct Mapping
 {
-    void* data = nullptr;
+    const unsigned char* data = nullptr;
     UINT size = 0;
 };
 
-struct Sighting
+struct Vote
 {
-    unsigned count = 0;
-    unsigned frame = 0;
-    MatrixShape shape = MatrixShape::None;
-    Matrix4 latest;
-    float camera[3] = {};
-    bool hasCamera = false;
-    float aspect = 0.0f;
+    unsigned writes = 0;
+    float position[3] = {};
+    Matrix4 matrix;
 };
 
-CRITICAL_SECTION g_lock;
-bool g_lockReady = false;
+MapFn g_realMap = nullptr;
+UnmapFn g_realUnmap = nullptr;
 std::map<ID3D11Resource*, Mapping> g_mapped;
-std::map<ID3D11Resource*, UINT> g_constantBuffers;
-std::map<unsigned long long, Sighting> g_sightings;
-
-struct PositionSighting
-{
-    unsigned count = 0;
-    float latest[3] = {};
-    float largestStep = 0.0f;
-    bool seen = false;
-};
-
-std::map<unsigned long long, PositionSighting> g_positions;
+std::map<VoteKey, Vote> g_cameras;
+std::map<VoteKey, Vote> g_positions;
 FrameMatrices g_matrices;
-unsigned g_frame = 0;
+bool g_scanning = false;
+unsigned g_window = 0;
+unsigned g_windowFrames = 0;
+unsigned g_buffersRead = 0;
+unsigned g_hookRenewals = 0;
+ULONGLONG g_nextWindow = 0;
 float g_viewportAspect = 0.0f;
-bool g_reported = false;
-
-void EnsureLock()
-{
-    if (!g_lockReady)
-    {
-        InitializeCriticalSection(&g_lock);
-        g_lockReady = true;
-    }
-}
+float g_bestAspectError = 1.0e9f;
 
 UINT ConstantBufferSize(ID3D11Resource* resource)
 {
-    const auto found = g_constantBuffers.find(resource);
-    if (found != g_constantBuffers.end())
+    D3D11_RESOURCE_DIMENSION dimension = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+    resource->GetType(&dimension);
+    if (dimension != D3D11_RESOURCE_DIMENSION_BUFFER)
     {
-        return found->second;
+        return 0;
     }
-
-    ID3D11Buffer* buffer = nullptr;
-    UINT size = 0;
-    if (SUCCEEDED(resource->QueryInterface(__uuidof(ID3D11Buffer), reinterpret_cast<void**>(&buffer))))
-    {
-        D3D11_BUFFER_DESC description = {};
-        buffer->GetDesc(&description);
-        if ((description.BindFlags & D3D11_BIND_CONSTANT_BUFFER) != 0 &&
-            description.ByteWidth <= kLargestScannedBuffer)
-        {
-            size = description.ByteWidth;
-        }
-        buffer->Release();
-    }
-    g_constantBuffers[resource] = size;
-    return size;
+    D3D11_BUFFER_DESC description = {};
+    static_cast<ID3D11Buffer*>(resource)->GetDesc(&description);
+    const bool constants = (description.BindFlags & D3D11_BIND_CONSTANT_BUFFER) != 0;
+    return constants && description.ByteWidth <= kLargestScannedBuffer ? description.ByteWidth : 0;
 }
 
-unsigned long long SightingKey(ID3D11Resource* resource, UINT offset)
+float DistanceOf(const float* position)
 {
-    return (reinterpret_cast<unsigned long long>(resource) << 8) ^ offset;
+    return std::sqrt(position[0] * position[0] + position[1] * position[1] + position[2] * position[2]);
+}
+
+void CastVote(std::map<VoteKey, Vote>& votes, const float* position, const Matrix4* matrix)
+{
+    const VoteKey key = {static_cast<int>(std::lround(position[0])), static_cast<int>(std::lround(position[1])),
+                         static_cast<int>(std::lround(position[2]))};
+    if (votes.size() >= kVoteLimit && votes.find(key) == votes.end())
+    {
+        return;
+    }
+    Vote& vote = votes[key];
+    ++vote.writes;
+    std::memcpy(vote.position, position, sizeof(vote.position));
+    if (matrix)
+    {
+        vote.matrix = *matrix;
+    }
 }
 
 bool LooksLikeWorldPosition(const float* value)
@@ -105,78 +99,55 @@ bool LooksLikeWorldPosition(const float* value)
     for (int axis = 0; axis < 3; ++axis)
     {
         const float magnitude = std::fabs(value[axis]);
-        if (!(magnitude < 1.0e6f) || magnitude > 64000.0f)
+        if (!(magnitude > 0.01f && magnitude < 20000.0f))
         {
             return false;
         }
     }
-    const float horizontal = std::fabs(value[0]) > std::fabs(value[1]) ? std::fabs(value[0]) : std::fabs(value[1]);
-    return horizontal > 200.0f && std::fabs(value[2]) < 4000.0f;
+    const bool whole = value[0] == std::floor(value[0]) && value[1] == std::floor(value[1]) &&
+                       value[2] == std::floor(value[2]);
+    return !whole && std::max(std::fabs(value[0]), std::fabs(value[1])) > 200.0f && std::fabs(value[2]) < 4000.0f;
 }
 
-void ScanPositions(ID3D11Resource* resource, const unsigned char* data, UINT size)
+void ScanBuffer(const unsigned char* mapped, UINT size)
 {
-    for (UINT offset = 0; offset + 3 * sizeof(float) <= size; offset += 4)
+    unsigned char data[kLargestScannedBuffer];
+    std::memcpy(data, mapped, size);
+    ++g_buffersRead;
+
+    for (UINT offset = 0; offset + 3 * sizeof(float) <= size; offset += 16)
     {
         float value[3];
         std::memcpy(value, data + offset, sizeof(value));
-        if (!LooksLikeWorldPosition(value))
+        if (LooksLikeWorldPosition(value))
         {
-            continue;
+            CastVote(g_positions, value, nullptr);
         }
-
-        PositionSighting& sighting = g_positions[SightingKey(resource, offset)];
-        if (sighting.seen)
-        {
-            float step = 0.0f;
-            for (int axis = 0; axis < 3; ++axis)
-            {
-                const float delta = std::fabs(value[axis] - sighting.latest[axis]);
-                if (delta > step)
-                {
-                    step = delta;
-                }
-            }
-            if (step > sighting.largestStep)
-            {
-                sighting.largestStep = step;
-            }
-        }
-        sighting.seen = true;
-        sighting.count += 1;
-        std::memcpy(sighting.latest, value, sizeof(value));
     }
-}
 
-void ScanBuffer(ID3D11Resource* resource, const unsigned char* data, UINT size)
-{
-    ScanPositions(resource, data, size);
     for (UINT offset = 0; offset + sizeof(Matrix4) <= size; offset += 16)
     {
         Matrix4 candidate;
         std::memcpy(candidate.m, data + offset, sizeof(candidate.m));
-
         const MatrixShape shape = ClassifyMatrix(candidate);
-        if (shape == MatrixShape::None)
-        {
-            continue;
-        }
-
-        Sighting& sighting = g_sightings[SightingKey(resource, offset)];
-        sighting.count += 1;
-        sighting.frame = g_frame;
-        sighting.shape = shape;
-
-        sighting.latest = candidate;
-        if (shape == MatrixShape::Projection && candidate.m[0] != 0.0f)
-        {
-            sighting.aspect = candidate.m[5] / candidate.m[0];
-        }
         if (shape == MatrixShape::View)
         {
-            sighting.hasCamera = CameraFromView(candidate, sighting.camera);
+            float camera[3];
+            if (CameraFromView(candidate, camera))
+            {
+                CastVote(g_cameras, camera, &candidate);
+            }
         }
-        g_matrices.frame = g_frame;
+        else if (shape == MatrixShape::Projection && candidate.m[0] != 0.0f)
+        {
+            const float error = std::fabs(candidate.m[5] / candidate.m[0] - g_viewportAspect);
+            if (error <= g_bestAspectError)
+            {
+                g_bestAspectError = error;
+                g_matrices.projection = candidate;
+                g_matrices.hasProjection = true;
+            }
+        }
     }
 }
 
@@ -184,40 +155,117 @@ HRESULT STDMETHODCALLTYPE MapWrapper(ID3D11DeviceContext* context, ID3D11Resourc
                                      D3D11_MAP type, UINT flags, D3D11_MAPPED_SUBRESOURCE* mapped)
 {
     const HRESULT hr = g_realMap(context, resource, subresource, type, flags, mapped);
-    if (FAILED(hr) || !mapped || subresource != 0 || g_frame > kDiscoveryFrames)
+    if (g_scanning && SUCCEEDED(hr) && mapped && mapped->pData && subresource == 0)
     {
-        return hr;
+        const UINT size = ConstantBufferSize(resource);
+        if (size > 0)
+        {
+            Mapping record;
+            record.data = static_cast<const unsigned char*>(mapped->pData);
+            record.size = size;
+            g_mapped[resource] = record;
+        }
     }
-
-    EnsureLock();
-    EnterCriticalSection(&g_lock);
-    const UINT size = ConstantBufferSize(resource);
-    if (size > 0)
-    {
-        Mapping record;
-        record.data = mapped->pData;
-        record.size = size;
-        g_mapped[resource] = record;
-    }
-    LeaveCriticalSection(&g_lock);
     return hr;
 }
 
 void STDMETHODCALLTYPE UnmapWrapper(ID3D11DeviceContext* context, ID3D11Resource* resource, UINT subresource)
 {
-    if (subresource == 0 && g_frame <= kDiscoveryFrames)
+    if (g_scanning && subresource == 0)
     {
-        EnsureLock();
-        EnterCriticalSection(&g_lock);
         const auto found = g_mapped.find(resource);
-        if (found != g_mapped.end() && found->second.data)
+        if (found != g_mapped.end())
         {
-            ScanBuffer(resource, static_cast<const unsigned char*>(found->second.data), found->second.size);
+            ScanBuffer(found->second.data, found->second.size);
             g_mapped.erase(found);
         }
-        LeaveCriticalSection(&g_lock);
     }
     g_realUnmap(context, resource, subresource);
+}
+
+void BeginWindow()
+{
+    g_scanning = true;
+    ++g_window;
+    g_windowFrames = 0;
+    g_buffersRead = 0;
+    g_mapped.clear();
+    g_cameras.clear();
+    g_positions.clear();
+    g_matrices = FrameMatrices();
+    g_bestAspectError = 1.0e9f;
+}
+
+std::vector<const Vote*> Ranked(const std::map<VoteKey, Vote>& votes, bool byDistance, size_t limit)
+{
+    std::vector<const Vote*> ranked;
+    for (const auto& entry : votes)
+    {
+        if (entry.second.writes >= g_windowFrames / 2)
+        {
+            ranked.push_back(&entry.second);
+        }
+    }
+    std::sort(ranked.begin(), ranked.end(), [byDistance](const Vote* left, const Vote* right) {
+        return byDistance ? DistanceOf(left->position) > DistanceOf(right->position) : left->writes > right->writes;
+    });
+    if (ranked.size() > limit)
+    {
+        ranked.resize(limit);
+    }
+    return ranked;
+}
+
+void ReportVotes(const char* label, const std::vector<const Vote*>& votes)
+{
+    for (const Vote* vote : votes)
+    {
+        VF_LOG_INFO("mop:   %s %.2f %.2f %.2f, written %u time(s)", label, vote->position[0], vote->position[1],
+                    vote->position[2], vote->writes);
+    }
+}
+
+void EndWindow()
+{
+    g_scanning = false;
+    g_mapped.clear();
+    VF_LOG_INFO("mop: scan %u read %u constant buffer(s) in %u frames, %u view position(s), %u world position(s), "
+                "map hooks renewed %u time(s)",
+                g_window, g_buffersRead, g_windowFrames, static_cast<unsigned>(g_cameras.size()),
+                static_cast<unsigned>(g_positions.size()), g_hookRenewals);
+    ReportVotes("view, most written,", Ranked(g_cameras, false, kReportedByWrites));
+    const std::vector<const Vote*> farthest = Ranked(g_cameras, true, kReportedByDistance);
+    ReportVotes("view, farthest out,", farthest);
+    ReportVotes("position", Ranked(g_positions, false, kReportedPositions));
+    if (g_matrices.hasProjection)
+    {
+        const float* m = g_matrices.projection.m;
+        VF_LOG_INFO("mop:   projection %.4f %.4f %.4f %.4f %.4f %.4f, aspect error %.5f", m[0], m[5], m[10], m[11],
+                    m[14], m[15], g_bestAspectError);
+    }
+    if (!farthest.empty())
+    {
+        g_matrices.view = farthest.front()->matrix;
+        g_matrices.hasView = true;
+        std::memcpy(g_matrices.cameraPosition, farthest.front()->position, sizeof(g_matrices.cameraPosition));
+        g_matrices.hasCamera = true;
+    }
+}
+
+void RenewHooks(ID3D11DeviceContext* context)
+{
+    void* map = reinterpret_cast<void*>(g_realMap);
+    if (RenewVtableSlot(context, kMapSlot, reinterpret_cast<void*>(&MapWrapper), map))
+    {
+        g_realMap = reinterpret_cast<MapFn>(map);
+        ++g_hookRenewals;
+    }
+    void* unmap = reinterpret_cast<void*>(g_realUnmap);
+    if (RenewVtableSlot(context, kUnmapSlot, reinterpret_cast<void*>(&UnmapWrapper), unmap))
+    {
+        g_realUnmap = reinterpret_cast<UnmapFn>(unmap);
+        ++g_hookRenewals;
+    }
 }
 }
 
@@ -238,12 +286,8 @@ void InstallConstantScan(ID3D11DeviceContext* context)
 
     g_realMap = reinterpret_cast<MapFn>(map);
     g_realUnmap = reinterpret_cast<UnmapFn>(unmap);
-    VF_LOG_INFO("mop: Map and Unmap hooked; scanning constant buffers for %u frames", kDiscoveryFrames);
-}
-
-void BeginConstantScanFrame()
-{
-    ++g_frame;
+    VF_LOG_INFO("mop: Map and Unmap hooked; scanning %u frames of constant buffers every %u seconds", kWindowFrames,
+                static_cast<unsigned>(kWindowSpacingMs / 1000));
 }
 
 void SetConstantScanAspect(float aspect)
@@ -251,104 +295,27 @@ void SetConstantScanAspect(float aspect)
     g_viewportAspect = aspect;
 }
 
-void ReportConstantScan()
+void AdvanceConstantScan(ID3D11DeviceContext* context)
 {
-    if (g_reported || g_frame <= kDiscoveryFrames || !g_realMap)
+    if (!context || !g_realMap || !g_realUnmap)
     {
         return;
     }
-    g_reported = true;
+    RenewHooks(context);
 
-    EnsureLock();
-    EnterCriticalSection(&g_lock);
-
-    VF_LOG_INFO("mop: constant scan over %u frames found %u steady matrix slot(s) and %u world-position slot(s)",
-                g_frame, static_cast<unsigned>(g_sightings.size()), static_cast<unsigned>(g_positions.size()));
-
-    unsigned positionsShown = 0;
-    for (const auto& entry : g_positions)
+    const ULONGLONG now = GetTickCount64();
+    if (g_scanning)
     {
-        const PositionSighting& sighting = entry.second;
-        if (sighting.count * 4 < g_frame || positionsShown >= kReportLimit)
+        if (++g_windowFrames >= kWindowFrames)
         {
-            continue;
-        }
-        ++positionsShown;
-        VF_LOG_INFO("mop:   world position candidate %.1f %.1f %.1f, written %u time(s), largest step %.1f",
-                    sighting.latest[0], sighting.latest[1], sighting.latest[2], sighting.count,
-                    sighting.largestStep);
-    }
-
-    const FrameMatrices empty;
-    g_matrices = empty;
-
-    float bestCameraDistance = 0.0f;
-    float bestAspectError = 1.0e9f;
-
-    unsigned shown = 0;
-    for (const auto& entry : g_sightings)
-    {
-        const Sighting& sighting = entry.second;
-        if (sighting.count < 8)
-        {
-            continue;
-        }
-
-        if (sighting.shape == MatrixShape::View && sighting.hasCamera)
-        {
-            const float distance = std::sqrt(sighting.camera[0] * sighting.camera[0] +
-                                             sighting.camera[1] * sighting.camera[1] +
-                                             sighting.camera[2] * sighting.camera[2]);
-            if (shown < kReportLimit)
-            {
-                ++shown;
-                VF_LOG_INFO("mop:   view written %u time(s), camera %.1f %.1f %.1f, %.0f from the origin",
-                            sighting.count, sighting.camera[0], sighting.camera[1], sighting.camera[2], distance);
-            }
-            if (distance > bestCameraDistance)
-            {
-                bestCameraDistance = distance;
-                g_matrices.view = sighting.latest;
-                g_matrices.hasView = true;
-                g_matrices.cameraPosition[0] = sighting.camera[0];
-                g_matrices.cameraPosition[1] = sighting.camera[1];
-                g_matrices.cameraPosition[2] = sighting.camera[2];
-                g_matrices.hasCamera = true;
-            }
-        }
-        else if (sighting.shape == MatrixShape::Projection)
-        {
-            const float error = sighting.aspect > g_viewportAspect ? sighting.aspect - g_viewportAspect
-                                                                   : g_viewportAspect - sighting.aspect;
-            if (shown < kReportLimit)
-            {
-                ++shown;
-                VF_LOG_INFO("mop:   projection written %u time(s), aspect %.4f against the viewport's %.4f",
-                            sighting.count, sighting.aspect, g_viewportAspect);
-            }
-            if (error < bestAspectError)
-            {
-                bestAspectError = error;
-                g_matrices.projection = sighting.latest;
-                g_matrices.hasProjection = true;
-            }
+            EndWindow();
+            g_nextWindow = now + kWindowSpacingMs;
         }
     }
-
-    if (g_matrices.hasProjection)
+    else if (g_window < kWindowLimit && now >= g_nextWindow)
     {
-        VF_LOG_INFO("mop: chosen projection %.4f %.4f %.4f %.4f %.4f %.4f, aspect error %.5f",
-                    g_matrices.projection.m[0], g_matrices.projection.m[5], g_matrices.projection.m[10],
-                    g_matrices.projection.m[11], g_matrices.projection.m[14], g_matrices.projection.m[15],
-                    bestAspectError);
+        BeginWindow();
     }
-    if (g_matrices.hasCamera)
-    {
-        VF_LOG_INFO("mop: chosen camera %.2f %.2f %.2f, %.0f from the origin", g_matrices.cameraPosition[0],
-                    g_matrices.cameraPosition[1], g_matrices.cameraPosition[2], bestCameraDistance);
-    }
-
-    LeaveCriticalSection(&g_lock);
 }
 
 const FrameMatrices& CapturedMatrices()

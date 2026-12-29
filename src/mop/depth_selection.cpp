@@ -1,128 +1,68 @@
 #include "depth_selection.h"
 
 #include "vtable_hook.h"
-#include "depth_view_pass.h"
 #include "../log.h"
 
-#include <map>
-#include <cstring>
+#include <cstdio>
+#include <string>
 
 namespace mop
 {
 namespace
 {
-constexpr size_t kDrawIndexedSlot = 12;
-constexpr size_t kDrawSlot = 13;
 constexpr size_t kOMSetRenderTargetsSlot = 33;
-constexpr size_t kClearDepthStencilViewSlot = 53;
-constexpr size_t kDrawIndexedInstancedSlot = 20;
-constexpr size_t kDrawInstancedSlot = 21;
-constexpr size_t kDrawAutoSlot = 38;
-constexpr size_t kDrawIndexedInstancedIndirectSlot = 39;
-constexpr size_t kDrawInstancedIndirectSlot = 40;
-constexpr size_t kExecuteCommandListSlot = 58;
-constexpr unsigned kMinimumSceneDraws = 32;
+constexpr unsigned kMaxBoundaries = 48;
+constexpr unsigned kProbeRows = 16;
+constexpr unsigned kProbeInterval = 120;
+constexpr unsigned kProbeCooldown = 15;
+constexpr unsigned kReadbackDelay = 3;
+constexpr unsigned kProbeReportLimit = 24;
+constexpr float kLeastCoverage = 0.02f;
+constexpr float kKeptCoverage = 0.95f;
+constexpr int kNoBoundary = -1;
+constexpr int kAtPresent = -2;
 
-using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
-using DrawFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
 using SetRenderTargetsFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
                                                     ID3D11DepthStencilView*);
-using ClearDepthFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT, FLOAT, UINT8);
-using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
-using DrawInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
-using DrawAutoFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*);
-using DrawIndirectFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Buffer*, UINT);
-using ExecuteCommandListFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*, BOOL);
 
-DrawIndexedFn g_realDrawIndexed = nullptr;
-DrawFn g_realDraw = nullptr;
+enum class ProbeState
+{
+    Idle,
+    Recording,
+    Waiting
+};
+
 SetRenderTargetsFn g_realSetRenderTargets = nullptr;
-ClearDepthFn g_realClearDepth = nullptr;
-DrawIndexedInstancedFn g_realDrawIndexedInstanced = nullptr;
-DrawInstancedFn g_realDrawInstanced = nullptr;
-DrawAutoFn g_realDrawAuto = nullptr;
-DrawIndirectFn g_realDrawIndexedInstancedIndirect = nullptr;
-DrawIndirectFn g_realDrawInstancedIndirect = nullptr;
-ExecuteCommandListFn g_realExecuteCommandList = nullptr;
+bool g_allowed = true;
+bool g_suspended = false;
+unsigned g_expectedWidth = 0;
+unsigned g_expectedHeight = 0;
 
-struct DepthUse
-{
-    unsigned draws = 0;
-    unsigned lastFrameDraws = 0;
-    unsigned peakDraws = 0;
-    unsigned width = 0;
-    unsigned height = 0;
-    unsigned sampleCount = 0;
-    void* texture = nullptr;
-    bool measured = false;
-};
-
-struct CallCounts
-{
-    unsigned long long drawIndexed = 0;
-    unsigned long long draw = 0;
-    unsigned long long setTargets = 0;
-    unsigned long long clearDepth = 0;
-    unsigned long long drawsWithoutDepth = 0;
-    unsigned long long drawIndexedInstanced = 0;
-    unsigned long long drawInstanced = 0;
-    unsigned long long drawAuto = 0;
-    unsigned long long drawIndirect = 0;
-    unsigned long long commandLists = 0;
-};
-
-CallCounts g_calls;
-unsigned g_frames = 0;
-ID3D11DeviceContext* g_hookedContext = nullptr;
-constexpr unsigned kCensusFrames = 300;
-
-CRITICAL_SECTION g_lock;
-bool g_lockReady = false;
-std::map<ID3D11DepthStencilView*, DepthUse> g_use;
-ID3D11DepthStencilView* g_current = nullptr;
-ID3D11DepthStencilView* g_busiest = nullptr;
-unsigned g_busiestDraws = 0;
+ID3D11Texture2D* g_bound = nullptr;
+ID3D11Texture2D* g_lastScene = nullptr;
+unsigned g_boundary = 0;
+int g_chosen = kNoBoundary;
+unsigned g_frame = 0;
+unsigned g_hookRenewals = 0;
 
 ID3D11Texture2D* g_snapshot = nullptr;
 ID3D11ShaderResourceView* g_snapshotView = nullptr;
-unsigned g_snapshotWidth = 0;
-unsigned g_snapshotHeight = 0;
-bool g_snapshotAllowed = true;
-bool g_snapshotTaken = false;
-unsigned g_clearsOnBusiest = 0;
+D3D11_TEXTURE2D_DESC g_snapshotShape = {};
+bool g_snapshotFilled = false;
 SceneDepthChoice g_choice;
-bool g_reported = false;
 
-const char* ModuleNameFor(void* address)
-{
-    static char name[MAX_PATH];
-    HMODULE module = nullptr;
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCSTR>(address), &module) ||
-        !GetModuleFileNameA(module, name, MAX_PATH))
-    {
-        return "unknown";
-    }
-    const char* slash = strrchr(name, '\\');
-    return slash ? slash + 1 : name;
-}
-
-void ReportHookSlot(ID3D11DeviceContext* context, size_t slot, void* ours, const char* label)
-{
-    void** table = *reinterpret_cast<void***>(context);
-    void* live = table[slot];
-    VF_LOG_INFO("mop:   slot %zu (%s) holds %p in %s, ours is %p%s", slot, label, live, ModuleNameFor(live), ours,
-                live == ours ? "" : " -- OVERWRITTEN");
-}
-
-void EnsureLock()
-{
-    if (!g_lockReady)
-    {
-        InitializeCriticalSection(&g_lock);
-        g_lockReady = true;
-    }
-}
+ProbeState g_probe = ProbeState::Idle;
+ID3D11Texture2D* g_probeStaging = nullptr;
+ID3D11Texture2D* g_probeScratch = nullptr;
+D3D11_TEXTURE2D_DESC g_probeShape = {};
+unsigned g_probeFrame = 0;
+unsigned g_probeRecorded = 0;
+unsigned g_probeBoundaries = 0;
+bool g_probeAtPresent = false;
+unsigned g_probeReports = 0;
+unsigned g_reportedBoundaries = 0;
+int g_reportedChoice = kNoBoundary;
+bool g_reportedUnprobeable = false;
 
 template <typename T>
 void SafeRelease(T*& object)
@@ -146,7 +86,7 @@ DXGI_FORMAT ShaderFormatFor(DXGI_FORMAT typeless)
     }
 }
 
-ID3D11Texture2D* TextureOf(ID3D11DepthStencilView* view)
+ID3D11Texture2D* SceneTextureOf(ID3D11DepthStencilView* view)
 {
     if (!view)
     {
@@ -161,433 +101,410 @@ ID3D11Texture2D* TextureOf(ID3D11DepthStencilView* view)
     ID3D11Texture2D* texture = nullptr;
     resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture));
     resource->Release();
+    if (!texture)
+    {
+        return nullptr;
+    }
+    D3D11_TEXTURE2D_DESC shape = {};
+    texture->GetDesc(&shape);
+    if (shape.Width != g_expectedWidth || shape.Height != g_expectedHeight)
+    {
+        texture->Release();
+        return nullptr;
+    }
     return texture;
 }
 
-bool EnsureSnapshot(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& source)
+bool SameShape(const D3D11_TEXTURE2D_DESC& left, const D3D11_TEXTURE2D_DESC& right)
 {
-    if (g_snapshot && g_snapshotWidth == source.Width && g_snapshotHeight == source.Height)
+    return left.Width == right.Width && left.Height == right.Height && left.Format == right.Format &&
+           left.SampleDesc.Count == right.SampleDesc.Count && left.MipLevels == right.MipLevels &&
+           left.ArraySize == right.ArraySize;
+}
+
+ID3D11Texture2D* CreateCopy(ID3D11Texture2D* source, D3D11_TEXTURE2D_DESC shape)
+{
+    ID3D11Device* device = nullptr;
+    source->GetDevice(&device);
+    if (!device)
+    {
+        return nullptr;
+    }
+    shape.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    shape.Usage = D3D11_USAGE_DEFAULT;
+    shape.CPUAccessFlags = 0;
+    shape.MiscFlags = 0;
+    ID3D11Texture2D* copy = nullptr;
+    device->CreateTexture2D(&shape, nullptr, &copy);
+    device->Release();
+    return copy;
+}
+
+bool EnsureSnapshot(ID3D11Texture2D* source)
+{
+    D3D11_TEXTURE2D_DESC shape = {};
+    source->GetDesc(&shape);
+    if (g_snapshotView && SameShape(shape, g_snapshotShape))
     {
         return true;
     }
-
     SafeRelease(g_snapshotView);
     SafeRelease(g_snapshot);
-
-    D3D11_TEXTURE2D_DESC copy = source;
-    copy.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    copy.Usage = D3D11_USAGE_DEFAULT;
-    copy.CPUAccessFlags = 0;
-    copy.MiscFlags = 0;
-    if (FAILED(device->CreateTexture2D(&copy, nullptr, &g_snapshot)))
-    {
-        return false;
-    }
+    g_snapshotFilled = false;
 
     D3D11_SHADER_RESOURCE_VIEW_DESC description = {};
-    description.Format = ShaderFormatFor(source.Format);
+    description.Format = ShaderFormatFor(shape.Format);
     if (description.Format == DXGI_FORMAT_UNKNOWN)
     {
-        SafeRelease(g_snapshot);
         return false;
     }
-    if (source.SampleDesc.Count > 1)
+    description.ViewDimension =
+        shape.SampleDesc.Count > 1 ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+    if (shape.SampleDesc.Count == 1)
     {
-        description.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-    }
-    else
-    {
-        description.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
         description.Texture2D.MipLevels = 1;
     }
 
-    if (FAILED(device->CreateShaderResourceView(g_snapshot, &description, &g_snapshotView)))
+    g_snapshot = CreateCopy(source, shape);
+    if (!g_snapshot)
+    {
+        return false;
+    }
+    ID3D11Device* device = nullptr;
+    source->GetDevice(&device);
+    const HRESULT hr = device->CreateShaderResourceView(g_snapshot, &description, &g_snapshotView);
+    device->Release();
+    if (FAILED(hr))
     {
         SafeRelease(g_snapshot);
         return false;
     }
-
-    g_snapshotWidth = source.Width;
-    g_snapshotHeight = source.Height;
-    VF_LOG_INFO("mop: keeping a copy of the scene depth, %ux%u", g_snapshotWidth, g_snapshotHeight);
+    g_snapshotShape = shape;
     return true;
 }
 
-void TakeSnapshot(ID3D11DeviceContext* context, ID3D11DepthStencilView* view)
+void TakeSnapshot(ID3D11DeviceContext* context, ID3D11Texture2D* source)
 {
-    ID3D11Texture2D* texture = TextureOf(view);
-    if (!texture)
+    if (EnsureSnapshot(source))
     {
-        return;
+        context->CopyResource(g_snapshot, source);
+        g_snapshotFilled = true;
     }
+}
 
-    D3D11_TEXTURE2D_DESC source = {};
-    texture->GetDesc(&source);
+bool Probeable(const D3D11_TEXTURE2D_DESC& shape)
+{
+    return shape.SampleDesc.Count == 1 && shape.MipLevels == 1 && shape.ArraySize == 1 &&
+           (shape.Format == DXGI_FORMAT_R24G8_TYPELESS || shape.Format == DXGI_FORMAT_R32_TYPELESS);
+}
+
+bool EnsureProbe(ID3D11Texture2D* source)
+{
+    D3D11_TEXTURE2D_DESC shape = {};
+    source->GetDesc(&shape);
+    if (g_probeStaging && g_probeScratch && SameShape(shape, g_probeShape))
+    {
+        return true;
+    }
+    if (!Probeable(shape))
+    {
+        if (!g_reportedUnprobeable)
+        {
+            g_reportedUnprobeable = true;
+            VF_LOG_ERROR("mop: the scene depth cannot be measured, format %d with %u sample(s)",
+                         static_cast<int>(shape.Format), shape.SampleDesc.Count);
+        }
+        return false;
+    }
+    SafeRelease(g_probeStaging);
+    SafeRelease(g_probeScratch);
 
     ID3D11Device* device = nullptr;
-    context->GetDevice(&device);
-    if (device)
+    source->GetDevice(&device);
+    D3D11_TEXTURE2D_DESC staging = shape;
+    staging.Height = kProbeRows * kMaxBoundaries;
+    staging.BindFlags = 0;
+    staging.Usage = D3D11_USAGE_STAGING;
+    staging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    staging.MiscFlags = 0;
+    device->CreateTexture2D(&staging, nullptr, &g_probeStaging);
+    device->Release();
+    g_probeScratch = CreateCopy(source, shape);
+    if (!g_probeStaging || !g_probeScratch)
     {
-        if (EnsureSnapshot(device, source))
-        {
-            context->CopyResource(g_snapshot, texture);
-            g_snapshotTaken = true;
-        }
-        device->Release();
+        SafeRelease(g_probeStaging);
+        SafeRelease(g_probeScratch);
+        return false;
     }
-    texture->Release();
+    g_probeShape = shape;
+    return true;
 }
 
-void CountDraw(ID3D11DeviceContext* context)
+void RecordProbe(ID3D11DeviceContext* context, ID3D11Texture2D* source)
 {
-    if (!g_current)
+    if (g_probeRecorded >= kMaxBoundaries || !EnsureProbe(source))
     {
-        ++g_calls.drawsWithoutDepth;
         return;
     }
-    EnsureLock();
-    EnterCriticalSection(&g_lock);
-    g_use[g_current].draws += 1;
-    LeaveCriticalSection(&g_lock);
+    context->CopyResource(g_probeScratch, source);
+    for (unsigned row = 0; row < kProbeRows; ++row)
+    {
+        const UINT line = (2 * row + 1) * g_probeShape.Height / (2 * kProbeRows);
+        const D3D11_BOX box = {0, line, 0, g_probeShape.Width, line + 1, 1};
+        context->CopySubresourceRegion(g_probeStaging, 0, 0, g_probeRecorded * kProbeRows + row, 0, g_probeScratch, 0,
+                                       &box);
+    }
+    ++g_probeRecorded;
 }
 
-void STDMETHODCALLTYPE DrawIndexedWrapper(ID3D11DeviceContext* context, UINT indexCount, UINT startIndex,
-                                          INT baseVertex)
+float CoverageOf(const D3D11_MAPPED_SUBRESOURCE& mapped, unsigned record)
 {
-    ++g_calls.drawIndexed;
-    CountDraw(context);
-    g_realDrawIndexed(context, indexCount, startIndex, baseVertex);
+    unsigned covered = 0;
+    for (unsigned row = 0; row < kProbeRows; ++row)
+    {
+        const auto* line = static_cast<const unsigned char*>(mapped.pData) +
+                           static_cast<size_t>(record * kProbeRows + row) * mapped.RowPitch;
+        for (unsigned column = 0; column < g_probeShape.Width; ++column)
+        {
+            if (g_probeShape.Format == DXGI_FORMAT_R24G8_TYPELESS)
+            {
+                covered += (reinterpret_cast<const unsigned*>(line)[column] & 0x00FFFFFFu) != 0x00FFFFFFu;
+            }
+            else
+            {
+                covered += reinterpret_cast<const float*>(line)[column] < 1.0f;
+            }
+        }
+    }
+    return static_cast<float>(covered) / static_cast<float>(kProbeRows * g_probeShape.Width);
 }
 
-void STDMETHODCALLTYPE DrawWrapper(ID3D11DeviceContext* context, UINT vertexCount, UINT startVertex)
+void ReportProbe(const float* coverage)
 {
-    ++g_calls.draw;
-    CountDraw(context);
-    g_realDraw(context, vertexCount, startVertex);
+    if (g_probeReports >= kProbeReportLimit ||
+        (g_probeReports > 0 && g_reportedBoundaries == g_probeBoundaries && g_reportedChoice == g_chosen))
+    {
+        return;
+    }
+    ++g_probeReports;
+    g_reportedBoundaries = g_probeBoundaries;
+    g_reportedChoice = g_chosen;
+
+    std::string line;
+    for (unsigned record = 0; record < g_probeRecorded; ++record)
+    {
+        char entry[32];
+        const bool present = g_probeAtPresent && record + 1 == g_probeRecorded;
+        if (present)
+        {
+            snprintf(entry, sizeof(entry), " Present:%.0f%%", coverage[record] * 100.0f);
+        }
+        else
+        {
+            snprintf(entry, sizeof(entry), " %u:%.0f%%", record, coverage[record] * 100.0f);
+        }
+        line += entry;
+    }
+    VF_LOG_INFO("mop: frame %u, scene depth coverage at each target change:%s", g_probeFrame, line.c_str());
+    if (g_chosen == kNoBoundary)
+    {
+        VF_LOG_INFO("mop:   nothing to copy, the scene depth stayed empty all frame");
+    }
+    else if (g_chosen == kAtPresent)
+    {
+        VF_LOG_INFO("mop:   copying at Present, target hook renewed %u time(s)", g_hookRenewals);
+    }
+    else
+    {
+        VF_LOG_INFO("mop:   copying at target change %d, target hook renewed %u time(s)", g_chosen, g_hookRenewals);
+    }
 }
 
-void STDMETHODCALLTYPE DrawIndexedInstancedWrapper(ID3D11DeviceContext* context, UINT indexCountPerInstance,
-                                                   UINT instanceCount, UINT startIndex, INT baseVertex,
-                                                   UINT startInstance)
+void ReadProbe(ID3D11DeviceContext* context)
 {
-    ++g_calls.drawIndexedInstanced;
-    CountDraw(context);
-    g_realDrawIndexedInstanced(context, indexCountPerInstance, instanceCount, startIndex, baseVertex, startInstance);
-}
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    const HRESULT hr = context->Map(g_probeStaging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+    {
+        return;
+    }
+    g_probe = ProbeState::Idle;
+    if (FAILED(hr))
+    {
+        return;
+    }
 
-void STDMETHODCALLTYPE DrawInstancedWrapper(ID3D11DeviceContext* context, UINT vertexCountPerInstance,
-                                            UINT instanceCount, UINT startVertex, UINT startInstance)
-{
-    ++g_calls.drawInstanced;
-    CountDraw(context);
-    g_realDrawInstanced(context, vertexCountPerInstance, instanceCount, startVertex, startInstance);
-}
+    float coverage[kMaxBoundaries] = {};
+    float most = 0.0f;
+    for (unsigned record = 0; record < g_probeRecorded; ++record)
+    {
+        coverage[record] = CoverageOf(mapped, record);
+        most = coverage[record] > most ? coverage[record] : most;
+    }
+    context->Unmap(g_probeStaging, 0);
 
-void STDMETHODCALLTYPE DrawAutoWrapper(ID3D11DeviceContext* context)
-{
-    ++g_calls.drawAuto;
-    CountDraw(context);
-    g_realDrawAuto(context);
-}
-
-void STDMETHODCALLTYPE DrawIndexedInstancedIndirectWrapper(ID3D11DeviceContext* context, ID3D11Buffer* arguments,
-                                                           UINT offset)
-{
-    ++g_calls.drawIndirect;
-    CountDraw(context);
-    g_realDrawIndexedInstancedIndirect(context, arguments, offset);
-}
-
-void STDMETHODCALLTYPE DrawInstancedIndirectWrapper(ID3D11DeviceContext* context, ID3D11Buffer* arguments,
-                                                    UINT offset)
-{
-    ++g_calls.drawIndirect;
-    CountDraw(context);
-    g_realDrawInstancedIndirect(context, arguments, offset);
-}
-
-void STDMETHODCALLTYPE ExecuteCommandListWrapper(ID3D11DeviceContext* context, ID3D11CommandList* list,
-                                                 BOOL restoreState)
-{
-    ++g_calls.commandLists;
-    g_realExecuteCommandList(context, list, restoreState);
+    g_chosen = kNoBoundary;
+    if (most >= kLeastCoverage)
+    {
+        for (unsigned record = 0; record < g_probeRecorded; ++record)
+        {
+            if (coverage[record] >= most * kKeptCoverage)
+            {
+                const bool present = g_probeAtPresent && record + 1 == g_probeRecorded;
+                g_chosen = present ? kAtPresent : static_cast<int>(record);
+            }
+        }
+    }
+    ReportProbe(coverage);
 }
 
 void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UINT count,
                                                ID3D11RenderTargetView* const* targets, ID3D11DepthStencilView* depth)
 {
-    ++g_calls.setTargets;
-    if (depth)
+    if (g_suspended || !g_allowed)
     {
-        EnsureLock();
-        EnterCriticalSection(&g_lock);
-        DepthUse& use = g_use[depth];
-        const bool measured = use.measured;
-        LeaveCriticalSection(&g_lock);
-        if (!measured)
-        {
-            ID3D11Texture2D* texture = TextureOf(depth);
-            D3D11_TEXTURE2D_DESC description = {};
-            if (texture)
-            {
-                texture->GetDesc(&description);
-                texture->Release();
-            }
-            EnterCriticalSection(&g_lock);
-            DepthUse& fill = g_use[depth];
-            fill.measured = true;
-            fill.texture = texture;
-            fill.width = description.Width;
-            fill.height = description.Height;
-            fill.sampleCount = description.SampleDesc.Count;
-            LeaveCriticalSection(&g_lock);
-        }
-    }
-    if (g_snapshotAllowed && g_current && g_current == g_busiest && g_current != depth)
-    {
-        EnsureLock();
-        EnterCriticalSection(&g_lock);
-        const unsigned draws = g_use[g_current].draws;
-        LeaveCriticalSection(&g_lock);
-        if (draws >= kMinimumSceneDraws && !g_snapshotTaken)
-        {
-            TakeSnapshot(context, g_current);
-        }
-    }
-    g_current = depth;
-    g_realSetRenderTargets(context, count, targets, depth);
-}
-
-void STDMETHODCALLTYPE ClearDepthWrapper(ID3D11DeviceContext* context, ID3D11DepthStencilView* view, UINT flags,
-                                         FLOAT depth, UINT8 stencil)
-{
-    ++g_calls.clearDepth;
-    if (g_snapshotAllowed && view && view == g_busiest && !g_snapshotTaken)
-    {
-        EnsureLock();
-        EnterCriticalSection(&g_lock);
-        const unsigned draws = g_use[view].draws;
-        LeaveCriticalSection(&g_lock);
-        if (draws >= kMinimumSceneDraws)
-        {
-            ++g_clearsOnBusiest;
-            TakeSnapshot(context, view);
-        }
-    }
-    g_realClearDepth(context, view, flags, depth, stencil);
-}
-}
-
-void ReportHookSlots(ID3D11DeviceContext* context)
-{
-    if (!context)
-    {
+        g_realSetRenderTargets(context, count, targets, depth);
         return;
     }
-    ReportHookSlot(context, kDrawIndexedSlot, reinterpret_cast<void*>(&DrawIndexedWrapper), "DrawIndexed");
-    ReportHookSlot(context, kDrawSlot, reinterpret_cast<void*>(&DrawWrapper), "Draw");
-    ReportHookSlot(context, kDrawIndexedInstancedSlot, reinterpret_cast<void*>(&DrawIndexedInstancedWrapper),
-                   "DrawIndexedInstanced");
-    ReportHookSlot(context, kOMSetRenderTargetsSlot, reinterpret_cast<void*>(&SetRenderTargetsWrapper),
-                   "OMSetRenderTargets");
-    ReportHookSlot(context, kClearDepthStencilViewSlot, reinterpret_cast<void*>(&ClearDepthWrapper),
-                   "ClearDepthStencilView");
+
+    if (g_bound)
+    {
+        if (g_probe == ProbeState::Recording)
+        {
+            RecordProbe(context, g_bound);
+        }
+        if (g_chosen == static_cast<int>(g_boundary))
+        {
+            TakeSnapshot(context, g_bound);
+        }
+        ++g_boundary;
+        SafeRelease(g_bound);
+    }
+
+    g_bound = SceneTextureOf(depth);
+    if (g_bound && g_bound != g_lastScene)
+    {
+        SafeRelease(g_lastScene);
+        g_lastScene = g_bound;
+        g_lastScene->AddRef();
+    }
+    g_realSetRenderTargets(context, count, targets, depth);
+}
 }
 
 void InstallDepthSelection(ID3D11DeviceContext* context)
 {
-    if (!context || g_realDraw)
+    if (!context || g_realSetRenderTargets)
     {
         return;
     }
-
-    void* drawIndexed = HookVtableSlot(context, kDrawIndexedSlot, reinterpret_cast<void*>(&DrawIndexedWrapper));
-    void* draw = HookVtableSlot(context, kDrawSlot, reinterpret_cast<void*>(&DrawWrapper));
-    void* targets = HookVtableSlot(context, kOMSetRenderTargetsSlot,
-                                   reinterpret_cast<void*>(&SetRenderTargetsWrapper));
-    void* clear = HookVtableSlot(context, kClearDepthStencilViewSlot, reinterpret_cast<void*>(&ClearDepthWrapper));
-
-    if (!drawIndexed || !draw || !targets || !clear)
+    void* targets =
+        HookVtableSlot(context, kOMSetRenderTargetsSlot, reinterpret_cast<void*>(&SetRenderTargetsWrapper));
+    if (!targets)
     {
-        VF_LOG_ERROR("mop: the device context could not be hooked for depth selection");
+        VF_LOG_ERROR("mop: OMSetRenderTargets could not be hooked for depth selection");
         return;
     }
-
-    g_realDrawIndexed = reinterpret_cast<DrawIndexedFn>(drawIndexed);
-    g_realDraw = reinterpret_cast<DrawFn>(draw);
     g_realSetRenderTargets = reinterpret_cast<SetRenderTargetsFn>(targets);
-    g_realClearDepth = reinterpret_cast<ClearDepthFn>(clear);
-
-    g_realDrawIndexedInstanced = reinterpret_cast<DrawIndexedInstancedFn>(
-        HookVtableSlot(context, kDrawIndexedInstancedSlot, reinterpret_cast<void*>(&DrawIndexedInstancedWrapper)));
-    g_realDrawInstanced = reinterpret_cast<DrawInstancedFn>(
-        HookVtableSlot(context, kDrawInstancedSlot, reinterpret_cast<void*>(&DrawInstancedWrapper)));
-    g_realDrawAuto = reinterpret_cast<DrawAutoFn>(
-        HookVtableSlot(context, kDrawAutoSlot, reinterpret_cast<void*>(&DrawAutoWrapper)));
-    g_realDrawIndexedInstancedIndirect = reinterpret_cast<DrawIndirectFn>(HookVtableSlot(
-        context, kDrawIndexedInstancedIndirectSlot, reinterpret_cast<void*>(&DrawIndexedInstancedIndirectWrapper)));
-    g_realDrawInstancedIndirect = reinterpret_cast<DrawIndirectFn>(
-        HookVtableSlot(context, kDrawInstancedIndirectSlot, reinterpret_cast<void*>(&DrawInstancedIndirectWrapper)));
-    g_realExecuteCommandList = reinterpret_cast<ExecuteCommandListFn>(
-        HookVtableSlot(context, kExecuteCommandListSlot, reinterpret_cast<void*>(&ExecuteCommandListWrapper)));
-
-    g_hookedContext = context;
-    VF_LOG_INFO("mop: every draw entry point, render targets and depth clears hooked on context %p",
-                static_cast<void*>(context));
+    VF_LOG_INFO("mop: OMSetRenderTargets hooked; scene depth is copied where it is measured to hold the scene");
 }
 
 void AllowDepthSnapshot(bool allowed)
 {
-    g_snapshotAllowed = allowed;
+    g_allowed = allowed;
 }
 
-const SceneDepthChoice* ChooseSceneDepth(ID3D11Device* device, unsigned width, unsigned height)
+void ExpectSnapshotSize(unsigned width, unsigned height)
 {
-    if (!device || !g_busiest)
+    g_expectedWidth = width;
+    g_expectedHeight = height;
+}
+
+void SuspendDepthSelection(bool suspended)
+{
+    g_suspended = suspended;
+}
+
+void FinishDepthFrame(ID3D11DeviceContext* context)
+{
+    if (!context || !g_allowed || !g_realSetRenderTargets)
+    {
+        return;
+    }
+
+    if (g_lastScene)
+    {
+        if (g_probe == ProbeState::Recording)
+        {
+            g_probeAtPresent = g_probeRecorded < kMaxBoundaries;
+            RecordProbe(context, g_lastScene);
+        }
+        if (g_chosen == kAtPresent)
+        {
+            TakeSnapshot(context, g_lastScene);
+        }
+    }
+
+    if (g_probe == ProbeState::Recording)
+    {
+        g_probeBoundaries = g_boundary;
+        g_probe = g_probeRecorded > 0 ? ProbeState::Waiting : ProbeState::Idle;
+    }
+    else if (g_probe == ProbeState::Waiting && g_frame - g_probeFrame >= kReadbackDelay)
+    {
+        ReadProbe(context);
+    }
+
+    const unsigned finishedBoundaries = g_boundary;
+    ++g_frame;
+    g_boundary = 0;
+
+    const unsigned sinceProbe = g_frame - g_probeFrame;
+    const bool frameChanged = finishedBoundaries != g_probeBoundaries && sinceProbe >= kProbeCooldown;
+    if (g_probe == ProbeState::Idle && (sinceProbe >= kProbeInterval || frameChanged))
+    {
+        g_probe = ProbeState::Recording;
+        g_probeFrame = g_frame;
+        g_probeRecorded = 0;
+        g_probeAtPresent = false;
+    }
+
+    void* original = reinterpret_cast<void*>(g_realSetRenderTargets);
+    if (RenewVtableSlot(context, kOMSetRenderTargetsSlot, reinterpret_cast<void*>(&SetRenderTargetsWrapper),
+                        original))
+    {
+        g_realSetRenderTargets = reinterpret_cast<SetRenderTargetsFn>(original);
+        ++g_hookRenewals;
+    }
+}
+
+const SceneDepthChoice* ChooseSceneDepth(unsigned width, unsigned height)
+{
+    if (!g_allowed || g_chosen == kNoBoundary || !g_snapshotFilled || !g_snapshotView ||
+        g_snapshotShape.Width != width || g_snapshotShape.Height != height)
     {
         return nullptr;
     }
-
-    ID3D11Texture2D* texture = TextureOf(g_busiest);
-    if (!texture)
-    {
-        return nullptr;
-    }
-
-    D3D11_TEXTURE2D_DESC description = {};
-    texture->GetDesc(&description);
-
-    g_choice.texture = texture;
-    g_choice.width = description.Width;
-    g_choice.height = description.Height;
-    g_choice.sampleCount = description.SampleDesc.Count;
-    g_choice.drawCount = g_busiestDraws;
-
-    if (g_snapshotTaken && g_snapshotView && g_snapshotWidth == description.Width &&
-        g_snapshotHeight == description.Height)
-    {
-        g_choice.view = g_snapshotView;
-        g_choice.fromSnapshot = true;
-        texture->Release();
-        return &g_choice;
-    }
-
-    static ID3D11ShaderResourceView* liveView = nullptr;
-    static ID3D11Texture2D* liveTexture = nullptr;
-    if (liveTexture != texture)
-    {
-        SafeRelease(liveView);
-        D3D11_SHADER_RESOURCE_VIEW_DESC view = {};
-        view.Format = ShaderFormatFor(description.Format);
-        if (view.Format == DXGI_FORMAT_UNKNOWN)
-        {
-            texture->Release();
-            return nullptr;
-        }
-        if (description.SampleDesc.Count > 1)
-        {
-            view.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-        }
-        else
-        {
-            view.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-            view.Texture2D.MipLevels = 1;
-        }
-        if (FAILED(device->CreateShaderResourceView(texture, &view, &liveView)))
-        {
-            texture->Release();
-            return nullptr;
-        }
-        liveTexture = texture;
-    }
-
-    g_choice.view = liveView;
-    g_choice.fromSnapshot = false;
-    texture->Release();
+    g_choice.view = g_snapshotView;
+    g_choice.width = g_snapshotShape.Width;
+    g_choice.height = g_snapshotShape.Height;
+    g_choice.sampleCount = g_snapshotShape.SampleDesc.Count;
+    g_choice.fromSnapshot = true;
     return &g_choice;
-}
-
-void EndDepthSelectionFrame()
-{
-    EnsureLock();
-    EnterCriticalSection(&g_lock);
-
-    ID3D11DepthStencilView* busiest = nullptr;
-    unsigned most = 0;
-    for (auto& entry : g_use)
-    {
-        entry.second.lastFrameDraws = entry.second.draws;
-        if (entry.second.draws > entry.second.peakDraws)
-        {
-            entry.second.peakDraws = entry.second.draws;
-        }
-        if (entry.second.draws > most)
-        {
-            most = entry.second.draws;
-            busiest = entry.first;
-        }
-        entry.second.draws = 0;
-    }
-
-    if (busiest && most >= kMinimumSceneDraws)
-    {
-        g_busiest = busiest;
-        g_busiestDraws = most;
-    }
-
-    ++g_frames;
-    const bool census = (g_frames % kCensusFrames) == 0;
-    if (census)
-    {
-        VF_LOG_INFO("mop: after %u frames: DrawIndexed %llu, Draw %llu, DrawIndexedInstanced %llu, "
-                    "DrawInstanced %llu, DrawAuto %llu, indirect %llu, command lists %llu",
-                    g_frames, g_calls.drawIndexed, g_calls.draw, g_calls.drawIndexedInstanced,
-                    g_calls.drawInstanced, g_calls.drawAuto, g_calls.drawIndirect, g_calls.commandLists);
-        VF_LOG_INFO("mop:   OMSetRenderTargets %llu, ClearDepthStencilView %llu, draws with no depth bound %llu",
-                    g_calls.setTargets, g_calls.clearDepth, g_calls.drawsWithoutDepth);
-        ReportDepthViewTally();
-        ReportHookSlots(g_hookedContext);
-        if (g_use.empty())
-        {
-            VF_LOG_INFO("mop:   no depth-stencil view was ever bound");
-        }
-        for (const auto& entry : g_use)
-        {
-            VF_LOG_INFO("mop:   view %p texture %p %ux%u %u sample(s), peak %u draw(s) in a frame%s",
-                        static_cast<void*>(entry.first), entry.second.texture, entry.second.width,
-                        entry.second.height, entry.second.sampleCount, entry.second.peakDraws,
-                        entry.first == g_busiest ? ", chosen" : "");
-        }
-    }
-
-    LeaveCriticalSection(&g_lock);
-    g_snapshotTaken = false;
-    g_current = nullptr;
 }
 
 void ReleaseDepthSelection()
 {
+    SafeRelease(g_bound);
+    SafeRelease(g_lastScene);
     SafeRelease(g_snapshotView);
     SafeRelease(g_snapshot);
-    g_snapshotWidth = 0;
-    g_snapshotHeight = 0;
-    EnsureLock();
-    EnterCriticalSection(&g_lock);
-    g_use.clear();
-    g_busiest = nullptr;
-    g_busiestDraws = 0;
-    LeaveCriticalSection(&g_lock);
-}
-
-void ReportDepthSelection()
-{
-    if (g_reported || !g_busiest)
-    {
-        return;
-    }
-    g_reported = true;
-    VF_LOG_INFO("mop: the busiest depth buffer took %u draw(s), %ux%u, copied %s, %u clear(s) came before Present",
-                g_busiestDraws, g_choice.width, g_choice.height, g_choice.fromSnapshot ? "yes" : "no",
-                g_clearsOnBusiest);
+    SafeRelease(g_probeStaging);
+    SafeRelease(g_probeScratch);
+    g_snapshotFilled = false;
+    g_chosen = kNoBoundary;
+    g_probe = ProbeState::Idle;
+    g_probeRecorded = 0;
+    g_boundary = 0;
 }
 }

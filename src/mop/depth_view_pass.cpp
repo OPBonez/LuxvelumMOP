@@ -25,12 +25,6 @@ ID3D11Device* g_resourceDevice = nullptr;
 bool g_resourcesFailed = false;
 bool g_reportedFirstFrame = false;
 const void* g_reportedSource = nullptr;
-unsigned g_calledTimes = 0;
-unsigned g_drewTimes = 0;
-unsigned g_noTarget = 0;
-unsigned g_resourcesUnavailable = 0;
-unsigned g_noDepth = 0;
-unsigned g_noBackBuffer = 0;
 bool g_reportedFromSnapshot = false;
 
 template <typename T>
@@ -114,10 +108,8 @@ bool DepthViewEnabled()
 
 bool DrawDepthView(const RenderTarget& target)
 {
-    ++g_calledTimes;
     if (!g_enabled || !target.device || !target.context || !target.swapChain)
     {
-        ++g_noTarget;
         return false;
     }
 
@@ -136,7 +128,6 @@ bool DrawDepthView(const RenderTarget& target)
 
     if (g_resourcesFailed)
     {
-        ++g_resourcesUnavailable;
         return false;
     }
 
@@ -148,7 +139,7 @@ bool DrawDepthView(const RenderTarget& target)
         return false;
     }
 
-    const SceneDepthChoice* chosen = ChooseSceneDepth(target.device, target.width, target.height);
+    const SceneDepthChoice* chosen = ChooseSceneDepth(target.width, target.height);
     DepthSurface fallback;
     const DepthSurface* depth = nullptr;
 
@@ -167,17 +158,13 @@ bool DrawDepthView(const RenderTarget& target)
 
     if (!depth || !depth->view)
     {
-        ++g_noDepth;
         return false;
     }
 
     if (!EnsureBackBufferView(target))
     {
-        ++g_noBackBuffer;
         return false;
     }
-
-    ++g_drewTimes;
 
     ID3D11DeviceContext* context = target.context;
     PipelineState state;
@@ -227,17 +214,10 @@ bool DrawDepthView(const RenderTarget& target)
         g_reportedFromSnapshot = fromSnapshot;
         VF_LOG_INFO("mop: the depth view is drawing a %ux%u depth buffer with %u sample(s), %s",
                     depth->width, depth->height, depth->sampleCount,
-                    chosen ? (fromSnapshot ? "a copy taken before the clear" : "the live buffer")
+                    chosen ? (fromSnapshot ? "a copy taken while it held the scene" : "the live buffer")
                            : "found by size");
     }
     return true;
-}
-
-void ReportDepthViewTally()
-{
-    VF_LOG_INFO("mop:   depth view asked %u time(s), drew %u, no target %u, resources unavailable %u, "
-                "no depth %u, no back buffer %u",
-                g_calledTimes, g_drewTimes, g_noTarget, g_resourcesUnavailable, g_noDepth, g_noBackBuffer);
 }
 
 void ReleaseDepthViewResources()

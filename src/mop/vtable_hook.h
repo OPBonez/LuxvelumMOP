@@ -33,4 +33,15 @@ inline void* HookVtableSlot(void* object, size_t index, void* replacement)
     VirtualProtect(slot, sizeof(void*), previous, &previous);
     return original;
 }
+
+inline bool RenewVtableSlot(void* object, size_t index, void* replacement, void*& original)
+{
+    void* replaced = HookVtableSlot(object, index, replacement);
+    if (!replaced)
+    {
+        return false;
+    }
+    original = replaced;
+    return true;
+}
 }

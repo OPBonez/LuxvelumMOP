@@ -57,6 +57,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
     g_target.format = description.BufferDesc.Format;
     g_target.sampleCount = description.SampleDesc.Count;
     ExpectSceneDepthSize(g_target.width, g_target.height);
+    ExpectSnapshotSize(g_target.width, g_target.height);
 
     if (device)
     {
@@ -88,17 +89,18 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
     if (swapChain != g_target.swapChain)
     {
         ReleaseStageOneTargets();
+        ReleaseDepthSelection();
         RecordSwapChain(swapChain, nullptr);
     }
-    BeginConstantScanFrame();
-    ReportConstantScan();
+    AdvanceConstantScan(g_target.context);
 
+    FinishDepthFrame(g_target.context);
+    SuspendDepthSelection(true);
     if (swapChain == g_target.swapChain && !DrawDepthView(g_target))
     {
         DrawStageOnePass(g_target);
     }
-    ReportDepthSelection();
-    EndDepthSelectionFrame();
+    SuspendDepthSelection(false);
     return g_realPresent(swapChain, syncInterval, flags);
 }
 
@@ -126,6 +128,7 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
             g_target.sampleCount = description.SampleDesc.Count;
         }
         ExpectSceneDepthSize(g_target.width, g_target.height);
+        ExpectSnapshotSize(g_target.width, g_target.height);
         VF_LOG_INFO("mop: swap chain resized to %ux%u", g_target.width, g_target.height);
     }
     return hr;

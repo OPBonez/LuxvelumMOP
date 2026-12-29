@@ -256,6 +256,41 @@ not, so size alone separates them, and it matched exactly: 2384x1490 against a 2
 expect it to be replaced repeatedly within a session, and must not accumulate the old ones: the port tracks only
 buffers shaped like the swap chain, and releases a tracked buffer as soon as one of the same size supersedes it.
 
+## The device context's vtable is rewritten by the Direct3D runtime
+
+Hooks placed in the immediate context's vtable do not all stay there. In a run of 26,700 frames, the hooks on
+`DrawIndexed`, `Draw`, `DrawIndexedInstanced` and `ClearDepthStencilView` were gone by the first check, while
+`OMSetRenderTargets` was still in place in all 89 checks.
+
+Resolved against Microsoft's public symbols for the installed `d3d11.dll`, the replacing addresses are the exact
+starts of runtime functions:
+
+| Slot | RVA in `d3d11.dll` | Function |
+|---|---|---|
+| 12 | `0x1535A0` | `CContext::TID3D11DeviceContext_DrawIndexed_<1>` |
+| 13 | `0x153540` | `CContext::TID3D11DeviceContext_Draw_<1>` |
+| 20 | `0x1531B0` | `CContext::TID3D11DeviceContext_DrawIndexedInstanced_<1>` |
+| 53 | `0x19BCD0` | `CContext::TID3D11DeviceContext_ClearDepthStencilView_<1>` |
+
+The runtime carries up to 14 variants of each method, including `_Amortized` ones, and functions such as
+`CContext::SetAmortizedRenderOperations11` and `UnsetAmortizedRenderOperations11`. The reading that it swaps
+variants in and out of the table as its state changes rests on those names and addresses; the swap itself was not
+traced. There is no evidence that `rebuffed.dll` or the client's scanners touch the table.
+
+Consequences:
+
+- A count taken from a hooked draw slot is not a count of the client's draws. The low totals of earlier runs mean
+  nothing about which draw call the client uses.
+- Scene depth is therefore selected without draw hooks. At each `OMSetRenderTargets` the outgoing depth buffer is
+  sampled on probe frames, and the copy is taken at the last point where it still holds the scene.
+- Hooks that must stay are checked at every Present, and adopt whatever variant the runtime put there.
+
+## Camera scans before 30 December covered the login screen only
+
+The constant scan ran for 240 frames after launch, about four seconds, and ended more than a minute before the
+world loaded. Its result, every view matrix at the origin, says nothing about the world camera. The scan now
+repeats through the session.
+
 ## Stage 3 reconnaissance — the frame inputs
 
 The fog needs more than geometry, and the two kinds of input come from different places.
