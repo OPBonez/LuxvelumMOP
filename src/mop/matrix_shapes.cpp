@@ -168,6 +168,50 @@ bool CameraFromView(const Matrix4& view, float outPosition[3])
     return true;
 }
 
+bool HasRotationRows(const float rows[12])
+{
+    for (int index = 0; index < 12; ++index)
+    {
+        if (!std::isfinite(rows[index]) || std::fabs(rows[index]) > kWorldLimit)
+        {
+            return false;
+        }
+    }
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int other = row; other < 3; ++other)
+        {
+            const float* a = rows + row * 4;
+            const float* b = rows + other * 4;
+            const float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            if (std::fabs(dot - (row == other ? 1.0f : 0.0f)) > kUnitTolerance)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool IsIdentityRotation(const float rows[12])
+{
+    return std::fabs(rows[0] - 1.0f) < kUnitTolerance && std::fabs(rows[5] - 1.0f) < kUnitTolerance &&
+           std::fabs(rows[10] - 1.0f) < kUnitTolerance;
+}
+
+bool CameraFromColumnView(const float rows[12], float outPosition[3])
+{
+    if (!HasRotationRows(rows))
+    {
+        return false;
+    }
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        outPosition[axis] = -(rows[3] * rows[axis] + rows[7] * rows[4 + axis] + rows[11] * rows[8 + axis]);
+    }
+    return true;
+}
+
 const char* MatrixShapeName(MatrixShape shape)
 {
     switch (shape)

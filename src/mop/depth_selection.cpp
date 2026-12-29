@@ -4,6 +4,7 @@
 #include "../log.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 namespace mop
@@ -282,7 +283,9 @@ float CoverageOf(const D3D11_MAPPED_SUBRESOURCE& mapped, unsigned record)
 void ReportProbe(const float* coverage)
 {
     if (g_probeReports >= kProbeReportLimit ||
-        (g_probeReports > 0 && g_reportedBoundaries == g_probeBoundaries && g_reportedChoice == g_chosen))
+        (g_probeReports > 0 && std::abs(static_cast<int>(g_reportedBoundaries) -
+                                        static_cast<int>(g_probeBoundaries)) <= 1 &&
+         std::abs(g_reportedChoice - g_chosen) <= 1 && (g_reportedChoice < 0) == (g_chosen < 0)))
     {
         return;
     }
@@ -373,7 +376,8 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
         {
             RecordProbe(context, g_bound);
         }
-        if (g_chosen == static_cast<int>(g_boundary))
+        const int boundary = static_cast<int>(g_boundary);
+        if (g_chosen >= 0 && (boundary == g_chosen || boundary == g_chosen - 1))
         {
             TakeSnapshot(context, g_bound);
         }

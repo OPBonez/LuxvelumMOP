@@ -291,6 +291,23 @@ The constant scan ran for 240 frames after launch, about four seconds, and ended
 world loaded. Its result, every view matrix at the origin, says nothing about the world camera. The scan now
 repeats through the session.
 
+## The scene depth's life within a frame
+
+Measured in Elwynn Forest, by sampling the depth buffer at every `OMSetRenderTargets`: a world frame has 16 or 17
+target changes away from the scene depth. The first eight or nine find it empty, the rest find it fully covered,
+and it is empty again at Present. The client clears it after the last change, before Present. Reading it at Present
+therefore gives an empty buffer in the world, and a full one at character select, where no such clear happens.
+
+The extra change comes at the start of the frame, so the last useful index moves between 15 and 16. The copy is
+taken at both.
+
+## The client's matrices are column-vector
+
+The projection holds its unit term at `m[14]` and its near-plane term at `m[11]`, so translation sits in the last
+column of the view matrix too. In the world the projection is `1.2266 1.9626 1.0002 -0.2000`: a vertical field of
+view of 54.0 degrees and a near plane at 0.2. A camera position, `-8927.37 -122.11 89.12`, was found near
+Northshire Abbey. The buffer that carries the view matrix is not yet identified.
+
 ## Stage 3 reconnaissance — the frame inputs
 
 The fog needs more than geometry, and the two kinds of input come from different places.
