@@ -52,6 +52,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/dxgi_capture.cpp
     ${REPO_ROOT}/src/mop/stage_one_pass.cpp
     ${REPO_ROOT}/src/mop/depth_access.cpp
+    ${REPO_ROOT}/src/mop/depth_selection.cpp
     ${REPO_ROOT}/src/mop/depth_view_pass.cpp
     ${REPO_ROOT}/src/mop/pipeline_state.cpp
     ${REPO_ROOT}/src/mop/matrix_shapes.cpp

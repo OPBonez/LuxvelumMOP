@@ -6,6 +6,7 @@
 #include "client_image_18414.h"
 #include "d3d11_entry.h"
 #include "depth_access.h"
+#include "depth_selection.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "../install_paths.h"
@@ -89,6 +90,7 @@ void StartLuxvelum()
     mop::ConfigureStageOnePass(settings);
     const bool depthAccess = GetPrivateProfileIntA("Luxvelum", "DepthAccess", 1, paths.ini.c_str()) != 0;
     mop::AllowDepthAccess(depthAccess);
+    mop::AllowDepthSnapshot(GetPrivateProfileIntA("Luxvelum", "DepthSnapshot", 1, paths.ini.c_str()) != 0);
     const bool depthView =
         depthAccess && GetPrivateProfileIntA("Luxvelum", "StageTwoDepthView", 0, paths.ini.c_str()) != 0;
     mop::EnableDepthView(depthView);

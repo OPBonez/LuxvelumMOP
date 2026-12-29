@@ -2,6 +2,7 @@
 
 #include "constant_scan.h"
 #include "depth_access.h"
+#include "depth_selection.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "vtable_hook.h"
@@ -71,6 +72,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
             SetConstantScanAspect(static_cast<float>(g_target.width) / static_cast<float>(g_target.height));
         }
         InstallConstantScan(g_target.context);
+        InstallDepthSelection(g_target.context);
         device->Release();
     }
 
@@ -95,6 +97,8 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
     {
         DrawStageOnePass(g_target);
     }
+    ReportDepthSelection();
+    EndDepthSelectionFrame();
     return g_realPresent(swapChain, syncInterval, flags);
 }
 
@@ -105,6 +109,7 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
     {
         ReleaseStageOneTargets();
         ReleaseDepthViewResources();
+        ReleaseDepthSelection();
         ForgetDepthSurfaces();
     }
 

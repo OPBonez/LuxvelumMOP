@@ -1,6 +1,7 @@
 #include "depth_view_pass.h"
 
 #include "depth_access.h"
+#include "depth_selection.h"
 #include "pipeline_state.h"
 #include "../log.h"
 
@@ -136,7 +137,23 @@ bool DrawDepthView(const RenderTarget& target)
         return false;
     }
 
-    const DepthSurface* depth = SceneDepth(target.device, target.width, target.height);
+    const SceneDepthChoice* chosen = ChooseSceneDepth(target.device, target.width, target.height);
+    DepthSurface fallback;
+    const DepthSurface* depth = nullptr;
+
+    if (chosen && chosen->view)
+    {
+        fallback.view = chosen->view;
+        fallback.width = chosen->width;
+        fallback.height = chosen->height;
+        fallback.sampleCount = chosen->sampleCount;
+        depth = &fallback;
+    }
+    else
+    {
+        depth = SceneDepth(target.device, target.width, target.height);
+    }
+
     if (!depth || !depth->view)
     {
         return false;
@@ -190,8 +207,10 @@ bool DrawDepthView(const RenderTarget& target)
     if (!g_reportedFirstFrame)
     {
         g_reportedFirstFrame = true;
-        VF_LOG_INFO("mop: the depth view drew its first frame from a %ux%u depth buffer with %u sample(s)",
-                    depth->width, depth->height, depth->sampleCount);
+        VF_LOG_INFO("mop: the depth view drew its first frame from a %ux%u depth buffer with %u sample(s), %s",
+                    depth->width, depth->height, depth->sampleCount,
+                    chosen ? (chosen->fromSnapshot ? "a copy taken before the clear" : "the live buffer")
+                           : "found by size");
     }
     return true;
 }
