@@ -403,9 +403,19 @@ A 1024 byte buffer is written in both kinds of frame, 28 times a frame in the sh
 
 Over 38340 writes with the camera at rest its first matrix did not change, so no other camera passes through it
 there. The camera rebuilt from it matches the position written elsewhere to the rounding of the log.
-`mop::OfferCameraBuffer` reads it and stands in when the frame buffer is missing, with the last known fog colour and
-light. The log compares both sources whenever both are written. Whether the projection is in this buffer too is not
-established; the last known one is used if it is not found. The stand-in has not yet been seen working in the game.
+The projection follows at 64. In the game the fog stayed on behind the tents once this buffer stood in.
+
+### The frame buffer's camera can be out of date
+
+With the camera at rest both buffers agree to 0.0005 yards. While the player moved they differed by up to 2.34 yards
+and 0.35 in the view matrix, and the frame buffer held up to four cameras within one frame. The user saw a slight
+flicker when moving in that build, which took the frame buffer's last write.
+
+The reading is that some of its writes carry an older camera. The 1024 byte buffer is written for the objects
+themselves, so its camera is the one the depth buffer was drawn with. `mop::LatchFrameInputs` now always takes the
+camera written most often to that buffer before the glow step, and only the fog and the light from the frame buffer.
+The log counts how often the two differ, and how often the frame buffer was exactly one frame behind. That this ends
+the flicker has not yet been seen in the game.
 
 ## Stage 3 reconnaissance — the frame inputs
 

@@ -10,6 +10,7 @@
 #include "shaders/mp_world_fog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace mop
@@ -19,6 +20,7 @@ namespace
 constexpr unsigned kFallbackFrames = 60;
 constexpr float kLongestStep = 0.25f;
 constexpr unsigned kTallyFrames = 1800;
+constexpr float kColourSettleSeconds = 0.5f;
 
 struct FogConstants
 {
@@ -43,6 +45,8 @@ bool g_reportedScene = false;
 bool g_reportedFallback = false;
 unsigned g_framesWithout = 0;
 ULONGLONG g_lastDraw = 0;
+bool g_colourStarted = false;
+float g_colour[3] = {};
 unsigned g_drawnFrames = 0;
 unsigned g_withoutDepth = 0;
 unsigned g_withoutInputs = 0;
@@ -159,8 +163,20 @@ float SecondsSinceLastDraw()
     return std::min(seconds, kLongestStep);
 }
 
+void SettleColour(const float* wanted, float seconds)
+{
+    const float share = g_colourStarted ? 1.0f - std::exp(-seconds / kColourSettleSeconds) : 1.0f;
+    g_colourStarted = true;
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        g_colour[channel] += (wanted[channel] - g_colour[channel]) * share;
+    }
+}
+
 FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned height)
 {
+    const float seconds = SecondsSinceLastDraw();
+    SettleColour(inputs.nearFogColour, seconds);
     FogConstants constants = {};
     for (int axis = 0; axis < 3; ++axis)
     {
@@ -169,7 +185,7 @@ FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned he
         constants.forward[axis] = inputs.view[axis][2];
         constants.camera[axis] = inputs.camera[axis];
         constants.light[axis] = inputs.lightDirection[axis];
-        constants.colour[axis] = inputs.nearFogColour[axis];
+        constants.colour[axis] = g_colour[axis];
     }
     constants.light[3] = g_settings.lightGlow;
     constants.projection[0] = inputs.projection[0][0];
@@ -185,7 +201,7 @@ FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned he
     constants.layers[1] = std::max(g_settings.mistHeight, 1.0f);
     constants.layers[2] = g_settings.haze;
     constants.layers[3] = std::max(g_settings.hazeHeight, 1.0f);
-    constants.ground[0] = GroundLevel(inputs.camera[2], SecondsSinceLastDraw());
+    constants.ground[0] = GroundLevel(inputs.camera[2], seconds);
     constants.ground[1] = inputs.projection[3][2] / (1.0f - inputs.projection[2][2]);
     return constants;
 }

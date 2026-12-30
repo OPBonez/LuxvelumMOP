@@ -31,6 +31,10 @@ constexpr float kDegrees = 57.29578f;
 constexpr unsigned kProjectionSearchStart = 48;
 constexpr unsigned kProjectionSearchEnd = 512;
 constexpr float kLeastCameraDistance = 1.0f;
+constexpr unsigned kMostSightings = 8;
+constexpr float kSameCamera = 0.01f;
+constexpr float kSameView = 1.0e-4f;
+constexpr float kSameColour = 0.006f;
 constexpr float kUnknownFogColour[4] = {0.45f, 0.52f, 0.56f, 1.0f};
 
 struct CameraSighting
@@ -39,7 +43,7 @@ struct CameraSighting
     float view[4][4] = {};
     float projection[4][4] = {};
     float camera[3] = {};
-    bool valid = false;
+    unsigned writes = 0;
 };
 
 enum class ProjectionFind
@@ -52,13 +56,14 @@ enum class ProjectionFind
 FrameInputs g_current;
 FrameInputs g_latched;
 FrameInputs g_known;
-CameraSighting g_sighting;
-unsigned g_sightings = 0;
+CameraSighting g_sightings[kMostSightings];
+CameraSighting g_previous;
+unsigned g_sightingCount = 0;
 unsigned g_borrowedFrames = 0;
 unsigned g_comparedFrames = 0;
-unsigned g_projectionOffset = 0;
-float g_worstView = 0.0f;
-float g_worstCamera = 0.0f;
+unsigned g_differingFrames = 0;
+unsigned g_laggingFrames = 0;
+unsigned g_colourMoves = 0;
 float g_aspect = 0.0f;
 unsigned g_matches = 0;
 unsigned g_variants = 0;
@@ -162,37 +167,81 @@ ProjectionFind FindProjection(const unsigned char* data, float projection[4][4])
         projection[2][2] = candidate.m[10];
         projection[2][3] = 1.0f;
         projection[3][2] = plane;
-        g_projectionOffset = offset;
         return ProjectionFind::Right;
     }
     return result;
 }
 
-void CompareSources()
+const CameraSighting* MostUsedSighting()
 {
-    ++g_comparedFrames;
+    const CameraSighting* best = nullptr;
+    for (unsigned index = 0; index < g_sightingCount; ++index)
+    {
+        if (!best || g_sightings[index].writes > best->writes)
+        {
+            best = &g_sightings[index];
+        }
+    }
+    return best;
+}
+
+bool SameViewpoint(const CameraSighting& sighting, const FrameInputs& inputs)
+{
     for (int row = 0; row < 3; ++row)
     {
-        g_worstCamera = std::fmax(g_worstCamera, std::fabs(g_sighting.camera[row] - g_current.camera[row]));
+        if (!Near(sighting.camera[row], inputs.camera[row], kSameCamera))
+        {
+            return false;
+        }
         for (int column = 0; column < 3; ++column)
         {
-            g_worstView = std::fmax(g_worstView, std::fabs(g_sighting.view[row][column] - g_current.view[row][column]));
+            if (!Near(sighting.view[row][column], inputs.view[row][column], kSameView))
+            {
+                return false;
+            }
         }
+    }
+    return true;
+}
+
+void CompareSources(const CameraSighting& sighting)
+{
+    ++g_comparedFrames;
+    if (SameViewpoint(sighting, g_current))
+    {
+        return;
+    }
+    ++g_differingFrames;
+    if (g_previous.writes > 0 && SameViewpoint(g_previous, g_current))
+    {
+        ++g_laggingFrames;
     }
 }
 
-FrameInputs BorrowedInputs()
+FrameInputs InputsFrom(const CameraSighting& sighting)
 {
     FrameInputs inputs = g_known;
     if (!g_known.valid)
     {
         std::memcpy(inputs.nearFogColour, kUnknownFogColour, sizeof(inputs.nearFogColour));
     }
-    std::memcpy(inputs.view, g_sighting.view, sizeof(inputs.view));
-    std::memcpy(inputs.projection, g_sighting.projection, sizeof(inputs.projection));
-    std::memcpy(inputs.camera, g_sighting.camera, sizeof(inputs.camera));
+    std::memcpy(inputs.view, sighting.view, sizeof(inputs.view));
+    std::memcpy(inputs.projection, sighting.projection, sizeof(inputs.projection));
+    std::memcpy(inputs.camera, sighting.camera, sizeof(inputs.camera));
     inputs.valid = true;
     return inputs;
+}
+
+bool ColourMoved(const FrameInputs& left, const FrameInputs& right)
+{
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        if (!Near(left.nearFogColour[channel], right.nearFogColour[channel], kSameColour))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool SameCamera(const FrameInputs& left, const FrameInputs& right)
@@ -216,9 +265,10 @@ void Report()
                 "%u copy(s) with inputs from an earlier frame",
                 in.camera[0], in.camera[1], in.camera[2], in.view[0][2], in.view[1][2], in.view[2][2], g_matches,
                 g_variants, g_missedLatches);
-    VF_LOG_INFO("mop:   second camera: %u sighting(s) this frame, stood in for %u frame(s), compared in %u, worst "
-                "difference %.6f in the view and %.4f yards, projection at %u",
-                g_sightings, g_borrowedFrames, g_comparedFrames, g_worstView, g_worstCamera, g_projectionOffset);
+    VF_LOG_INFO("mop:   objects' camera: %u write(s), %u camera(s) this frame; alone in %u frame(s), compared in %u, "
+                "the frame buffer differed in %u and was a frame behind in %u; fog colour moved %u time(s)",
+                g_previous.writes, g_sightingCount, g_borrowedFrames, g_comparedFrames, g_differingFrames,
+                g_laggingFrames, g_colourMoves);
     VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f", in.lightDirection[0], in.lightDirection[1],
                 in.lightDirection[2],
                 std::asin(std::fmax(-1.0f, std::fmin(1.0f, in.lightDirection[2]))) * kDegrees);
@@ -253,6 +303,10 @@ void OfferFrameBuffer(const unsigned char* mapped)
     {
         ++g_variants;
     }
+    if (g_known.valid && ColourMoved(inputs, g_known))
+    {
+        ++g_colourMoves;
+    }
     g_current = inputs;
     g_known = inputs;
 }
@@ -261,9 +315,16 @@ void OfferCameraBuffer(const unsigned char* mapped)
 {
     float rows[12];
     std::memcpy(rows, mapped, sizeof(rows));
-    if (g_sighting.valid && std::memcmp(rows, g_sighting.rows, sizeof(rows)) == 0)
+    for (unsigned index = 0; index < g_sightingCount; ++index)
     {
-        ++g_sightings;
+        if (std::memcmp(rows, g_sightings[index].rows, sizeof(rows)) == 0)
+        {
+            ++g_sightings[index].writes;
+            return;
+        }
+    }
+    if (g_sightingCount >= kMostSightings)
+    {
         return;
     }
 
@@ -294,42 +355,45 @@ void OfferCameraBuffer(const unsigned char* mapped)
     }
     sighting.view[3][3] = 1.0f;
     std::memcpy(sighting.rows, rows, sizeof(rows));
-    sighting.valid = true;
-    g_sighting = sighting;
-    ++g_sightings;
+    sighting.writes = 1;
+    g_sightings[g_sightingCount++] = sighting;
 }
 
 void LatchFrameInputs()
 {
-    const bool sighted = g_sighting.valid && g_sightings > 0;
-    if (g_matches == 0 && sighted)
+    const CameraSighting* sighting = MostUsedSighting();
+    if (!sighting)
     {
-        g_latched = BorrowedInputs();
-        ++g_borrowedFrames;
+        g_latched = g_current;
+        if (g_matches == 0)
+        {
+            ++g_missedLatches;
+        }
         return;
     }
-    g_latched = g_current;
     if (g_matches == 0)
     {
-        ++g_missedLatches;
+        ++g_borrowedFrames;
     }
-    else if (sighted)
+    else
     {
-        CompareSources();
+        CompareSources(*sighting);
     }
+    g_latched = InputsFrom(*sighting);
+    g_previous = *sighting;
 }
 
 void FinishInputFrame()
 {
     Report();
-    g_framesSinceMatch = g_matches > 0 || g_sightings > 0 ? 0 : g_framesSinceMatch + 1;
+    g_framesSinceMatch = g_matches > 0 || g_sightingCount > 0 ? 0 : g_framesSinceMatch + 1;
     if (g_framesSinceMatch > kLongestStale)
     {
         g_current.valid = false;
         g_latched.valid = false;
     }
     g_matches = 0;
-    g_sightings = 0;
+    g_sightingCount = 0;
     g_variants = 0;
 }
 

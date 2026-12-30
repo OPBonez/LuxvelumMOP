@@ -583,8 +583,9 @@ void TallyLandmark()
     {
         VF_LOG_INFO("mop: the glow step was found in %u of the last %u world frames", g_landmarkFrames, g_worldFrames);
         const SceneCopyTally tally = TakeSceneCopyTally();
-        VF_LOG_INFO("mop:   the fog reached the glow's copy in %u, by the texture it reads in %u, not at all in %u",
-                    tally.repeated, tally.repaired, tally.missed);
+        VF_LOG_INFO("mop:   the fog reached the glow's copy in %u, by the texture it reads in %u, not at all in %u; that "
+                    "texture changed %u time(s)",
+                    tally.repeated, tally.repaired, tally.missed, tally.moved);
         g_worldFrames = 0;
         g_landmarkFrames = 0;
     }

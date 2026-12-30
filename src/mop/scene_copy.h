@@ -16,6 +16,7 @@ struct SceneCopyTally
     unsigned repeated = 0;
     unsigned repaired = 0;
     unsigned missed = 0;
+    unsigned moved = 0;
 };
 
 void InstallSceneCopy(ID3D11DeviceContext* context);

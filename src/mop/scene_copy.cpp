@@ -300,6 +300,7 @@ void RepairSceneCopy(ID3D11DeviceContext* context)
         if (source != g_glowSource)
         {
             SafeRelease(g_glowSource);
+            ++g_tally.moved;
             g_glowSource = source;
             g_glowSource->AddRef();
         }
