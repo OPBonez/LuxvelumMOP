@@ -1,5 +1,6 @@
 #include "frame_inputs.h"
 
+#include "matrix_shapes.h"
 #include "../log.h"
 
 #include <windows.h>
@@ -27,9 +28,37 @@ constexpr ULONGLONG kReportSpacingMs = 5000;
 constexpr unsigned kReportLimit = 240;
 constexpr unsigned kLongestStale = 60;
 constexpr float kDegrees = 57.29578f;
+constexpr unsigned kProjectionSearchStart = 48;
+constexpr unsigned kProjectionSearchEnd = 512;
+constexpr float kLeastCameraDistance = 1.0f;
+constexpr float kUnknownFogColour[4] = {0.45f, 0.52f, 0.56f, 1.0f};
+
+struct CameraSighting
+{
+    float rows[12] = {};
+    float view[4][4] = {};
+    float projection[4][4] = {};
+    float camera[3] = {};
+    bool valid = false;
+};
+
+enum class ProjectionFind
+{
+    None,
+    Wrong,
+    Right
+};
 
 FrameInputs g_current;
 FrameInputs g_latched;
+FrameInputs g_known;
+CameraSighting g_sighting;
+unsigned g_sightings = 0;
+unsigned g_borrowedFrames = 0;
+unsigned g_comparedFrames = 0;
+unsigned g_projectionOffset = 0;
+float g_worstView = 0.0f;
+float g_worstCamera = 0.0f;
 float g_aspect = 0.0f;
 unsigned g_matches = 0;
 unsigned g_variants = 0;
@@ -108,6 +137,64 @@ bool Decode(const unsigned char* data, FrameInputs& inputs)
     return true;
 }
 
+ProjectionFind FindProjection(const unsigned char* data, float projection[4][4])
+{
+    ProjectionFind result = ProjectionFind::None;
+    for (unsigned offset = kProjectionSearchStart; offset + sizeof(Matrix4) <= kProjectionSearchEnd; offset += 16)
+    {
+        Matrix4 candidate;
+        std::memcpy(candidate.m, data + offset, sizeof(candidate.m));
+        if (!LooksLikeProjection(candidate))
+        {
+            continue;
+        }
+        const bool rowVector = Near(candidate.m[11], 1.0f, kUnitTolerance);
+        const float plane = rowVector ? candidate.m[14] : candidate.m[11];
+        if (!(candidate.m[0] > 0.05f) || !(plane < 0.0f) ||
+            !Near(candidate.m[5] / candidate.m[0], g_aspect, kAspectTolerance))
+        {
+            result = ProjectionFind::Wrong;
+            continue;
+        }
+        std::memset(projection, 0, 16 * sizeof(float));
+        projection[0][0] = candidate.m[0];
+        projection[1][1] = candidate.m[5];
+        projection[2][2] = candidate.m[10];
+        projection[2][3] = 1.0f;
+        projection[3][2] = plane;
+        g_projectionOffset = offset;
+        return ProjectionFind::Right;
+    }
+    return result;
+}
+
+void CompareSources()
+{
+    ++g_comparedFrames;
+    for (int row = 0; row < 3; ++row)
+    {
+        g_worstCamera = std::fmax(g_worstCamera, std::fabs(g_sighting.camera[row] - g_current.camera[row]));
+        for (int column = 0; column < 3; ++column)
+        {
+            g_worstView = std::fmax(g_worstView, std::fabs(g_sighting.view[row][column] - g_current.view[row][column]));
+        }
+    }
+}
+
+FrameInputs BorrowedInputs()
+{
+    FrameInputs inputs = g_known;
+    if (!g_known.valid)
+    {
+        std::memcpy(inputs.nearFogColour, kUnknownFogColour, sizeof(inputs.nearFogColour));
+    }
+    std::memcpy(inputs.view, g_sighting.view, sizeof(inputs.view));
+    std::memcpy(inputs.projection, g_sighting.projection, sizeof(inputs.projection));
+    std::memcpy(inputs.camera, g_sighting.camera, sizeof(inputs.camera));
+    inputs.valid = true;
+    return inputs;
+}
+
 bool SameCamera(const FrameInputs& left, const FrameInputs& right)
 {
     return std::memcmp(left.view, right.view, sizeof(left.view)) == 0 &&
@@ -129,6 +216,9 @@ void Report()
                 "%u copy(s) with inputs from an earlier frame",
                 in.camera[0], in.camera[1], in.camera[2], in.view[0][2], in.view[1][2], in.view[2][2], g_matches,
                 g_variants, g_missedLatches);
+    VF_LOG_INFO("mop:   second camera: %u sighting(s) this frame, stood in for %u frame(s), compared in %u, worst "
+                "difference %.6f in the view and %.4f yards, projection at %u",
+                g_sightings, g_borrowedFrames, g_comparedFrames, g_worstView, g_worstCamera, g_projectionOffset);
     VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f", in.lightDirection[0], in.lightDirection[1],
                 in.lightDirection[2],
                 std::asin(std::fmax(-1.0f, std::fmin(1.0f, in.lightDirection[2]))) * kDegrees);
@@ -164,27 +254,82 @@ void OfferFrameBuffer(const unsigned char* mapped)
         ++g_variants;
     }
     g_current = inputs;
+    g_known = inputs;
+}
+
+void OfferCameraBuffer(const unsigned char* mapped)
+{
+    float rows[12];
+    std::memcpy(rows, mapped, sizeof(rows));
+    if (g_sighting.valid && std::memcmp(rows, g_sighting.rows, sizeof(rows)) == 0)
+    {
+        ++g_sightings;
+        return;
+    }
+
+    CameraSighting sighting;
+    if (!CameraFromColumnView(rows, sighting.camera) || IsIdentityRotation(rows) ||
+        std::fabs(sighting.camera[0]) + std::fabs(sighting.camera[1]) + std::fabs(sighting.camera[2]) <
+            kLeastCameraDistance)
+    {
+        return;
+    }
+    unsigned char data[kProjectionSearchEnd];
+    std::memcpy(data, mapped, sizeof(data));
+    const ProjectionFind found = FindProjection(data, sighting.projection);
+    if (found == ProjectionFind::Wrong || (found == ProjectionFind::None && !g_known.valid))
+    {
+        return;
+    }
+    if (found == ProjectionFind::None)
+    {
+        std::memcpy(sighting.projection, g_known.projection, sizeof(sighting.projection));
+    }
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        for (int column = 0; column < 3; ++column)
+        {
+            sighting.view[axis][column] = rows[column * 4 + axis];
+        }
+    }
+    sighting.view[3][3] = 1.0f;
+    std::memcpy(sighting.rows, rows, sizeof(rows));
+    sighting.valid = true;
+    g_sighting = sighting;
+    ++g_sightings;
 }
 
 void LatchFrameInputs()
 {
+    const bool sighted = g_sighting.valid && g_sightings > 0;
+    if (g_matches == 0 && sighted)
+    {
+        g_latched = BorrowedInputs();
+        ++g_borrowedFrames;
+        return;
+    }
     g_latched = g_current;
     if (g_matches == 0)
     {
         ++g_missedLatches;
+    }
+    else if (sighted)
+    {
+        CompareSources();
     }
 }
 
 void FinishInputFrame()
 {
     Report();
-    g_framesSinceMatch = g_matches > 0 ? 0 : g_framesSinceMatch + 1;
+    g_framesSinceMatch = g_matches > 0 || g_sightings > 0 ? 0 : g_framesSinceMatch + 1;
     if (g_framesSinceMatch > kLongestStale)
     {
         g_current.valid = false;
         g_latched.valid = false;
     }
     g_matches = 0;
+    g_sightings = 0;
     g_variants = 0;
 }
 

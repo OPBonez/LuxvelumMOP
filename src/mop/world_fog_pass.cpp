@@ -18,6 +18,7 @@ namespace
 {
 constexpr unsigned kFallbackFrames = 60;
 constexpr float kLongestStep = 0.25f;
+constexpr unsigned kTallyFrames = 1800;
 
 struct FogConstants
 {
@@ -42,6 +43,9 @@ bool g_reportedScene = false;
 bool g_reportedFallback = false;
 unsigned g_framesWithout = 0;
 ULONGLONG g_lastDraw = 0;
+unsigned g_drawnFrames = 0;
+unsigned g_withoutDepth = 0;
+unsigned g_withoutInputs = 0;
 ID3D11Device* g_resourceDevice = nullptr;
 ID3D11VertexShader* g_vertexShader = nullptr;
 ID3D11PixelShader* g_pixelShader = nullptr;
@@ -219,11 +223,22 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     }
     const SceneDepthChoice* depth = ChooseSceneDepth(width, height);
     const FrameInputs* inputs = InputsForSceneDepth();
-    if (!depth || depth->sampleCount != 1 || !inputs || !EnsureResources(context))
+    if (!depth || depth->sampleCount != 1)
+    {
+        ++g_withoutDepth;
+        return;
+    }
+    if (!inputs)
+    {
+        ++g_withoutInputs;
+        return;
+    }
+    if (!EnsureResources(context))
     {
         return;
     }
     g_drawn = true;
+    ++g_drawnFrames;
     if (!g_shown)
     {
         return;
@@ -274,6 +289,14 @@ void FinishFogFrame(ID3D11DeviceContext* context, IDXGISwapChain* swapChain, HWN
         return;
     }
     PollToggle(window);
+    if (g_drawnFrames + g_withoutDepth + g_withoutInputs >= kTallyFrames)
+    {
+        VF_LOG_INFO("mop: fog ready in %u frame(s), refused for want of depth in %u and of a camera in %u",
+                    g_drawnFrames, g_withoutDepth, g_withoutInputs);
+        g_drawnFrames = 0;
+        g_withoutDepth = 0;
+        g_withoutInputs = 0;
+    }
 
     if (g_drawn)
     {

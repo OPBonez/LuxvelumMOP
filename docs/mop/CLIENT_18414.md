@@ -340,7 +340,12 @@ that copy back over the screen, which discards anything drawn in between.
 `src/mop/scene_copy.cpp` therefore notes the last copy taken from the back buffer in a frame and repeats it once the
 fog is on. Should the hook miss the copy, the texture the first quarter-size pass read is refilled instead. The log
 gives the mean colour of one row before the fog, after it and at the end of the frame, so the result can be read
-without a screenshot. This has not yet been confirmed in the game.
+without a screenshot.
+
+Confirmed in the game: the fog now survives to the end of the frame, by the log's measurements and in screenshots.
+The copy hook never saw a copy, so every frame went through the second route, the texture bound to the first
+quarter-size pass. That texture is remembered and filled before the pass from the following frame on, so that the
+glow is made from the fogged picture too.
 
 ## The time of day can be read from the light
 
@@ -382,6 +387,25 @@ The view is relative to the camera: it has no translation, and the camera's posi
 
 `mop::OfferFrameBuffer` recognises the buffer by its contents, chiefly that product, so it does not depend on a
 resource pointer. The inputs are latched when the depth copy is taken, so both describe the same moment.
+
+### Some frames never write it
+
+Behind or inside a tent in Camp Narache, and at one spot in Northshire, the client draws a shorter frame: the scene
+depth is bound for 9 or 10 target changes instead of 15 to 17, and the 512 byte buffer above is not written. The fog
+vanished there once its inputs were 60 frames old.
+
+A 1024 byte buffer is written in both kinds of frame, 28 times a frame in the short one and 426 in the long one:
+
+| Offset | Content |
+|---|---|
+| 0 | view matrix, column-vector, with the world translation in its last column |
+| 128 | the same rotation without the translation |
+
+Over 38340 writes with the camera at rest its first matrix did not change, so no other camera passes through it
+there. The camera rebuilt from it matches the position written elsewhere to the rounding of the log.
+`mop::OfferCameraBuffer` reads it and stands in when the frame buffer is missing, with the last known fog colour and
+light. The log compares both sources whenever both are written. Whether the projection is in this buffer too is not
+established; the last known one is used if it is not found. The stand-in has not yet been seen working in the game.
 
 ## Stage 3 reconnaissance — the frame inputs
 

@@ -249,7 +249,7 @@ HRESULT STDMETHODCALLTYPE MapWrapper(ID3D11DeviceContext* context, ID3D11Resourc
     if (SUCCEEDED(hr) && mapped && mapped->pData && subresource == 0 && type != D3D11_MAP_READ)
     {
         const UINT size = ConstantBufferSize(resource);
-        if (size == kFrameBufferBytes || (g_scanning && size > 0))
+        if (size == kFrameBufferBytes || size == kCameraBufferBytes || (g_scanning && size > 0))
         {
             Mapping record;
             record.data = static_cast<const unsigned char*>(mapped->pData);
@@ -270,6 +270,10 @@ void STDMETHODCALLTYPE UnmapWrapper(ID3D11DeviceContext* context, ID3D11Resource
             if (found->second.size == kFrameBufferBytes)
             {
                 OfferFrameBuffer(found->second.data);
+            }
+            else if (found->second.size == kCameraBufferBytes)
+            {
+                OfferCameraBuffer(found->second.data);
             }
             if (g_scanning)
             {

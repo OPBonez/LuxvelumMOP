@@ -3,6 +3,7 @@
 namespace mop
 {
 constexpr unsigned kFrameBufferBytes = 512;
+constexpr unsigned kCameraBufferBytes = 1024;
 
 struct FrameInputs
 {
@@ -19,6 +20,7 @@ struct FrameInputs
 
 void ExpectInputAspect(float aspect);
 void OfferFrameBuffer(const unsigned char* mapped);
+void OfferCameraBuffer(const unsigned char* mapped);
 void LatchFrameInputs();
 void FinishInputFrame();
 const FrameInputs* InputsForSceneDepth();

@@ -36,6 +36,8 @@ CopyResourceFn g_realCopyResource = nullptr;
 ID3D11Resource* g_backBuffer = nullptr;
 bool g_suspended = false;
 RecordedCopy g_copy;
+ID3D11Resource* g_glowSource = nullptr;
+bool g_filledEarly = false;
 bool g_awaitingRepair = false;
 bool g_reportedCopy = false;
 bool g_reportedRepair = false;
@@ -244,8 +246,14 @@ bool RepeatSceneCopy(ID3D11DeviceContext* context)
 {
     if (!g_copy.destination || !g_backBuffer)
     {
+        D3D11_TEXTURE2D_DESC picture = {};
+        g_filledEarly = g_backBuffer && TextureShape(g_backBuffer, picture) && Matches(g_glowSource, picture);
+        if (g_filledEarly)
+        {
+            g_realCopyResource(context, g_glowSource, g_backBuffer);
+        }
         g_awaitingRepair = true;
-        return false;
+        return g_filledEarly;
     }
     if (g_copy.whole)
     {
@@ -285,7 +293,16 @@ void RepairSceneCopy(ID3D11DeviceContext* context)
     }
     if (TextureShape(g_backBuffer, picture) && Matches(source, picture))
     {
-        g_realCopyResource(context, source, g_backBuffer);
+        if (!g_filledEarly || source != g_glowSource)
+        {
+            g_realCopyResource(context, source, g_backBuffer);
+        }
+        if (source != g_glowSource)
+        {
+            SafeRelease(g_glowSource);
+            g_glowSource = source;
+            g_glowSource->AddRef();
+        }
         ++g_tally.repaired;
         if (!g_reportedRepair)
         {
@@ -367,6 +384,7 @@ SceneCopyTally TakeSceneCopyTally()
 void ReleaseSceneCopy()
 {
     ForgetCopy();
+    SafeRelease(g_glowSource);
     SafeRelease(g_staging);
     g_backBuffer = nullptr;
     g_measuring = false;
