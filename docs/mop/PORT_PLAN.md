@@ -90,8 +90,9 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 ### Stage 4 — the fog itself
 
-- [ ] A first fog, `world_fog_pass`: two height layers in the client's own fog colour, solved in closed form and
-      drawn before the interface. It proves the placement; the authored fog replaces its look
+- [x] A first fog, `world_fog_pass`: two height layers in the client's own fog colour, solved in closed form and
+      drawn before the interface. It proves the placement; the authored fog replaces its look. **Tested in the game,
+      30 December 2026:** steady at rest and in motion, behind and inside tents, and off the interface
 - [ ] Port `fog_data`, `fog_model` and `zone_halo` — portable C++, little changed
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all

@@ -411,11 +411,15 @@ With the camera at rest both buffers agree to 0.0005 yards. While the player mov
 and 0.35 in the view matrix, and the frame buffer held up to four cameras within one frame. The user saw a slight
 flicker when moving in that build, which took the frame buffer's last write.
 
-The reading is that some of its writes carry an older camera. The 1024 byte buffer is written for the objects
-themselves, so its camera is the one the depth buffer was drawn with. `mop::LatchFrameInputs` now always takes the
-camera written most often to that buffer before the glow step, and only the fog and the light from the frame buffer.
-The log counts how often the two differ, and how often the frame buffer was exactly one frame behind. That this ends
-the flicker has not yet been seen in the game.
+The 1024 byte buffer is written for the objects themselves, so its camera is taken to be the one the depth buffer was
+drawn with. `mop::LatchFrameInputs` now always takes the camera written most often to that buffer before the glow
+step, and only the fog and the light from the frame buffer.
+
+With that build the user reported the flicker gone. The log showed how rare the difference is: 3 of 3813 compared
+frames, about one in twenty seconds of play. In none of them did the frame buffer hold the previous frame's camera, so
+the idea that it lags by one frame is wrong, and where its odd camera comes from is not established. The fog colour
+never moved, so its smoothing played no part. The frame buffer was missing in 923 of 4736 frames around the tents, and
+the fog was drawn in all of them.
 
 ## Stage 3 reconnaissance — the frame inputs
 
