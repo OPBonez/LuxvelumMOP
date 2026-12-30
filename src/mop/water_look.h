@@ -1,0 +1,24 @@
+#pragma once
+
+#include <d3d11.h>
+
+#include <string>
+
+namespace mop
+{
+struct WaterLookSettings
+{
+    bool enabled = true;
+    float clarity = 1.0f;
+    float reflections = 1.0f;
+    float glint = 1.0f;
+    float zoneColours = 0.5f;
+};
+
+void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& typesPath,
+                        const std::string& placesPath);
+bool WaterLookReady(ID3D11DeviceContext* context);
+void BindWaterLook(ID3D11DeviceContext* context);
+void FinishWaterLookFrame();
+void ReportWaterLook();
+}

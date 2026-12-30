@@ -518,6 +518,9 @@ path.
 | `0x1AC` | how far inside | same setter, 0 without a building |
 | `0x1B0` | ambient light, `0xAARRGGBB` | first colour of the blended light, filled by `0xCB1DB0` from the light data's `0x10` |
 | `0x1B4` | direct light, `0xAARRGGBB` | second colour of the blended light, from the light data's `0x0C` |
+| `0x1BC` to `0x1CC` | the sky's five colours, top to horizon | the same function, from `0x14` to `0x24` of the light data |
+| `0x1E8`, `0x1EC` | the sea's colour, near and far | from `0x40` and `0x44` |
+| `0x1F0`, `0x1F4` | the rivers' colour, near and far | from `0x48` and `0x4C` |
 | `0x208` | glow, 0 to 1 | returned by `0xCA8860`, whose only caller hands it to the glow effect |
 | `0x6B8` | the drawn sun, world position | written in `0xCACD50` |
 | `0x6E0` | the drawn moon, world position | written in `0xCACD50` |
@@ -686,7 +689,7 @@ So the port does not draw a full-screen pass over the water, as the 3.3.5a build
 client's, while the client draws. The vertex shader has three output layouts, which differ only in the fog, one ripple input and the colour;
 `WaterVertex` in `mp_water_client.hlsli` holds the part they share, and its registers were compared with all 12 variants.
 
-`water_surface` counts the draws and Ctrl+F12 paints the water by its depth: yellow to 2 yards, green to 8, light blue to 25 and dark blue
+`water_surface` counts the draws. Ctrl+F12 goes from our water to the client's, to a test and back; the test paints the water by depth: yellow to 2 yards, green to 8, light blue to 25 and dark blue
 beyond, with a line at each yard; from below the colours are reddish, and `ProcWaterAboveFog` is violet. `water_survey` logs the
 targets, blending, textures and constants of each variant at most three times.
 
@@ -714,7 +717,28 @@ of a frame it copies the scene's depth, binds the copy in the client's place wit
 state back before anything else is drawn. The fog's pass then draws the scene's depth into that copy wherever it is nearer, and the
 fog, the shafts and the light's shadow read the result. The client's own depth is never changed, for `ProcWaterAboveFog`,
 wakes and ripples lie in the same plane and would be tested against it. Water seen from below is left out, as the fog there already
-ends at the surface's height.
+ends at the surface's height. Confirmed in Kezan on 31 December: the sea runs to the horizon, the rig has a plain reflection, and the
+depth was kept and used in every frame with water, none refused.
+
+**The kind of water.** `0x575480` sets the draw up. It copies numbers of the `LiquidType` row into the pixel shader's constants,
+through `0x56E830`, which reads the row's number `n` at `0x31C + 4n` of the liquid object: 13, 14, 15 and 6 into constant 23 and 12,
+11, 9 and 10 into constant 27. The third value of constant 23, the strength of the ripples, tells the kind: 2 for every ocean, 2.5 for
+lakes and rivers of the ground, 1 for water of buildings, and indoor water (row 17) also has 1 as the fourth. `0x574D50` picks the
+variant: twice the reflection's kind, plus 6 for each ripple window, plus 1. With two windows, 13 mirrors and has the coarse scene, 15
+has the coarse scene alone and 17 the mirror alone. So the variant says nothing of the kind of water.
+
+**Our water.** `mp_water_surface.hlsl` takes the place of the variants 12 to 15, those of Liquid Detail at Ultra with ripples; its input
+registers were compared with the client's four pixel shaders and with the vertex variants 8 to 11 that feed them. It keeps the
+client's waves, ripples, foam and reflected scenes. New are
+
+- the colour and clearness: each channel is absorbed by itself over the yards of water behind the surface, and sun and sky scatter in
+  it, as in `vw_optics.hlsli`, with the numbers of the 17 types in `waterdata.bin`
+- the type: from `watertypes.bin` by map chunk, spread two chunks outwards and blended between chunks. Seas and indoor water have one
+  type each; a chunk without a type, and every map but the two old continents, has the general lake
+- the light: the drawn sun or moon with the direct light, and the mean of the sky's five colours
+- the reflection's share by the angle of view, and a glint under the drawn sun or moon that a storm hides
+
+Not in yet: oxygen and foam of the simulated waves, which brighten the water in 3.3.5a, and the rivers' flow.
 
 ## Lamps
 

@@ -1,0 +1,103 @@
+#ifndef MP_WATER_TYPES_HLSLI
+#define MP_WATER_TYPES_HLSLI
+
+static const int kMostWaterTypes = 24;
+static const int kRowsPerWaterType = 4;
+static const float kOceanMark = 2.0;
+static const float kBuildingMark = 1.0;
+static const float kRoomStrength = 1.0;
+static const float kMarkWidth = 0.25;
+
+cbuffer WaterTypes : register(b12)
+{
+    float4 waterSun;
+    float4 waterBody;
+    float4 waterSky;
+    float4 waterGrid;
+    float4 waterKinds;
+    float4 waterTypes[kMostWaterTypes * kRowsPerWaterType];
+};
+
+Texture2D<uint> TypeMap : register(t16);
+
+struct WaterLook
+{
+    float3 absorption;
+    float reflection;
+    float4 intensities;
+    float3 crest;
+    float anisotropy;
+    float3 trough;
+};
+
+struct WaterLight
+{
+    float3 sun;
+    float3 sky;
+    float3 direction;
+    float visible;
+    float glint;
+};
+
+bool IsOcean(float4 marks)
+{
+    return abs(marks.z - kOceanMark) < kMarkWidth;
+}
+
+bool IsInRoom(float4 marks)
+{
+    return abs(marks.z - kBuildingMark) < kMarkWidth && abs(marks.w - kRoomStrength) < kMarkWidth;
+}
+
+float4 TypeRow(int type, int row)
+{
+    return waterTypes[type * kRowsPerWaterType + row];
+}
+
+int TypeOfChunk(int2 chunk)
+{
+    uint kept = TypeMap.Load(int3(chunk, 0));
+    return kept > 0 ? (int)kept - 1 : (int)waterKinds.x;
+}
+
+WaterLook LookAt(float3 place, float4 marks)
+{
+    float2 chunk = (waterGrid.x - place.yx) * waterGrid.y - 0.5;
+    int2 first = (int2)floor(chunk);
+    float2 share = chunk - floor(chunk);
+    float weights[4] = {(1.0 - share.x) * (1.0 - share.y), share.x * (1.0 - share.y), (1.0 - share.x) * share.y,
+                        share.x * share.y};
+    bool single = IsOcean(marks) || IsInRoom(marks);
+    int only = IsOcean(marks) ? (int)waterKinds.y : (int)waterKinds.z;
+    float4 rows[kRowsPerWaterType] = {(float4)0.0, (float4)0.0, (float4)0.0, (float4)0.0};
+    [unroll] for (int corner = 0; corner < 4; ++corner)
+    {
+        int type = single ? only : TypeOfChunk(first + int2(corner & 1, corner >> 1));
+        [unroll] for (int row = 0; row < kRowsPerWaterType; ++row)
+        {
+            rows[row] += TypeRow(type, row) * weights[corner];
+        }
+    }
+    WaterLook look;
+    look.absorption = rows[0].rgb;
+    look.reflection = rows[0].w;
+    look.intensities = rows[1];
+    look.crest = rows[2].rgb;
+    look.anisotropy = rows[2].w;
+    look.trough = rows[3].rgb;
+    return look;
+}
+
+WaterLight LightOn(float4 marks, float3 vertexLight)
+{
+    bool room = IsInRoom(marks);
+    WaterLight light;
+    light.direction = waterBody.xyz;
+    light.visible = room ? 0.0 : waterSun.w;
+    light.sun = room ? 0.0 : waterSun.rgb;
+    light.sky = room ? waterSky.w * saturate(vertexLight) : waterSky.rgb;
+    light.glint = room ? 0.0 : waterBody.w;
+    return light;
+}
+
+#endif

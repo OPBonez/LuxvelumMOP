@@ -25,6 +25,9 @@ struct SkyState
     float toBody[3] = {};
     float directLight[3] = {};
     float ambientLight[3] = {};
+    float skyLight[5][3] = {};
+    float oceanWater[2][3] = {};
+    float riverWater[2][3] = {};
     float glow = 0.0f;
     float indoors = 0.0f;
     bool inRoom = false;

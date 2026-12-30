@@ -12,6 +12,7 @@
 #include "lamp_data.h"
 #include "light_archive.h"
 #include "stage_one_pass.h"
+#include "water_look.h"
 #include "world_fog_pass.h"
 #include "world_grade.h"
 #include "world_grid_pass.h"
@@ -153,6 +154,17 @@ mop::WorldGradeSettings ReadGradeSettings(const std::string& iniPath)
     return grade;
 }
 
+mop::WaterLookSettings ReadWaterSettings(const std::string& iniPath)
+{
+    mop::WaterLookSettings water;
+    water.enabled = GetPrivateProfileIntA("Luxvelum", "WaterSurface", 1, iniPath.c_str()) != 0;
+    water.clarity = ProfileFloat(iniPath, "WaterClarity", water.clarity);
+    water.reflections = ProfileFloat(iniPath, "WaterReflections", water.reflections);
+    water.glint = ProfileFloat(iniPath, "WaterSpecular", water.glint);
+    water.zoneColours = ProfileFloat(iniPath, "WaterZoneColors", water.zoneColours);
+    return water;
+}
+
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
@@ -192,6 +204,7 @@ void StartLuxvelum()
             mop::LoadLampData(paths.lampData);
         }
         mop::ConfigureWorldGrade(ReadGradeSettings(paths.ini));
+        mop::ConfigureWaterLook(ReadWaterSettings(paths.ini), paths.waterData, paths.waterRegions);
     }
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",

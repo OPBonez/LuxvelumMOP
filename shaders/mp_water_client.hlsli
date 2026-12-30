@@ -18,6 +18,9 @@ struct WaterVertex
     float4 swell : TEXCOORD1;
     float4 foam : TEXCOORD2;
     float2 depthColour : TEXCOORD3;
+#ifdef RIPPLED
+    float clientFog : FOG0;
+#endif
     float3 fromCamera : TEXCOORD4;
     float3 normal : TEXCOORD5;
     float4 clip : TEXCOORD6;

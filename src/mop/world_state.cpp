@@ -37,6 +37,9 @@ struct RawSky
     float moon[3];
     uint32_t directLight;
     uint32_t ambientLight;
+    uint32_t skyColours[5];
+    uint32_t oceanColours[2];
+    uint32_t riverColours[2];
     float glow;
     float indoorBlend;
     int liquidType;
@@ -70,6 +73,9 @@ bool CopySky(RawSky& raw)
         std::memcpy(raw.moon, sky + kSkyMoon, sizeof(raw.moon));
         std::memcpy(&raw.directLight, sky + kSkyDirectLight, sizeof(raw.directLight));
         std::memcpy(&raw.ambientLight, sky + kSkyAmbientLight, sizeof(raw.ambientLight));
+        std::memcpy(raw.skyColours, sky + kSkyColours, sizeof(raw.skyColours));
+        std::memcpy(raw.oceanColours, sky + kSkyOceanColours, sizeof(raw.oceanColours));
+        std::memcpy(raw.riverColours, sky + kSkyRiverColours, sizeof(raw.riverColours));
         std::memcpy(&raw.glow, sky + kSkyGlow, sizeof(raw.glow));
         std::memcpy(&raw.indoorBlend, sky + kSkyIndoorBlend, sizeof(raw.indoorBlend));
         std::memcpy(&raw.liquidType, sky + kSkyLiquid, sizeof(raw.liquidType));
@@ -221,6 +227,15 @@ bool ReadSkyState(SkyState& sky)
         sky.toBody[axis] = away[axis] / distance;
         sky.directLight[axis] = PackedChannel(raw.directLight, axis);
         sky.ambientLight[axis] = PackedChannel(raw.ambientLight, axis);
+        for (size_t band = 0; band < std::size(raw.skyColours); ++band)
+        {
+            sky.skyLight[band][axis] = PackedChannel(raw.skyColours[band], axis);
+        }
+        for (size_t shade = 0; shade < std::size(raw.oceanColours); ++shade)
+        {
+            sky.oceanWater[shade][axis] = PackedChannel(raw.oceanColours[shade], axis);
+            sky.riverWater[shade][axis] = PackedChannel(raw.riverColours[shade], axis);
+        }
     }
     sky.inRoom = raw.inBuilding && raw.inRoom;
     sky.indoors = sky.inRoom && std::isfinite(raw.indoorBlend) ? std::clamp(raw.indoorBlend, 0.0f, 1.0f) : 0.0f;

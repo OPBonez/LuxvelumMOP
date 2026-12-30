@@ -5,10 +5,15 @@
 #include "interface_start.h"
 #include "vtable_hook.h"
 #include "water_depth.h"
+#include "water_look.h"
 #include "water_survey.h"
 #include "world_fog_pass.h"
 #include "../log.h"
 
+#include "shaders/mp_water_surface_12.h"
+#include "shaders/mp_water_surface_13.h"
+#include "shaders/mp_water_surface_14.h"
+#include "shaders/mp_water_surface_15.h"
 #include "shaders/mp_water_test_above.h"
 #include "shaders/mp_water_test_below.h"
 #include "shaders/mp_water_test_fog.h"
@@ -24,6 +29,15 @@ constexpr size_t kPSSetShaderSlot = 9;
 constexpr size_t kSetTopologySlot = 24;
 constexpr unsigned kReportFrames = 1800;
 constexpr unsigned kMostVariants = 32;
+constexpr unsigned kFirstOwnVariant = 12;
+constexpr unsigned kOwnVariants = 4;
+
+enum class WaterView
+{
+    Own,
+    Client,
+    Test
+};
 
 using SetPixelShaderFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11PixelShader*,
                                                   ID3D11ClassInstance* const*, UINT);
@@ -42,13 +56,28 @@ constexpr ShaderCode kTestShaders[] = {
     {WaterShader::FogFromAbove, g_mp_water_test_fog, sizeof(g_mp_water_test_fog)},
 };
 
+struct OwnShaderCode
+{
+    const void* bytes;
+    size_t size;
+};
+
+constexpr OwnShaderCode kOwnShaders[kOwnVariants] = {
+    {g_mp_water_surface_12, sizeof(g_mp_water_surface_12)},
+    {g_mp_water_surface_13, sizeof(g_mp_water_surface_13)},
+    {g_mp_water_surface_14, sizeof(g_mp_water_surface_14)},
+    {g_mp_water_surface_15, sizeof(g_mp_water_surface_15)},
+};
+
 SetPixelShaderFn g_realSetPixelShader = nullptr;
 SetTopologyFn g_realSetTopology = nullptr;
 WaterShaderChoice g_drawing;
 ID3D11Device* g_device = nullptr;
 ID3D11PixelShader* g_testShaders[kWaterShaderKinds] = {};
+ID3D11PixelShader* g_ownShaders[kOwnVariants] = {};
 bool g_failed = false;
-bool g_testShown = false;
+WaterView g_view = WaterView::Own;
+bool g_ownDrawn = false;
 bool g_waterThisFrame = false;
 unsigned g_frames = 0;
 unsigned g_framesWithWater = 0;
@@ -59,6 +88,14 @@ unsigned g_uses[kWaterShaderKinds][kMostVariants] = {};
 void ReleaseShaders()
 {
     for (ID3D11PixelShader*& shader : g_testShaders)
+    {
+        if (shader)
+        {
+            shader->Release();
+            shader = nullptr;
+        }
+    }
+    for (ID3D11PixelShader*& shader : g_ownShaders)
     {
         if (shader)
         {
@@ -91,16 +128,34 @@ bool EnsureShaders(ID3D11DeviceContext* context)
             g_failed = true;
         }
     }
+    for (unsigned variant = 0; variant < kOwnVariants; ++variant)
+    {
+        const HRESULT hr = device->CreatePixelShader(kOwnShaders[variant].bytes, kOwnShaders[variant].size, nullptr,
+                                                     &g_ownShaders[variant]);
+        if (FAILED(hr))
+        {
+            VF_LOG_ERROR("mop: our water shader %u could not be made, hr 0x%08X", variant + kFirstOwnVariant,
+                         static_cast<unsigned>(hr));
+            g_failed = true;
+        }
+    }
     return !g_failed;
 }
 
 ID3D11PixelShader* ReplacementFor(ID3D11DeviceContext* context, const WaterShaderChoice& choice)
 {
-    if (!g_testShown || !EnsureShaders(context))
+    if (g_view == WaterView::Client || !EnsureShaders(context))
     {
         return nullptr;
     }
-    return g_testShaders[static_cast<int>(choice.kind)];
+    if (g_view == WaterView::Test)
+    {
+        return g_testShaders[static_cast<int>(choice.kind)];
+    }
+    const bool ours = choice.kind == WaterShader::FromAbove && choice.variant >= kFirstOwnVariant &&
+                      choice.variant < kFirstOwnVariant + kOwnVariants && WorldFogEnabled() && WaterLookReady(context);
+    g_ownDrawn = ours;
+    return ours ? g_ownShaders[choice.variant - kFirstOwnVariant] : nullptr;
 }
 
 void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology)
@@ -112,6 +167,10 @@ void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PR
         if (g_drawing.kind == WaterShader::FromAbove && WorldFogEnabled())
         {
             BeginWaterDraw(context);
+        }
+        if (g_ownDrawn)
+        {
+            BindWaterLook(context);
         }
     }
     real(context, topology);
@@ -143,6 +202,7 @@ void STDMETHODCALLTYPE SetPixelShaderWrapper(ID3D11DeviceContext* context, ID3D1
     EndWaterDraws(context);
     const WaterShaderChoice choice = WaterShaderInUse(shader);
     g_drawing = choice;
+    g_ownDrawn = false;
     if (choice.kind == WaterShader::None)
     {
         real(context, shader, instances, instanceCount);
@@ -185,6 +245,7 @@ void Report()
     const WaterDepthTally depth = TakeWaterDepthTally();
     VF_LOG_INFO("mop:   the water's own depth kept in %u frame(s), given to the fog in %u, refused %u time(s)",
                 depth.framesDrawn, depth.framesMerged, depth.refusals);
+    ReportWaterLook();
     g_frames = 0;
     g_framesWithWater = 0;
     g_replaced = 0;
@@ -205,15 +266,21 @@ void InstallWaterSurface(ID3D11DeviceContext* context)
 
 void SwitchWaterView()
 {
-    g_testShown = !g_testShown;
-    VF_LOG_INFO("mop: %s with Ctrl+F12", g_testShown ? "water painted by its depth as a test" : "the game's own water");
+    g_view = g_view == WaterView::Own      ? WaterView::Client
+             : g_view == WaterView::Client ? WaterView::Test
+                                           : WaterView::Own;
+    VF_LOG_INFO("mop: %s with Ctrl+F12", g_view == WaterView::Own      ? "our water"
+                                         : g_view == WaterView::Client ? "the game's own water"
+                                                                       : "water painted by its depth as a test");
 }
 
 void FinishWaterFrame(ID3D11DeviceContext* context)
 {
     InstallWaterSurface(context);
     g_drawing = {};
+    g_ownDrawn = false;
     FinishWaterDepthFrame();
+    FinishWaterLookFrame();
     FinishSurveyFrame();
     ++g_frames;
     if (g_waterThisFrame)

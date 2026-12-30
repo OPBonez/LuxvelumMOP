@@ -158,8 +158,9 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The water recognised by its shader, with a test view on Ctrl+F12 and a survey in the log
 - [x] **Test:** the test view covers all water and nothing else, and its bands follow the shore (Kezan)
 - [x] The fog ends at the water's surface, whose depth the client does not write
-- [ ] **Test:** the far sea off Kezan is no longer black, and no rig shows through it
-- [ ] Colour and clearness by depth, from Forever's water types
+- [x] **Test:** the far sea off Kezan is no longer black, and no rig shows through it
+- [x] Colour and clearness by depth, from Forever's water types
+- [ ] **Test:** our water against the client's with Ctrl+F12, in a lake, a sea, a swamp and a canal, by day and night
 - [ ] Waves, light glint and reflections
 - [ ] Foam and ripples
 - [ ] Water types of the zones, and the rivers' flow
