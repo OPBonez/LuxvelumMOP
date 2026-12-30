@@ -272,6 +272,11 @@ starts of runtime functions:
 | 20 | `0x1531B0` | `CContext::TID3D11DeviceContext_DrawIndexedInstanced_<1>` |
 | 53 | `0x19BCD0` | `CContext::TID3D11DeviceContext_ClearDepthStencilView_<1>` |
 
+Traced later in the same file: `Set-` and `UnsetAmortizedAcquireResourceOperations11` write slots 12, 13, 20, 21, 38 to 42,
+the draws and dispatches; the two `RenderOperations11` functions slots 46 to 54, 57 and later ones, the copies,
+updates and clears; `UnsetAmortizedShared10and11` slots 14, 15 and 27 to 29, `Map` and `Unmap` among them. None of them
+writes slot 24, `IASetPrimitiveTopology`, or 33, `OMSetRenderTargets`.
+
 The runtime carries up to 14 variants of each method, including `_Amortized` ones, and functions such as
 `CContext::SetAmortizedRenderOperations11` and `UnsetAmortizedRenderOperations11`. The reading that it swaps
 variants in and out of the table as its state changes rests on those names and addresses; the swap itself was not
@@ -500,6 +505,10 @@ path.
 | `0x6E0` | the drawn moon, world position | written in `0xCACD50` |
 
 `0xCA9900` takes the sun between .2222 and .8194 of the day, 05:20 to 19:40, and the moon otherwise.
+
+The moon's height comes from the table `0xCACEA3` fills: 10 degrees below the horizon from 04:00 to 21:30, up to 55 by
+23:55 and down again from 00:05. It is above the horizon from about 21:52 to 03:24. The log read the same place below
+the horizon at 19:44 and 20:01.
 
 The weather itself is at `0x28` of the world object at `0x1573150`: strength at 0, type at `0x20`.
 
@@ -742,6 +751,9 @@ The client's own sun shafts (`sunShafts "2"` in the owner's `Config.wtf`) are le
 Not yet seen in the game: the look, the cost, and the outline of the character in front of the sun, where the 3.3.5a
 build had a mild fringe while it used the same source.
 
+The zone fog's shader is built with and without the shafts, as with the lamps: 190 instructions that no pixel needs
+while the sun is down.
+
 ## Colour grading and the start of the interface
 
 `ColorGrading` (0 to 1), `WorldBrightness`, `WorldContrast` and `WorldGamma`, with the 3.3.5a build's rules, order and
@@ -753,9 +765,14 @@ The three `Screen` settings for the login and loading screens are not ported.
 The grade belongs after the client's glow and before the interface. The frame map cannot tell the two apart: after the
 quarter-size passes everything goes to the back buffer without another target change. The glow's last draw reads a
 quarter-size picture or one of the screen's size; the interface reads neither. `src/mop/interface_start.cpp` therefore
-hooks the four draw calls of the context when the glow step begins, waits for a draw on the screen that reads such a
-picture, and grades before the first later one that reads none. The hooks are then taken out again, so they see only
-the few draws between. If no draw follows, the grade runs at Present; if the glow's last draw is never seen, there is
+hooks `IASetPrimitiveTopology` when the glow step begins, waits for a draw on the screen that reads such a picture, and
+grades before the first later one that reads none. The hook is then taken out again, so it sees only the few draws
+between. The client's four draw routines, `0x1350D0`, `0x135190`, `0x135260` and `0x135340`, all set the topology right
+before they draw, with the targets and textures already bound.
+
+The first build hooked the four draw calls themselves. The user saw flickering when moving, 30 December 2026: of every
+1800 frames the glow's last draw was missed in 0 to 5, which left them ungraded, and in 2 to 9 no later draw was seen,
+so the grade ran at Present, over the interface. The runtime had swapped the draw slots in between, see above. If no draw follows, the grade runs at Present; if the glow's last draw is never seen, there is
 none in that frame. The log lists these draws once and counts all three outcomes. With the client's glow
 off there is no landmark and no grade.
 
@@ -767,7 +784,8 @@ off there is no landmark and no grade.
 | `0x14A1398`, `0x14A1390`, `0x14A1380` | nether world, swirling fog and unconscious |
 
 Calculated for Elwynn at the owner's settings (curve 1, contrast .6): of 255, 40 becomes 35, 128 becomes 146 and 200
-becomes 241; with the contrast alone 34, 128 and 206. Not yet seen in the game.
+becomes 241; with the contrast alone 34, 128 and 206. Seen in Goldshire in the evening of 30 December 2026: the user's
+screenshots with and without show it, with the interface unchanged. It costs about .3 ms.
 
 ## Drifting fog
 

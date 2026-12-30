@@ -11,18 +11,14 @@ namespace mop
 {
 namespace
 {
-constexpr size_t kDrawSlots[] = {12, 13, 20, 21};
-constexpr unsigned kDrawKinds = 4;
+constexpr size_t kIASetPrimitiveTopologySlot = 24;
 constexpr UINT kReadSlots = 8;
 constexpr unsigned kGlowDivisor = 4;
 constexpr unsigned kTallyFrames = 1800;
 constexpr unsigned kMostReportedDraws = 24;
 constexpr unsigned kMostFailureReports = 4;
 
-using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
-using DrawFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
-using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
-using DrawInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
+using SetTopologyFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, D3D11_PRIMITIVE_TOPOLOGY);
 
 struct Shape
 {
@@ -37,7 +33,7 @@ struct Tally
     unsigned missed = 0;
 };
 
-void* g_real[kDrawKinds] = {};
+SetTopologyFn g_realSetTopology = nullptr;
 WorldFinishedFn g_worldFinished = nullptr;
 ID3D11DeviceContext* g_context = nullptr;
 ID3D11RenderTargetView* g_scene = nullptr;
@@ -50,16 +46,7 @@ unsigned g_draws = 0;
 std::string g_drawList;
 Tally g_tally;
 
-void STDMETHODCALLTYPE DrawIndexedWrapper(ID3D11DeviceContext* context, UINT count, UINT start, INT base);
-void STDMETHODCALLTYPE DrawWrapper(ID3D11DeviceContext* context, UINT count, UINT start);
-void STDMETHODCALLTYPE DrawIndexedInstancedWrapper(ID3D11DeviceContext* context, UINT count, UINT instances,
-                                                   UINT start, INT base, UINT firstInstance);
-void STDMETHODCALLTYPE DrawInstancedWrapper(ID3D11DeviceContext* context, UINT count, UINT instances, UINT start,
-                                            UINT firstInstance);
-
-void* const kWrappers[kDrawKinds] = {
-    reinterpret_cast<void*>(&DrawIndexedWrapper), reinterpret_cast<void*>(&DrawWrapper),
-    reinterpret_cast<void*>(&DrawIndexedInstancedWrapper), reinterpret_cast<void*>(&DrawInstancedWrapper)};
+void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology);
 
 Shape ShapeOf(ID3D11Resource* resource)
 {
@@ -122,19 +109,12 @@ bool ReadsAnEffectPicture(ID3D11DeviceContext* context, std::string& read)
     return found;
 }
 
-void PutDrawsBack()
+void PutTopologyBack()
 {
-    if (!g_context)
+    if (g_context && (*reinterpret_cast<void***>(g_context))[kIASetPrimitiveTopologySlot] ==
+                         reinterpret_cast<void*>(&SetTopologyWrapper))
     {
-        return;
-    }
-    void** vtable = *reinterpret_cast<void***>(g_context);
-    for (unsigned kind = 0; kind < kDrawKinds; ++kind)
-    {
-        if (g_real[kind] && vtable[kDrawSlots[kind]] == kWrappers[kind])
-        {
-            HookVtableSlot(g_context, kDrawSlots[kind], g_real[kind]);
-        }
+        HookVtableSlot(g_context, kIASetPrimitiveTopologySlot, reinterpret_cast<void*>(g_realSetTopology));
     }
     g_context = nullptr;
 }
@@ -151,7 +131,7 @@ void LogDraws(const char* outcome)
 
 void StopAwaiting()
 {
-    PutDrawsBack();
+    PutTopologyBack();
     if (g_scene)
     {
         g_scene->Release();
@@ -174,7 +154,7 @@ void FinishWorld(ID3D11DeviceContext* context)
     scene->Release();
 }
 
-void BeforeDraw(ID3D11DeviceContext* context, UINT count)
+void BeforeDraw(ID3D11DeviceContext* context)
 {
     if (!g_scene || context != g_context)
     {
@@ -191,8 +171,8 @@ void BeforeDraw(ID3D11DeviceContext* context, UINT count)
     {
         const Shape shape = ShapeOf(drawnOn);
         char entry[80];
-        std::snprintf(entry, sizeof(entry), " [%s %ux%u, %u, reads", onScreen ? "SCREEN" : "aside", shape.width,
-                      shape.height, count);
+        std::snprintf(entry, sizeof(entry), " [%s %ux%u, reads", onScreen ? "SCREEN" : "aside", shape.width,
+                      shape.height);
         g_drawList += std::string(entry) + read + "]";
     }
     if (!onScreen)
@@ -216,34 +196,11 @@ void BeforeDraw(ID3D11DeviceContext* context, UINT count)
     }
 }
 
-void STDMETHODCALLTYPE DrawIndexedWrapper(ID3D11DeviceContext* context, UINT count, UINT start, INT base)
+void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology)
 {
-    const auto real = reinterpret_cast<DrawIndexedFn>(g_real[0]);
-    BeforeDraw(context, count);
-    real(context, count, start, base);
-}
-
-void STDMETHODCALLTYPE DrawWrapper(ID3D11DeviceContext* context, UINT count, UINT start)
-{
-    const auto real = reinterpret_cast<DrawFn>(g_real[1]);
-    BeforeDraw(context, count);
-    real(context, count, start);
-}
-
-void STDMETHODCALLTYPE DrawIndexedInstancedWrapper(ID3D11DeviceContext* context, UINT count, UINT instances,
-                                                   UINT start, INT base, UINT firstInstance)
-{
-    const auto real = reinterpret_cast<DrawIndexedInstancedFn>(g_real[2]);
-    BeforeDraw(context, count);
-    real(context, count, instances, start, base, firstInstance);
-}
-
-void STDMETHODCALLTYPE DrawInstancedWrapper(ID3D11DeviceContext* context, UINT count, UINT instances, UINT start,
-                                            UINT firstInstance)
-{
-    const auto real = reinterpret_cast<DrawInstancedFn>(g_real[3]);
-    BeforeDraw(context, count);
-    real(context, count, instances, start, firstInstance);
+    const SetTopologyFn real = g_realSetTopology;
+    BeforeDraw(context);
+    real(context, topology);
 }
 
 void Report()
@@ -288,9 +245,10 @@ void KeepAwaitingInterface(ID3D11DeviceContext* context)
     {
         return;
     }
-    for (unsigned kind = 0; kind < kDrawKinds; ++kind)
+    void* original = reinterpret_cast<void*>(g_realSetTopology);
+    if (RenewVtableSlot(context, kIASetPrimitiveTopologySlot, reinterpret_cast<void*>(&SetTopologyWrapper), original))
     {
-        RenewVtableSlot(context, kDrawSlots[kind], kWrappers[kind], g_real[kind]);
+        g_realSetTopology = reinterpret_cast<SetTopologyFn>(original);
     }
 }
 

@@ -230,9 +230,11 @@ float4 main(Vertex vertex) : SV_Target
     float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));
     float3 colour = pow(max(lit, 0.0), 1.0 / 2.2);
     colour = lerp(colour, BeforeClientGlow(colour, ClientGlow()), fog.a);
+#if SHAFTS
     [branch] if (ShaftStrength() > 0.0)
     {
         colour = AddShafts(colour, vertex.uv, 1.0 - CoveredByTheCharacter(pixel, depth), ClientGlow());
     }
+#endif
     return float4(colour + Dither(pixel) / 255.0, 1.0);
 }

@@ -121,7 +121,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] **Test:** lamps at night
 - [x] Light shafts from the sun and moon (`GodRays`, Ctrl+F7), with the own character kept apart
 - [x] Colour grading of the 3D view between the glow and the interface (`ColorGrading`, `World` settings, Ctrl+F6)
-- [ ] **Test:** colour grading in Elwynn, and that the interface keeps its colours
+- [x] **Tested in the game, 30 December 2026:** grading in Elwynn, the interface keeps its colours; some frames flickered
+- [ ] **Test:** no flicker with the topology hook
 - [ ] **Test:** shafts through the trees of Elwynn, their cost, and the character in front of the sun
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all

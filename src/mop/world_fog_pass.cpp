@@ -20,6 +20,8 @@
 #include "shaders/mp_world_fog.h"
 #include "shaders/mp_zone_fog.h"
 #include "shaders/mp_zone_fog_lamps.h"
+#include "shaders/mp_zone_fog_lamps_shafts.h"
+#include "shaders/mp_zone_fog_shafts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -68,8 +70,7 @@ unsigned g_withoutInputs = 0;
 ID3D11Device* g_resourceDevice = nullptr;
 ID3D11VertexShader* g_vertexShader = nullptr;
 ID3D11PixelShader* g_simpleShader = nullptr;
-ID3D11PixelShader* g_zoneShader = nullptr;
-ID3D11PixelShader* g_lampShader = nullptr;
+ID3D11PixelShader* g_zoneShaders[2][2] = {};
 ID3D11DepthStencilState* g_depthState = nullptr;
 ID3D11RasterizerState* g_rasteriserState = nullptr;
 ID3D11BlendState* g_blendState = nullptr;
@@ -113,8 +114,11 @@ void ReleaseResources()
     SafeRelease(g_blendState);
     SafeRelease(g_rasteriserState);
     SafeRelease(g_depthState);
-    SafeRelease(g_lampShader);
-    SafeRelease(g_zoneShader);
+    for (auto& withLamps : g_zoneShaders)
+    {
+        SafeRelease(withLamps[0]);
+        SafeRelease(withLamps[1]);
+    }
     SafeRelease(g_simpleShader);
     SafeRelease(g_vertexShader);
 }
@@ -151,9 +155,13 @@ bool CreateResources(ID3D11Device* device)
     return SUCCEEDED(device->CreateVertexShader(g_mp_fullscreen_vs, sizeof(g_mp_fullscreen_vs), nullptr,
                                                 &g_vertexShader)) &&
            SUCCEEDED(device->CreatePixelShader(g_mp_world_fog, sizeof(g_mp_world_fog), nullptr, &g_simpleShader)) &&
-           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog, sizeof(g_mp_zone_fog), nullptr, &g_zoneShader)) &&
+           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog, sizeof(g_mp_zone_fog), nullptr, &g_zoneShaders[0][0])) &&
+           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_shafts, sizeof(g_mp_zone_fog_shafts), nullptr,
+                                               &g_zoneShaders[0][1])) &&
            SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_lamps, sizeof(g_mp_zone_fog_lamps), nullptr,
-                                               &g_lampShader)) &&
+                                               &g_zoneShaders[1][0])) &&
+           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_lamps_shafts, sizeof(g_mp_zone_fog_lamps_shafts),
+                                               nullptr, &g_zoneShaders[1][1])) &&
            SUCCEEDED(device->CreateBuffer(&lamps, nullptr, &g_lampConstants)) &&
            SUCCEEDED(device->CreateBlendState(&replace, &g_replaceState)) &&
            SUCCEEDED(device->CreateDepthStencilState(&depth, &g_depthState)) &&
@@ -570,7 +578,6 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     ID3D11ShaderResourceView* const noResources[kFogResources] = {};
     ID3D11Buffer* buffers[kSavedPixelConstantSlots] = {g_constants, g_noiseConstants, g_lampConstants,
                                                       shaftsLit ? ShaftConstantBuffer() : nullptr};
-    ID3D11PixelShader* const zoneShader = lampsLit ? g_lampShader : g_zoneShader;
 
     context->RSSetState(g_rasteriserState);
     context->OMSetDepthStencilState(g_depthState, 0);
@@ -595,7 +602,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
     context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);
-    context->PSSetShader(authored ? zoneShader : g_simpleShader, nullptr, 0);
+    context->PSSetShader(authored ? g_zoneShaders[lampsLit][shaftsDrawn] : g_simpleShader, nullptr, 0);
     context->PSSetShaderResources(0, kFogResources, resources);
     context->PSSetSamplers(0, 1, &g_noise.wrap);
     context->Draw(3, 0);
