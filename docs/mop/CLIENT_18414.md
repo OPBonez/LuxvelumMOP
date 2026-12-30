@@ -789,6 +789,28 @@ Times from the evening of 30 December 2026 after 20:47 do not compare with earli
 clear weather and 8.5 in the storm test, with the same 422 instructions that took about 2 and 4.5 before. Another
 game had been started on the same graphics card at 20:47 and was still running.
 
+## Things in front of the sun and moon
+
+First night run, 30 December 2026, 22:59, Elwynn before Stormwind's gate: the shafts were there, and the owner found the
+moon too bright and shining through buildings and trees. By the log the moon stood at .477 .339 on the screen, behind
+the hill in front of the camera, while the hill, the walls and the trunks around that spot were bright. The fog's
+scattering followed the light's direction alone. The 3.3.5a build traces the client's own sight line for this and takes
+32 depth samples around the light; neither had been carried over.
+
+Here it follows from the depth picture, without a call into the client. A point at forward distance `s`, seen at `p` on
+the screen, looks towards the light along the straight line from `p` to the light's place `q`, and at the share `w` of
+that line the way lies at distance `s / (1 - w)`. The point is dark if that is behind what the picture shows there while
+the point itself is in front of it. Where something nearer than the point hides the way, what was last seen behind it is
+taken to go on. `mp_light_shadow` does this with 21 samples a line at a quarter of the size for eight distances, 6.25 to
+800 yards, each twice the last, with the light spread over a disc; two blurs of 4 by 4 follow. The march mixes each
+layer's phase by it towards the phase 60 degrees from the light, the 3.3.5a build's rule, so the haze keeps its own
+colour. It holds for the sun too. A light beside the screen counts as far as the line runs on the screen; none is drawn
+under water. `LightShadow=0` or Ctrl+F5 turns it off.
+
+Checked in a Python model with a hill, a gate, trees and mountains: with the light behind the hill the hill and the walls
+lose the glow, and with the light in an open sky the picture stays the same. A Direct3D test program for its cost was
+removed from the disk as soon as it was built, so the cost is not known. Not yet seen in the game.
+
 ## Colour grading and the start of the interface
 
 `ColorGrading` (0 to 1), `WorldBrightness`, `WorldContrast` and `WorldGamma`, with the 3.3.5a build's rules, order and

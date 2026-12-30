@@ -3,9 +3,12 @@
 #include "mp_fog_lamps.hlsli"
 #include "mp_ray_frame.hlsli"
 #include "mp_ray_character.hlsli"
+#include "mp_light_shadow_frame.hlsli"
 
 Texture2D<float4> SceneBeforeFog : register(t1);
 Texture2D<float4> ShaftPicture : register(t5);
+Texture2D<float4> NearerShadow : register(t6);
+Texture2D<float4> FartherShadow : register(t7);
 
 static const float kHorizonStart = 0.85;
 static const float kHighlightKnee = 0.8;
@@ -14,6 +17,7 @@ static const bool kLampsShine = LAMPS;
 static const float kLeastNoisyLight = 1.0 / 32768.0;
 static const float kCentreCoverage = 0.5;
 static const float kNeighbourCoverage = 0.125;
+static const float kHaloEdgeCosine = 0.5;
 
 struct ZoneLayer
 {
@@ -93,8 +97,47 @@ float HeightProfile(ZoneLayer layer, float height)
            saturate(exp((height - layer.lowerHeight) * layer.lowerFalloff));
 }
 
-float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direction, float rise, float travelled,
-             inout LampHaze haze)
+struct LightOnTheWay
+{
+    float slices[8];
+    float forwardShare;
+    bool blocked;
+};
+
+LightOnTheWay LoadLight(float2 uv, float rayLength)
+{
+    float2 edge = 0.5 * kShadowScale / screen.xy;
+    float2 inside = clamp(uv, edge, 1.0 - edge);
+    float4 nearer = NearerShadow.SampleLevel(WrapSampler, inside, 0.0);
+    float4 farther = FartherShadow.SampleLevel(WrapSampler, inside, 0.0);
+    LightOnTheWay light;
+    light.slices[0] = nearer.x;
+    light.slices[1] = nearer.y;
+    light.slices[2] = nearer.z;
+    light.slices[3] = nearer.w;
+    light.slices[4] = farther.x;
+    light.slices[5] = farther.y;
+    light.slices[6] = farther.z;
+    light.slices[7] = farther.w;
+    light.forwardShare = 1.0 / rayLength;
+    light.blocked = any(nearer + farther > 0.0);
+    return light;
+}
+
+float BlockedAt(LightOnTheWay light, float distance)
+{
+    float blocked = 0.0;
+    [branch] if (light.blocked)
+    {
+        float slice = clamp(log2(max(distance * light.forwardShare, 1.0e-3) / kFirstSlice), 0.0, kLastSlice);
+        int before = min((int)slice, (int)kLastSlice - 1);
+        blocked = lerp(light.slices[before], light.slices[before + 1], slice - before);
+    }
+    return blocked;
+}
+
+float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float density[kMostLayers],
+             LightOnTheWay light, float3 direction, float rise, float travelled, inout LampHaze haze)
 {
     float brightest = 1.0;
     [unroll] for (int each = 0; each < kMostLayers; ++each)
@@ -114,6 +157,7 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
         float lampDepth = 0.0;
         float stepLength = stepEnd - stepStart;
         float3 position = cameraPosition.xyz + direction * (stepStart + stepLength * 0.5);
+        float blocked = BlockedAt(light, stepStart + stepLength * 0.5);
         float patchDensity = 1.0;
         bool patchesKnown = !PatchesShow(stepLength);
         [loop] for (int index = 0; index < LayerCount(); ++index)
@@ -139,7 +183,7 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
                 perYard *= bank * lerp(patchDensity, 1.0, BankPresence(index));
                 depth = perYard * length;
                 lampDepth += perYard * lampLength;
-                stepRadiance += (glow[index] + lerp(BankFade(index), layer.emissive, bank)) * depth;
+                stepRadiance += (lerp(glow[index], hiddenGlow[index], blocked) + lerp(BankFade(index), layer.emissive, bank)) * depth;
                 stepDepth += depth;
             }
         }
@@ -211,17 +255,20 @@ float4 main(Vertex vertex) : SV_Target
     float cosine = clamp(dot(direction, lightDirection.xyz), -1.0, 1.0);
 
     float3 glow[kMostLayers];
+    float3 hiddenGlow[kMostLayers];
     float density[kMostLayers];
     [unroll] for (int index = 0; index < kMostLayers; ++index)
     {
         ZoneLayer layer = LoadLayer(index);
-        glow[index] = layer.diffuse * Phase(layer.g, cosine);
+        float phase = Phase(layer.g, cosine);
+        glow[index] = layer.diffuse * phase;
+        hiddenGlow[index] = layer.diffuse * min(phase, Phase(layer.g, kHaloEdgeCosine));
         density[index] = layer.density * (sky ? exp(-upward * layer.skyFalloff) : 1.0);
     }
 
     travelled = max(travelled, 1.0e-3);
     LampHaze haze = NoHaze(travelled, Steps());
-    float4 fog = March(glow, density, direction, rise, travelled, haze);
+    float4 fog = March(glow, hiddenGlow, density, LoadLight(vertex.uv, rayLength), direction, rise, travelled, haze);
     if (kLampsShine)
     {
         fog.rgb += LampGlow(haze, direction, travelled);

@@ -5,6 +5,7 @@
 #include "frame_inputs.h"
 #include "ground_level.h"
 #include "input_watch.h"
+#include "light_shadow.h"
 #include "noise_textures.h"
 #include "pass_timer.h"
 #include "pipeline_state.h"
@@ -38,7 +39,7 @@ constexpr float kColourSettleSeconds = 0.5f;
 constexpr float kIndoorSettleSeconds = 0.35f;
 constexpr float kEvenSteps = 16.0f;
 constexpr float kBankSteps = 32.0f;
-constexpr UINT kFogResources = 6;
+constexpr UINT kFogResources = 8;
 constexpr UINT kShaftConstantSlot = 3;
 static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resources in these slots are put back");
 
@@ -54,6 +55,8 @@ bool g_lampKeyHeld = false;
 bool g_lampsLit = false;
 bool g_shaftsShown = true;
 bool g_shaftKeyHeld = false;
+bool g_shadowShown = true;
+bool g_shadowKeyHeld = false;
 bool g_gradeKeyHeld = false;
 bool g_shaftsLit = false;
 bool g_failed = false;
@@ -105,6 +108,7 @@ void ReleaseResources()
     ReleaseSceneTexture();
     SafeRelease(g_replaceState);
     ReleaseShafts();
+    ReleaseLightShadow();
     ReleaseLampTable(g_lampTable);
     ReleaseNoiseTextures(g_noise);
     g_noiseReady = false;
@@ -425,6 +429,13 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F5, g_shadowKeyHeld))
+    {
+        ReportCost();
+        g_shadowShown = !g_shadowShown;
+        VF_LOG_INFO("mop: things in front of the sun and moon %s with Ctrl+F5",
+                    g_shadowShown ? "hide their glow" : "no longer hide their glow");
+    }
     if (PressedWithControl(window, VK_F6, g_gradeKeyHeld))
     {
         SwitchWorldGrade();
@@ -596,9 +607,13 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         buffers[kShaftConstantSlot] = nullptr;
         context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     }
+    const bool hidesLight = authored && skyKnown && g_settings.lightShadow && g_shadowShown &&
+                            sky.liquid == CameraLiquid::None && LightShadowReady(g_resourceDevice, width, height);
+    const LightShadow lightShadow = hidesLight ? DrawLightShadow(context, depth->view) : LightShadow{};
     ID3D11ShaderResourceView* const resources[kFogResources] = {
         depth->view,   sceneCopy,        g_noise.patches,
-        g_noise.banks, g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr};
+        g_noise.banks, g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr,
+        lightShadow.nearer, lightShadow.farther};
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
     context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);

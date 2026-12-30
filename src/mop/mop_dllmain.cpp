@@ -85,6 +85,7 @@ mop::WorldFogSettings ReadFogSettings(const std::string& iniPath)
     mop::WorldFogSettings fog;
     fog.enabled = GetPrivateProfileIntA("Luxvelum", "Enable", 1, iniPath.c_str()) != 0 &&
                   GetPrivateProfileIntA("Luxvelum", "WorldFog", 0, iniPath.c_str()) != 0;
+    fog.lightShadow = GetPrivateProfileIntA("Luxvelum", "LightShadow", 1, iniPath.c_str()) != 0;
     fog.mist = ProfileFloat(iniPath, "FogMist", fog.mist);
     fog.mistHeight = ProfileFloat(iniPath, "FogMistHeight", fog.mistHeight);
     fog.haze = ProfileFloat(iniPath, "FogHaze", fog.haze);

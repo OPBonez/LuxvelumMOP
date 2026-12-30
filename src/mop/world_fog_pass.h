@@ -7,6 +7,7 @@ namespace mop
 struct WorldFogSettings
 {
     bool enabled = false;
+    bool lightShadow = true;
     float mist = 0.0015f;
     float mistHeight = 12.0f;
     float haze = 0.0004f;
