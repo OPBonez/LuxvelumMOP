@@ -831,7 +831,21 @@ tree's crown at .597 -.012. From the owner's two pictures of the same view, the 
 The fog took 2.4 to 2.9 ms with it and 2.3 to 2.8 without in that view, so its cost is lost in the noise.
 
 In Elwynn's rain the fog took 5.8 to 6.3 ms in the same run although the shadow rested. That build worked the shadow out
-at every step of the march even where nothing is in the way; the next one skips it there again. Not measured since.
+at every step of the march even where nothing is in the way; the next one skips it there again and took 5.1 to 5.3 ms in the rain at 23:30. In the clear night after it the
+fog took 3.0 to 3.2 ms with the shadow and 2.6 to 2.8 without, so by the moon it costs about .4 ms.
+
+**The moon in an open sky.** The owner found it still too bright in that run, with `MoonScatter=1` as in their 3.3.5a
+settings. Calculated from the logged Elwynn layers for a sky of 20 45 75, without the client's glow and the grading, the
+fog's glow clips blue out to 5 degrees around the moon:
+
+| `MoonScatter` | at the moon | 5 degrees | 10 degrees | 20 degrees |
+|---|---|---|---|---|
+| 1 | 238 255 255 | 206 248 255 | 151 185 232 | 85 105 138 |
+| .5 | 174 209 255 | 151 182 227 | 112 137 174 | 65 80 109 |
+| .35 | 149 178 221 | 129 156 195 | 96 117 151 | 57 70 98 |
+| .25 | 128 154 192 | 112 134 170 | 84 102 133 | 51 63 90 |
+
+The owner's file is set to .35 from the next run on; the built-in default stays .2. Not yet judged in the game.
 
 ## Colour grading and the start of the interface
 
