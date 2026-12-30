@@ -633,8 +633,8 @@ leaves the table once its model is no longer drawn. The 3.3.5a build can keep su
 code, `engine_lights` and `local_light_stabiliser`, which ranks them, merges twins, keeps eight and fades changes over
 a second. To compile for 64 bits, the 3.3.5a light's three pointers are now declared as the 32-bit numbers they are.
 
-The shader differs from the original's. The march stores the fog's density at each of its steps, seen through the fog before
-it, and each lamp then takes six samples along its stretch of the ray: four before the point nearest to the lamp and
+The first shader differed from the original's; the present one is under "The table" below. The march stored the fog's density at each of its steps, seen through the fog before
+it, and each lamp then took six samples along its stretch of the ray: four before the point nearest to the lamp and
 two behind it, spaced by the inverse hyperbolic sine, which suits a light that falls off with distance. Calculated on
 30 December 2026 for 400 random views against 6000 samples, in steps of 255 on the screen: .04 in the middle case,
 .75 at the 95th percentile, 1.9 at worst, in fog from .0005 to .016 per yard. Eight samples spaced by angle gave 3.0 and 7.7.
@@ -693,6 +693,18 @@ The lamps cost much. Fog in milliseconds of the graphics card at 2384x1490, from
 | Goldshire, clear | 1.7 to 1.9 | 4.0 |
 | Goldshire, storm key | 4.3 to 4.7 | 6.9 to 7.9 |
 | the inn, storm key | 4.5 to 4.8 | 8.0 to 8.6 |
+
+**The table.** The compiled shader held seven copies of the march's 32 stored values, in indexed registers, and moved
+all of them whenever they were handed to a function. The march now keeps eight values in two plain registers, spread over
+the steps up to 423 yards. For the lamps themselves `mop::CreateLampTable` sums a lamp's light along a line once: falloff 0, .7, .03
+times the phase, 257 places along the line by 65 distances beside it, both spaced by squares, with the first moment
+next to the light. The difference of two reads is a lamp's light between two points of a ray, and the moments give
+the place it comes from on average, where the haze is read. The shader went from 806 to 422 instructions; without lamps it has 310.
+
+Calculated against 1500 sums on 1500 random views, 683 of them with a visible glow, in steps of 255: .03 in the middle case, .33 at the 95th
+percentile, 2.2 at worst; the six samples give .04, .45 and 2.75 on the same views. Across a lamp the glow falls
+without rings. The table has no fade at the edge of a lamp's reach, so the reach is cut to .875 of it. A lamp with
+another falloff glows with the usual one, and the log says so once. The cost is not yet measured in the game.
 
 ## Drifting fog
 

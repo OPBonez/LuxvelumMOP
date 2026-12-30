@@ -90,12 +90,8 @@ float HeightProfile(ZoneLayer layer, float height)
 }
 
 float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direction, float rise, float travelled,
-             out float haze[kMostSteps])
+             inout LampHaze haze)
 {
-    [unroll] for (int empty = 0; empty < kMostSteps; ++empty)
-    {
-        haze[empty] = 0.0;
-    }
     float brightest = 1.0;
     [unroll] for (int each = 0; each < kMostLayers; ++each)
     {
@@ -147,7 +143,7 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
         radiance += transmittance * stepRadiance * (opacity / max(stepDepth, 1.0e-9));
         if (kLampsShine)
         {
-            haze[step] = transmittance * sqrt(1.0 - opacity) * lampDepth / max(stepLength, 1.0e-6);
+            KeepHaze(haze, step, transmittance * sqrt(1.0 - opacity) * lampDepth / max(stepLength, 1.0e-6));
         }
         transmittance *= 1.0 - opacity;
     }
@@ -196,11 +192,12 @@ float4 main(Vertex vertex) : SV_Target
         density[index] = layer.density * (sky ? exp(-upward * layer.skyFalloff) : 1.0);
     }
 
-    float haze[kMostSteps];
+    travelled = max(travelled, 1.0e-3);
+    LampHaze haze = NoHaze(travelled, Steps());
     float4 fog = March(glow, density, direction, rise, travelled, haze);
     if (kLampsShine)
     {
-        fog.rgb += LampGlow(haze, direction, max(travelled, 1.0e-3), Steps());
+        fog.rgb += LampGlow(haze, direction, travelled);
     }
     float3 scene = pow(abs(SceneBeforeFog.Load(texel).rgb), 2.2);
     float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));

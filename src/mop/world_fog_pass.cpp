@@ -34,7 +34,7 @@ constexpr float kColourSettleSeconds = 0.5f;
 constexpr float kIndoorSettleSeconds = 0.35f;
 constexpr float kEvenSteps = 16.0f;
 constexpr float kBankSteps = 32.0f;
-constexpr UINT kFogResources = 4;
+constexpr UINT kFogResources = 5;
 static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resources in these slots are put back");
 
 WorldFogSettings g_settings;
@@ -73,6 +73,8 @@ bool g_reportedNoCopy = false;
 ID3D11Buffer* g_constants = nullptr;
 ID3D11Buffer* g_noiseConstants = nullptr;
 ID3D11Buffer* g_lampConstants = nullptr;
+LampTable g_lampTable;
+bool g_lampTableTried = false;
 NoiseTextures g_noise;
 bool g_noiseReady = false;
 bool g_noiseTried = false;
@@ -102,6 +104,7 @@ void ReleaseResources()
     ReleaseFogTimer();
     ReleaseSceneTexture();
     SafeRelease(g_replaceState);
+    ReleaseLampTable(g_lampTable);
     ReleaseNoiseTextures(g_noise);
     g_noiseReady = false;
     SafeRelease(g_lampConstants);
@@ -173,6 +176,7 @@ bool EnsureResources(ID3D11DeviceContext* context)
         ReleaseResources();
         g_resourceDevice = device;
         g_noiseTried = false;
+        g_lampTableTried = false;
         g_failed = false;
     }
     if (!g_failed && !g_vertexShader && !CreateResources(device))
@@ -189,6 +193,29 @@ bool EnsureResources(ID3D11DeviceContext* context)
     }
     device->Release();
     return !g_failed;
+}
+
+double SecondsNow()
+{
+    LARGE_INTEGER ticks = {};
+    LARGE_INTEGER perSecond = {};
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&perSecond);
+    return static_cast<double>(ticks.QuadPart) / static_cast<double>(perSecond.QuadPart);
+}
+
+bool LampTableReady(const LampScattering& scattering)
+{
+    if (!g_lampTableTried)
+    {
+        g_lampTableTried = true;
+        const double started = SecondsNow();
+        const bool made = CreateLampTable(g_resourceDevice, LampPhase(scattering), g_lampTable);
+        VF_LOG_INFO("mop: the lamps' table %s for phase %.2f in %.1f ms, most light %.3f, moment from %.1f over %.1f",
+                    made ? "is ready" : "could NOT be made", g_lampTable.phase, (SecondsNow() - started) * 1000.0,
+                    g_lampTable.mostLight, g_lampTable.leastMoment, g_lampTable.momentRange);
+    }
+    return g_lampTable.view != nullptr;
 }
 
 bool SceneSize(ID3D11RenderTargetView* scene, unsigned& width, unsigned& height)
@@ -260,15 +287,6 @@ bool CopyScene(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     }
     picture->Release();
     return g_sceneCopyView != nullptr;
-}
-
-double SecondsNow()
-{
-    LARGE_INTEGER ticks = {};
-    LARGE_INTEGER perSecond = {};
-    QueryPerformanceCounter(&ticks);
-    QueryPerformanceFrequency(&perSecond);
-    return static_cast<double>(ticks.QuadPart) / static_cast<double>(perSecond.QuadPart);
 }
 
 bool Upload(ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data, size_t size)
@@ -558,7 +576,8 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));
     LampConstants lamps = {};
     const bool lampsLit =
-        authored && g_lampsShown && GatherLamps(frame, sky.inRoom, moment.seconds, zone.lamps, lamps) > 0;
+        authored && g_lampsShown && zone.lamps.intensity > 0.0f && LampTableReady(zone.lamps) &&
+        GatherLamps(frame, sky.inRoom, moment.seconds, zone.lamps, g_lampTable, lamps) > 0;
     NoteLamps(lampsLit);
     if (!Upload(context, g_constants, &constants, sizeof(constants)) ||
         !Upload(context, g_noiseConstants, &noise, sizeof(noise)) ||
@@ -574,7 +593,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     viewport.Height = static_cast<FLOAT>(height);
     viewport.MaxDepth = 1.0f;
     ID3D11ShaderResourceView* resources[kFogResources] = {depth->view, authored ? g_sceneCopyView : nullptr,
-                                                          g_noise.patches, g_noise.banks};
+                                                          g_noise.patches, g_noise.banks, g_lampTable.view};
     ID3D11ShaderResourceView* const noResources[kFogResources] = {};
     ID3D11Buffer* const buffers[kSavedPixelConstantSlots] = {g_constants, g_noiseConstants, g_lampConstants};
     ID3D11PixelShader* const zoneShader = lampsLit ? g_lampShader : g_zoneShader;

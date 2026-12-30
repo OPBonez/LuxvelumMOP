@@ -25,7 +25,9 @@ constexpr uintptr_t kMostAddress = 0x00007FFFFFFF0000ull;
 constexpr ULONGLONG kReportSpacingMs = 5000;
 constexpr unsigned kDescribedLamps = 3;
 constexpr float kPlacedLampRange = 300.0f;
-constexpr float kPlacedFalloff[3] = {0.0f, 0.7f, 0.03f};
+constexpr float kReachShown = 0.875f;
+constexpr float kMostPhase = 0.9f;
+constexpr float kSameFalloff = 0.05f;
 
 struct ClientLamp
 {
@@ -60,6 +62,7 @@ unsigned g_mostTableLamps = 0;
 unsigned g_placedNear = 0;
 unsigned g_placedLeftOut = 0;
 bool g_reportedRoom = false;
+bool g_reportedFalloff = false;
 uintptr_t g_refusedAddress = 0;
 unsigned g_reportedLamps = ~0u;
 LocalLightCapture g_reportedCapture = LocalLightCapture::Captured;
@@ -184,7 +187,7 @@ void AddPlacedLamps(int mapId, bool inRoom, const LocalLightCamera& camera, cons
         LocalPointLight found;
         std::memcpy(found.position, lamp.position, sizeof(found.position));
         std::memcpy(found.color, lamp.colour, sizeof(found.color));
-        std::memcpy(found.attenuation, kPlacedFalloff, sizeof(found.attenuation));
+        std::memcpy(found.attenuation, kLampFalloff, sizeof(found.attenuation));
         found.nativeId = index + 1;
         engine::SelectLocalPointLightInView(lamps, found, camera, upload);
     }
@@ -205,6 +208,23 @@ LocalLightCamera CameraOf(const FrameInputs& inputs)
     camera.glProjection[5] = inputs.projection[1][1];
     camera.glProjection[14] = inputs.projection[3][2] / inputs.projection[2][2];
     return camera;
+}
+
+bool UsualFalloff(const LocalPointLight& lamp)
+{
+    return std::fabs(lamp.attenuation[0] - kLampFalloff[0]) <= kSameFalloff &&
+           std::fabs(lamp.attenuation[1] - kLampFalloff[1]) <= kSameFalloff * kLampFalloff[1] &&
+           std::fabs(lamp.attenuation[2] - kLampFalloff[2]) <= kSameFalloff * kLampFalloff[2];
+}
+
+void NoteFalloff(const LocalPointLight& lamp)
+{
+    if (!g_reportedFalloff && !UsualFalloff(lamp))
+    {
+        g_reportedFalloff = true;
+        VF_LOG_INFO("mop: a lamp with falloff %.3f %.3f %.4f glows with the usual one", lamp.attenuation[0],
+                    lamp.attenuation[1], lamp.attenuation[2]);
+    }
 }
 
 float DistanceTo(const LocalPointLight& lamp, const float* camera)
@@ -252,8 +272,13 @@ void Report(const LocalLightInputs& lamps, const FrameInputs& inputs, bool inRoo
 }
 }
 
+float LampPhase(const LampScattering& scattering)
+{
+    return std::clamp(scattering.phase, -kMostPhase, kMostPhase);
+}
+
 unsigned GatherLamps(const FrameInputs& inputs, bool inRoom, double seconds, const LampScattering& scattering,
-                     LampConstants& constants)
+                     const LampTable& table, LampConstants& constants)
 {
     constants = {};
     WorldState world;
@@ -283,7 +308,9 @@ unsigned GatherLamps(const FrameInputs& inputs, bool inRoom, double seconds, con
     lamps.capture = capture;
 
     constants.control[0] = static_cast<float>(lamps.pointLightCount);
-    constants.control[1] = std::clamp(scattering.phase, -0.9f, 0.9f);
+    constants.control[1] = table.mostLight;
+    constants.control[2] = table.leastMoment;
+    constants.control[3] = table.momentRange;
     for (unsigned index = 0; index < lamps.pointLightCount; ++index)
     {
         const LocalPointLight& lamp = lamps.pointLights[index];
@@ -291,9 +318,12 @@ unsigned GatherLamps(const FrameInputs& inputs, bool inRoom, double seconds, con
         {
             constants.lamps[index][0][axis] = lamp.position[axis] - inputs.camera[axis];
             constants.lamps[index][1][axis] = lamp.uploadedColor[axis] * scattering.gain;
-            constants.lamps[index][2][axis] = lamp.attenuation[axis];
         }
-        constants.lamps[index][0][3] = lamp.cutoff;
+        const float reach = lamp.cutoff * kReachShown;
+        const float distance = DistanceTo(lamp, inputs.camera);
+        constants.lamps[index][0][3] = reach * reach;
+        constants.lamps[index][1][3] = distance * distance;
+        NoteFalloff(lamp);
     }
     Report(lamps, inputs, inRoom, scattering);
     return lamps.pointLightCount;
