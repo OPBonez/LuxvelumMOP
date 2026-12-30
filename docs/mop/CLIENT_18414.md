@@ -777,7 +777,8 @@ in over .3 yd. Calculated for a plane through the feet, no ground is left out up
 blocks the sky for the shafts again, as any other ground does. The owner confirmed the shadow gone the same evening.
 
 The shafts also fade out as the sun leaves the screen, from .6 beyond its middle to 1.6 in units of half a screen,
-as in the 3.3.5a build: with the sun 31 degrees up and a level camera there are none.
+as in the 3.3.5a build. With the sun 31 degrees up they have .4 of their strength at a level camera and none once it
+looks 8 degrees down.
 
 The zone fog's shader is built with and without the shafts, as with the lamps: 190 instructions that no pixel needs
 while the sun is down.
