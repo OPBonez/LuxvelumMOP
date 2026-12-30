@@ -12,7 +12,7 @@ namespace mop
 {
 namespace
 {
-constexpr unsigned kShadowScale = 4;
+constexpr unsigned kShadowScale = 6;
 constexpr int kParts = 2;
 constexpr int kPictures = 2;
 

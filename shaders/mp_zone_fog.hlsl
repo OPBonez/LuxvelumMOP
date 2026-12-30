@@ -99,41 +99,29 @@ float HeightProfile(ZoneLayer layer, float height)
 
 struct LightOnTheWay
 {
-    float slices[8];
+    float4 nearer;
+    float4 farther;
     float forwardShare;
     bool blocked;
 };
 
 LightOnTheWay LoadLight(float2 uv, float rayLength)
 {
-    float2 edge = 0.5 * kShadowScale / screen.xy;
-    float2 inside = clamp(uv, edge, 1.0 - edge);
-    float4 nearer = NearerShadow.SampleLevel(WrapSampler, inside, 0.0);
-    float4 farther = FartherShadow.SampleLevel(WrapSampler, inside, 0.0);
+    float2 size = ceil(screen.xy / kShadowScale);
+    float2 inside = clamp(uv * screen.xy / kShadowScale, 0.5, size - 0.5) / size;
     LightOnTheWay light;
-    light.slices[0] = nearer.x;
-    light.slices[1] = nearer.y;
-    light.slices[2] = nearer.z;
-    light.slices[3] = nearer.w;
-    light.slices[4] = farther.x;
-    light.slices[5] = farther.y;
-    light.slices[6] = farther.z;
-    light.slices[7] = farther.w;
+    light.nearer = NearerShadow.SampleLevel(WrapSampler, inside, 0.0);
+    light.farther = FartherShadow.SampleLevel(WrapSampler, inside, 0.0);
     light.forwardShare = 1.0 / rayLength;
-    light.blocked = any(nearer + farther > 0.0);
+    light.blocked = any(light.nearer + light.farther > 0.0);
     return light;
 }
 
 float BlockedAt(LightOnTheWay light, float distance)
 {
-    float blocked = 0.0;
-    [branch] if (light.blocked)
-    {
-        float slice = clamp(log2(max(distance * light.forwardShare, 1.0e-3) / kFirstSlice), 0.0, kLastSlice);
-        int before = min((int)slice, (int)kLastSlice - 1);
-        blocked = lerp(light.slices[before], light.slices[before + 1], slice - before);
-    }
-    return blocked;
+    float slice = clamp(log2(max(distance * light.forwardShare, 1.0e-3) / kFirstSlice), 0.0, kLastSlice);
+    return dot(light.nearer, saturate(1.0 - abs(slice - kNearerPlaces))) +
+           dot(light.farther, saturate(1.0 - abs(slice - kFartherPlaces)));
 }
 
 float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float density[kMostLayers],
@@ -157,7 +145,7 @@ float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float den
         float lampDepth = 0.0;
         float stepLength = stepEnd - stepStart;
         float3 position = cameraPosition.xyz + direction * (stepStart + stepLength * 0.5);
-        float blocked = BlockedAt(light, stepStart + stepLength * 0.5);
+        float blocked = light.blocked ? BlockedAt(light, stepStart + stepLength * 0.5) : 0.0;
         float patchDensity = 1.0;
         bool patchesKnown = !PatchesShow(stepLength);
         [loop] for (int index = 0; index < LayerCount(); ++index)

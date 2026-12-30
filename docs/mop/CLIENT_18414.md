@@ -750,7 +750,7 @@ So the lamps now cost about .25 ms in clear weather and nothing that can be told
 bright sky around the sun (`mp_ray_mask`), blurred away from the sun twice (`mp_ray_blur`), then only the share of
 open sky above the least one found along an arc on either side (`mp_ray_shafts`), so an open sky draws nothing. The
 fog's own shader adds the result last, before the dither, with the client's glow step taken into account. Strength
-falls with the sun's height, storm, sunless zones, indoors and the sun's distance from the screen; the moon has .35
+falls with the sun's height, sunless zones, indoors and the sun's distance from the screen, but not with a storm; the moon has .35
 of the sun's. There are none under water. The colour is the hue of the zone's most forward-scattering fog layer.
 
 The source is the scene before the fog, with the player's character in it. The character's pixels are therefore
@@ -801,7 +801,7 @@ Here it follows from the depth picture, without a call into the client. A point 
 the screen, looks towards the light along the straight line from `p` to the light's place `q`, and at the share `w` of
 that line the way lies at distance `s / (1 - w)`. The point is dark if that is behind what the picture shows there while
 the point itself is in front of it. Where something nearer than the point hides the way, what was last seen behind it is
-taken to go on. `mp_light_shadow` does this with 21 samples a line at a quarter of the size for eight distances, 6.25 to
+taken to go on. `mp_light_shadow` does this with 21 samples a line at a sixth of the size for eight distances, 6.25 to
 800 yards, each twice the last, with the light spread over a disc; two blurs of 4 by 4 follow. The march mixes each
 layer's phase by it towards the phase 60 degrees from the light, the 3.3.5a build's rule, so the haze keeps its own
 colour. It holds for the sun too. A light beside the screen counts as far as the line runs on the screen; none is drawn
@@ -809,7 +809,14 @@ under water. `LightShadow=0` or Ctrl+F5 turns it off.
 
 Checked in a Python model with a hill, a gate, trees and mountains: with the light behind the hill the hill and the walls
 lose the glow, and with the light in an open sky the picture stays the same. A Direct3D test program for its cost was
-removed from the disk as soon as it was built, so the cost is not known. Not yet seen in the game.
+removed from the disk as soon as it was built.
+
+First run in the game, 30 December 2026, 23:12 to 23:16, at the same spot: it rained throughout, storm 1.00. Elwynn's
+storm layer scatters at most .01 of direct light, so there was no glow to hide and Ctrl+F5 changed nothing, though every
+press was logged. That run says nothing about the shadow itself; it still has to be seen in clear weather. The owner saw
+no flicker. The fog took 5.8 to 6.2 ms with it, 5.4 to 5.5 without, and 4.8 to 5.0 without the shafts too. The picture
+was a quarter of the size then and is a sixth now, the shader no longer keeps the eight distances in an indexed array,
+and nothing is drawn while no layer scatters more than .015. The log says when that changes. Not measured since.
 
 ## Colour grading and the start of the interface
 

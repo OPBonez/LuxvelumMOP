@@ -39,6 +39,7 @@ constexpr float kColourSettleSeconds = 0.5f;
 constexpr float kIndoorSettleSeconds = 0.35f;
 constexpr float kEvenSteps = 16.0f;
 constexpr float kBankSteps = 32.0f;
+constexpr float kLeastGlowToHide = 0.015f;
 constexpr UINT kFogResources = 8;
 constexpr UINT kShaftConstantSlot = 3;
 static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resources in these slots are put back");
@@ -57,6 +58,7 @@ bool g_shaftsShown = true;
 bool g_shaftKeyHeld = false;
 bool g_shadowShown = true;
 bool g_shadowKeyHeld = false;
+bool g_glowHidden = false;
 bool g_gradeKeyHeld = false;
 bool g_shaftsLit = false;
 bool g_failed = false;
@@ -320,6 +322,13 @@ bool AnyBanks(const ZoneFog& zone)
                        [](const LayerBanks& banks) { return banks.presence > 0.0f; });
 }
 
+bool GlowsAroundTheLight(const ZoneFog& zone)
+{
+    return std::any_of(zone.layers, zone.layers + zone.layerCount, [](const ZoneLayer& layer) {
+        return std::max({layer.diffuse[0], layer.diffuse[1], layer.diffuse[2]}) > kLeastGlowToHide;
+    });
+}
+
 void WatchInputs(const FogConstants& constants, bool authored, float indoors)
 {
     WatchValue("zone fog used", authored ? 1.0f : 0.0f, 0.5f);
@@ -393,6 +402,17 @@ void NoteShafts(bool lit)
         ReportCost();
         VF_LOG_INFO("mop: %s", lit ? "sun shafts are now drawn" : "no sun shafts are drawn any more");
         g_shaftsLit = lit;
+    }
+}
+
+void NoteHiddenGlow(bool hidden)
+{
+    if (hidden != g_glowHidden)
+    {
+        ReportCost();
+        VF_LOG_INFO("mop: %s", hidden ? "things in front of the light are now looked for"
+                                      : "things in front of the light are not looked for any more");
+        g_glowHidden = hidden;
     }
 }
 
@@ -608,7 +628,9 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     }
     const bool hidesLight = authored && skyKnown && g_settings.lightShadow && g_shadowShown &&
-                            sky.liquid == CameraLiquid::None && LightShadowReady(g_resourceDevice, width, height);
+                            sky.liquid == CameraLiquid::None && GlowsAroundTheLight(zone) &&
+                            LightShadowReady(g_resourceDevice, width, height);
+    NoteHiddenGlow(hidesLight);
     const LightShadow lightShadow = hidesLight ? DrawLightShadow(context, depth->view) : LightShadow{};
     ID3D11ShaderResourceView* const resources[kFogResources] = {
         depth->view,   sceneCopy,        g_noise.patches,
