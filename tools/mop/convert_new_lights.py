@@ -1,4 +1,5 @@
 import argparse
+import math
 import struct
 import sys
 from collections import Counter
@@ -18,6 +19,21 @@ DESCRIPTION = ("Add fog lights for the maps and zones of Cataclysm and Mists of 
                "night as that archive's light table does.")
 LIGHT_DATA_FILE = "DBFilesClient\\LightData.dbc"
 SELECTED_LAYER_FLAG = 0x8
+CLEAR_WATER_SLOT = 1
+STORM_WATER_SLOT = 3
+WATER_SLOTS = (CLEAR_WATER_SLOT, STORM_WATER_SLOT)
+WATER_DENSITY_RANGE = (0.5, 1.0)
+USUAL_WATER_HIDES = (0.2, 0.41)
+USUAL_WATER_BRIGHTNESS = (0.8, 3.0)
+USUAL_WATER_YARDS = 25.0
+USUAL_WATER_DEPTH = 5.0
+DENSITY_SCALE = 0.01
+LAYER_START = 4
+LAYER_UPPER_FALLOFF = 7
+LAYER_LOWER_FALLOFF = 9
+LAYER_INTENSITY = 11
+NOON = 1440
+NIGHT = 2760
 NO_GRADING_CURVE = 0
 FOG_COLOURS = (old.LAYER_EMISSIVE, old.LAYER_SHADOW_EMISSIVE, old.LAYER_NOISE_FADE)
 PACKED_COLOURS = (old.LAYER_DIFFUSE, *FOG_COLOURS)
@@ -233,6 +249,8 @@ def key_between(keys, half_minute):
 
 
 class Builder(old.Builder):
+    in_water = False
+
     def add_params(self, params_id, classic_params, twin_params, target_params, *rest):
         first_key, first_layer = len(self.keys), len(self.layers)
         super().add_params(params_id, classic_params, twin_params, target_params, *rest)
@@ -253,10 +271,61 @@ class Builder(old.Builder):
                 self.layers.append(tuple(layer))
         self.params[params_id] = (params_id, first_key, len(self.keys) - first_key, self.params[params_id][3])
 
+    def density_ratio(self, twin_params, target_params, half_minute):
+        ratio = super().density_ratio(twin_params, target_params, half_minute)
+        return old.clamped(ratio, WATER_DENSITY_RANGE) if self.in_water else ratio
+
+    def slots_of(self, light, template, water_template):
+        air = [0 if slot in WATER_SLOTS else params for slot, params in enumerate(light[7:])]
+        water = [params if slot in WATER_SLOTS else 0 for slot, params in enumerate(light[7:])]
+        above = self.slot_params(light[:7] + tuple(air), template)
+        self.in_water = True
+        below = self.slot_params(light[:7] + tuple(water), water_template)
+        self.in_water = False
+        return [one or other for one, other in zip(above, below)]
+
     def add_zone(self, zone_id, map_id, light_id, points):
         self.zone_lights.append((zone_id, map_id, light_id, *old.OUTLINE_HEIGHT_RANGE, len(self.zone_points),
                                  len(points)))
         self.zone_points.extend(points)
+
+
+def layers_at(fog, params_id, half_minute):
+    keys = fog.keys_of(params_id)
+    _, layers = max((entry for entry in keys if entry[0][0] <= half_minute), default=keys[-1],
+                    key=lambda entry: entry[0][0])
+    return [layer for layer in layers if layer[old.LAYER_FLAGS] & SELECTED_LAYER_FLAG and layer[old.LAYER_DENSITY] > 0]
+
+
+def hidden_in_water(layers, height):
+    thickness = 0.0
+    for layer in layers:
+        base = height if layer[old.LAYER_FLAGS] & old.RELATIVE_HEIGHTS_FLAG else 0.0
+        over = max(height - base - layer[old.LAYER_UPPER_HEIGHT], 0.0) * max(layer[LAYER_UPPER_FALLOFF], 0.0)
+        under = max(base + layer[old.LAYER_LOWER_HEIGHT] - height, 0.0) * max(layer[LAYER_LOWER_FALLOFF], 0.0)
+        yards = max(USUAL_WATER_YARDS - max(layer[LAYER_START], 0.0), 0.0)
+        thickness += layer[old.LAYER_DENSITY] * yards * math.exp(-DENSITY_SCALE * (over + under))
+    return 1.0 - math.exp(-DENSITY_SCALE * thickness)
+
+
+def brightness_in_water(layers):
+    density = sum(layer[old.LAYER_DENSITY] for layer in layers)
+    return sum(old.luminance(old.linear(old.rgb_bytes(layer[old.LAYER_EMISSIVE]))) * layer[LAYER_INTENSITY] *
+               layer[old.LAYER_DENSITY] for layer in layers) / density if density else 0.0
+
+
+def is_usual_water(fog, light):
+    by_day, by_night = (layers_at(fog, light[7 + CLEAR_WATER_SLOT], moment) for moment in (NOON, NIGHT))
+    hides = hidden_in_water(by_day, light[4] - USUAL_WATER_DEPTH)
+    day, night = brightness_in_water(by_day), brightness_in_water(by_night)
+    return (USUAL_WATER_HIDES[0] <= hides <= USUAL_WATER_HIDES[1] and
+            USUAL_WATER_BRIGHTNESS[0] <= day <= USUAL_WATER_BRIGHTNESS[1] and night <= day)
+
+
+def water_templates(pool, fog, client):
+    return [(classic, twin, client.signature(twin[7 + CLEAR_WATER_SLOT])) for classic, twin, _ in pool
+            if fog.has_fog(classic[7 + CLEAR_WATER_SLOT]) and client.has_lighting(twin[7 + CLEAR_WATER_SLOT]) and
+            is_usual_water(fog, classic)]
 
 
 def borrowed_lights(lights, zones):
@@ -282,6 +351,7 @@ def convert(fog, client, world):
     pool = old.templates(fog, client)
     if not pool:
         raise SystemExit("no Classic light with fog has a twin in the client's Light table")
+    water_pool = water_templates(pool, fog, client)
     replaced = [light[0] for light in fog.lights if light[0] < old.GENERATED_ID_BASE and
                 not old.is_map_wide_classic(light) and world.in_new_zone(light[1], light[2], light[3])]
     fog.lights = [light for light in fog.lights if light[0] not in replaced]
@@ -299,7 +369,10 @@ def convert(fog, client, world):
             continue
         template = old.nearest_template(pool, client.signature(clear))
         builder.id_base = CATACLYSM_ID_BASE
-        slots = builder.slot_params(light, template)
+        water = light[7 + CLEAR_WATER_SLOT]
+        water = water if client.has_lighting(water) else clear
+        water_template = old.nearest_template(water_pool, client.signature(water))
+        slots = builder.slots_of(light, template, water_template)
         start, end = (value / old.CLIENT_UNITS_PER_YARD for value in light[5:7])
         light_id = world.id_base(light[1]) + light[0]
         added[light[:2]] = light_id

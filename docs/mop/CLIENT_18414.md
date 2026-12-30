@@ -1026,6 +1026,32 @@ frame without fog or jump in the fog. The storm fog was not shown in that run. T
 number, so for a moment after loading the fog is still the thick one. Eight lamps cost about .9 ms there, 2.3 to 2.4 ms against
 1.4 to 1.5 with Ctrl+F8, more than the .25 measured in Goldshire; the reason is not known.
 
+**Water in the new zones.** This is the fog drawn with the camera under water; the port does not draw the water's surface. Until
+31 December 2026 a new light took its water from the Classic light whose air was most alike. 31 of the 146 Classic lights have no
+fog of their own for water, and there the fog of the air was used in it. At water deeper than 6 yards, read from the map tiles of the
+client, the lakes of the Valley of the Four Winds hid .03 of the scene at 25 yards and the sea of the Lost Isles .78.
+
+The tool now chooses the water by itself, from the Classic light whose water has the most similar lighting in the 5.4.8 client.
+The thickness of Classic's waters does not follow the client's fog distance (81 pairs, correlation .06), so the choice is
+kept to usual waters: .20 to .41 hidden at 25 yards, a brightness of .8 to 3 at noon and no more than that at 23:00, which
+42 Classic lights have. The colour is the zone's own. The fog gets thinner where the client sees farther, to half at most, and
+never thicker. Calculated at the median of 25 waters in each zone, hidden at 25 yards and brightness, clear weather:
+
+| Zone | Hidden, noon | Brightness, noon | Brightness, 23:00 |
+|---|---|---|---|
+| The Lost Isles | .78, .17 | 2.05, 2.37 | .604, .188 |
+| The Wandering Isle | .39, .17 | 1.34, 2.37 | .092, .188 |
+| Twilight Highlands | .22, .40 | 2.07, 1.82 | .402, .077 |
+| Vashj'ir | .12, .23 | .18, 1.69 | .061, .643 |
+| Uldum | .22, .22 | .06, 1.21 | .003, .125 |
+| The Jade Forest | .34, .40 | .12, 2.38 | .003, .111 |
+| Valley of the Four Winds | .03, .40 | 2.11, 1.82 | .100, .077 |
+| Kun-Lai Summit | .05, .22 | 2.26, 2.24 | .049, .109 |
+
+Classic's own waters have a median brightness of 2.26 at noon and .37 at 23:00. Outside the two water slots of the new lights every
+value in the file is the same as before. All waters found in the tiles of five new maps and the two old continents have
+types that `mop::LiquidOf` knows, except the fog volumes from 733 on. Not yet seen in the game.
+
 **The tables.** `Light.dbc` has the 3.3.5a layout and units. `LightData.dbc` replaces the two band tables: one row per
 light params and time, with 18 colours and three numbers. Compared at the times both clients share, its colours 0 to 7
 are the old bands 0 to 7, colour 8 is the old band 9 (the sun), colour 17 the old band 8, and the fog distance equals the

@@ -16,7 +16,7 @@ model, the data formats and the hard-won doctrine in `AGENTS.md` and `HANDOVER.m
 | Shaders | ~45 `ps_3_0` / `vs_3_0` | `ps_5_0` / `vs_5_0`, compute available | the maths, not the code |
 | Hooks | x86 call-site thunks | x64 thunks, 5-byte relative jumps no longer reach | design only |
 | Client addresses | 259 absolute, base `0x400000` fixed | RVAs resolved at run time, `DYNAMICBASE` set | none |
-| Fog and water data | `data/*.bin` from 3.3.5 DBCs + Forever kit | fog covers Cataclysm and Pandaria, water does not | formats carry over |
+| Fog and water data | `data/*.bin` from 3.3.5 DBCs + Forever kit | fog covers Cataclysm and Pandaria, under water too; the surface data does not | formats carry over |
 | Config, logging, overlay | `config`, `log`, `overlay`, ImGui | mostly portable C++ | most of it |
 
 The honest summary: this is a rewrite of the rendering half against a reused design, not a translation.
@@ -146,6 +146,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The new zones' fog dims with the darker nights (`--nights`)
 - [x] **Tested in the game, 31 December 2026:** Gilneas City by night, with its own thinner fog and its street lamps
 - [ ] **Test:** the thinner storm fog of Gilneas City
+- [x] The new zones' water has a fog of its own, not that of the air
+- [ ] **Test:** diving in Pandaria, the Wandering Isle or Vashj'ir
 - [ ] **Test:** thickness in the Lost Isles and on Pandaria's mainland
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`
 - [ ] **Test:** distance haze and ground mist in Elwynn and in the Jade Forest, day and night
@@ -167,7 +169,8 @@ stands. Several may be dropped: the owner's client already runs MoP's own sun sh
   address this port takes must be checked against that list before it is trusted.
 - **Data.** The fog and water kits were built for the old world. Pandaria and Cataclysm's zones have fog
   derived from the client's lights, not authored for them. The changed parts of Eastern Kingdoms and Kalimdor keep
-  Classic's. Water data covers the old world only.
+  Classic's. Under water the new zones have fog as well. `waterdata.bin`, `waterflow.bin` and `watertypes.bin` are for the
+  water's surface, which the port does not draw, and cover the old world only.
 
 ## Toolchain
 
