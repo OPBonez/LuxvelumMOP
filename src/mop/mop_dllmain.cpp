@@ -98,6 +98,10 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     fog.glowCompensation = GetPrivateProfileIntA("Luxvelum", "GlowCompensation", 1, iniPath.c_str()) != 0;
     fog.interiorAware = GetPrivateProfileIntA("Luxvelum", "InteriorAware", 1, iniPath.c_str()) != 0;
     fog.banks = GetPrivateProfileIntA("Luxvelum", "ClassicNoise", 0, iniPath.c_str()) != 0;
+    fog.underwater = GetPrivateProfileIntA("Luxvelum", "UnderwaterMedium", 1, iniPath.c_str()) != 0;
+    fog.underwaterDensity = ProfileFloat(iniPath, "UnderwaterDensity", fog.underwaterDensity);
+    fog.underwaterBrightness = ProfileFloat(iniPath, "UnderwaterBrightness", fog.underwaterBrightness);
+    fog.underwaterSun = ProfileFloat(iniPath, "UnderwaterSun", fog.underwaterSun);
     fog.interiorDensity = ProfileFloat(iniPath, "InteriorDensity", fog.interiorDensity);
     fog.patchAmount = ProfileFloat(iniPath, "NoiseAmount", fog.patchAmount);
     fog.patchScale = ProfileFloat(iniPath, "NoiseScale", fog.patchScale);

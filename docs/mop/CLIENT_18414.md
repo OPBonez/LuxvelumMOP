@@ -453,7 +453,7 @@ thick, .08 at 100 yards, and warmer. The pass follows the weather since the sky 
 
 The match of the sun's scattering to the client's own direct light (.75 in Mulgore, 1.00 in Elwynn on 3.3.5a) and the
 allowance for the client's glow were added later, see the sky below. The thinner fog
-indoors followed. Still missing: underwater fog.
+indoors and fog under water followed.
 
 ### The first zone fog flickered
 
@@ -486,6 +486,8 @@ path.
 | `0x10` | time of day, 0 to 1 | what the sun's path is evaluated at in `0xCACD50` |
 | `0x18` | centre of the sky, the camera's position | added to the sun and the moon in `0xCACD50` |
 | `0x30` | the camera's look direction | `0xCABF94`, from `0x1AA8` of the scene object |
+| `0x3C` | `LiquidType` id of the liquid the camera is in, 0 in air | set in `0xCABF80`, from `0x9DAB80` |
+| `0x40` | yards from the camera up to that liquid's surface | the same |
 | `0x58` | storm, 0 to .25 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
 | `0xE4` | indoor blend, 0 outdoors to 1 well inside | `0xCAC568`: the value at `0x1AC` times .04, held to 0..1 |
 | `0x174` | set in a building | `0xCAEF90`, from the camera fog query's result |
@@ -568,6 +570,39 @@ agrees with the captured one in the frames that have both, to .05 yards and .005
 The second run, the same day: that camera agreed in 16601 of 16601 frames and stood in for 7682 more, and once in the
 world no frame was refused for want of a camera. The blend reached 1.00 in the inn, with .15 of the fog kept, and the picture
 measurements show the fog drawn there. The eased blend never moved by .05 in a frame, and the user saw no fault.
+
+## Under water
+
+`0x9DAB80`, reached through `0x9CE300`, finds the liquid the camera is in and keeps its `LiquidType` id at `0x1C5C` and
+the height of its surface over the camera at `0x1C60` of the scene object. `0x9D0D90` hands both to the sky object
+through `0xCABF80`, at `0x3C` and `0x40`, in the same frame as the camera.
+
+The id is a row of `LiquidType.dbc`, whose bank tells water and ocean (0 and 1) from magma (2) and slime (3). Rows from
+733 on, except the magma 739, are fog volumes and count as air. `mop::LiquidOf` holds the two lists, read from the 5.4.8
+table; an id in neither counts as air as well.
+
+The rules are those of the 3.3.5a build:
+
+- the fog comes from the place's two underwater lights, clear and storm, mixed by the weather as in the air; layers they
+  leave out come from the map's own water; buildings change nothing
+- density, brightness and the sun's share follow `UnderwaterDensity`, `UnderwaterBrightness` and `UnderwaterSun`;
+  `UnderwaterMedium=0` draws the air's fog under water instead
+- no drifting banks or patches; the mean of the noise stands in
+- a ray that rises stops at the surface, at the surface's height divided by the ray's rise
+- no fog at all in lava or slime, nor in water without fog data
+
+Calculated on 30 December 2026 from `data/fogdata.bin` for mid-afternoon, share of the scene hidden on a level view in clear weather.
+Mulgore's light has only one of the three layers, and what the map's water adds to it is not counted here:
+
+| Light | 10 yd | 25 yd | 50 yd | 100 yd | 300 yd |
+|---|---|---|---|---|---|
+| Elwynn, 16849 | .15 | .34 | .57 | .83 | 1.00 |
+| Mulgore, 201 | .09 | .22 | .39 | .63 | .95 |
+
+Two things differ from the 3.3.5a build. The client's own blur under water, set at `0x7B1759`, stays, where the
+owner's 3.3.5a settings remove it. And the allowance for the client's glow stays, because the client still draws it there.
+
+Not yet seen in the game.
 
 ## Drifting fog
 
@@ -667,7 +702,6 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the world-render call site, the opaque M2 pass, the liquid surface pass and the screen-effects pass — the
   3.3.5a counterparts are `engine::kWorldRenderSite` and its neighbours
 - the camera and the frame's view and projection matrices
-- whether the camera is under water
 - the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
 - `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs

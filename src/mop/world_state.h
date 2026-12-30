@@ -11,6 +11,13 @@ struct WorldState
     float dayFraction = 0.0f;
 };
 
+enum class CameraLiquid
+{
+    None,
+    Water,
+    Opaque
+};
+
 struct SkyState
 {
     float dayFraction = 0.0f;
@@ -20,6 +27,9 @@ struct SkyState
     float ambientLight[3] = {};
     float glow = 0.0f;
     float indoors = 0.0f;
+    CameraLiquid liquid = CameraLiquid::None;
+    int liquidType = 0;
+    float surfaceAbove = 0.0f;
     bool night = false;
 };
 

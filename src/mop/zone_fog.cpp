@@ -238,7 +238,7 @@ float LightMatch(const AuthoredFog& authored, const SkyState* sky)
                : std::clamp((Luminance(direct) + Luminance(ambient)) / wanted, kLeastLightMatch, 1.0f);
 }
 
-ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, float scatter, bool night,
+ZoneLayer LayerFrom(const AuthoredLayer& authored, float density, float scatter, bool night,
                     float lightAboveHorizon, float referenceHeight, const float* clientFog, float skyShare,
                     bool meanNoise)
 {
@@ -246,7 +246,7 @@ ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, flo
     const float shadow = authored.shadowed * (1.0f - lightAboveHorizon);
     const float heightBase = authored.relativeHeights * referenceHeight;
     layer.start = std::clamp(authored.start, 0.0f, kMaxDistance - kFogRangeMargin);
-    layer.density = authored.density * kClassicUnits * density * LayerSetting(index) *
+    layer.density = authored.density * kClassicUnits * density *
                     (1.0f + (authored.shadowMultiplier - 1.0f) * shadow);
     layer.g = std::clamp(authored.g, -kMostG, kMostG);
     layer.strength = authored.strength;
@@ -276,6 +276,17 @@ ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, flo
     for (float& channel : layer.diffuse)
     {
         channel *= light;
+    }
+    return layer;
+}
+
+ZoneLayer InWater(ZoneLayer layer)
+{
+    layer.skyFalloff = 0.0f;
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        layer.emissive[channel] *= std::max(g_settings.underwaterBrightness, 0.0f);
+        layer.diffuse[channel] *= std::max(g_settings.underwaterBrightness, 0.0f);
     }
     return layer;
 }
@@ -343,6 +354,11 @@ void Report(const WorldState& world, const SkyState* sky, const FrameInputs& inp
         VF_LOG_INFO("mop:   sky: storm %.2f, %s drawn at %.3f %.3f %.3f; indoors %.2f, fog kept %.2f", sky->storm,
                     sky->night ? "moon" : "sun", sky->toBody[0], sky->toBody[1], sky->toBody[2], sky->indoors,
                     IndoorDensityScale(sky->indoors));
+        if (sky->liquid != CameraLiquid::None)
+        {
+            VF_LOG_INFO("mop:   in liquid %d, %s, its surface %.2f yd above the camera", sky->liquidType,
+                        sky->liquid == CameraLiquid::Water ? "water" : "lava or slime", sky->surfaceAbove);
+        }
         VF_LOG_INFO("mop:   direct light %.2f %.2f %.2f and ambient %.2f %.2f %.2f against direct %.2f %.2f %.2f in the "
                     "fog data, match %.2f; client glow %.2f, allowed for %.2f",
                     sky->directLight[0], sky->directLight[1], sky->directLight[2], sky->ambientLight[0],
@@ -400,6 +416,11 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
     VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
 }
 
+bool UnderwaterFogOn()
+{
+    return g_settings.underwater;
+}
+
 bool InteriorAware()
 {
     return g_settings.interiorAware;
@@ -419,28 +440,36 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
     {
         world.dayFraction = sky->dayFraction;
         selection.stormBlend = sky->storm;
+        selection.underWater = sky->liquid == CameraLiquid::Water;
     }
+    const bool inWater = selection.underWater;
     AuthoredFog authored = {};
     const bool found =
-        GlobalFogData().Resolve(world.mapId, inputs.camera, world.dayFraction, selection, authored);
+        GlobalFogData().Resolve(world.mapId, inputs.camera, world.dayFraction, selection, authored) &&
+        (!inWater || authored.layerCount > 0);
     const Region region = RegionAt(world.mapId, inputs.camera);
     const ZoneHalo halo =
         GlobalZoneHalo().Advance(world.zoneId, "", static_cast<double>(GetTickCount64()) / 1000.0);
     fog.maxDistance = std::max(kMaxDistance, moment.farClip);
     fog.glow = sky && moment.glowFollows && g_settings.glowCompensation ? sky->glow : 0.0f;
-    if (moment.noiseReady)
+    if (moment.noiseReady && !inWater)
     {
         PatchesAt(moment.seconds, fog.patches);
     }
     if (found)
     {
-        AdvanceDrift(authored, inputs.camera, moment.seconds);
-        const bool banks = g_settings.banks && moment.noiseReady;
+        const bool banks = g_settings.banks && moment.noiseReady && !inWater;
+        if (!inWater)
+        {
+            AdvanceDrift(authored, inputs.camera, moment.seconds);
+        }
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
         const float indoors = sky ? sky->indoors : 0.0f;
-        const float scatter = (night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun) *
+        const float airScatter = night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun;
+        const float scatter = (inWater ? std::max(g_settings.underwaterSun, 0.0f) : airScatter) *
                               LightMatch(authored, sky) * (1.0f - indoors);
-        const float density = g_settings.density * region.density * halo.density * IndoorDensityScale(indoors);
+        const float airDensity = g_settings.density * region.density * halo.density * IndoorDensityScale(indoors);
+        const float clientHue = inWater ? 0.0f : std::clamp(region.skyColour, 0.0f, 1.0f);
         const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, inputs.lightDirection[2]);
         const float reference =
             std::min(inputs.camera[2], inputs.camera[2] + inputs.view[2][2]) - kReferenceBelowCamera;
@@ -448,9 +477,11 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
         LinearLight(moment.clientFogColour, 1.0f, clientFog);
         for (int index = 0; index < std::min(authored.layerCount, kMostZoneLayers); ++index)
         {
-            const ZoneLayer layer =
-                LayerFrom(authored.layers[index], index, density, scatter, night, aboveHorizon, reference, clientFog,
-                          std::clamp(region.skyColour, 0.0f, 1.0f), g_settings.banks && !banks);
+            const float density =
+                inWater ? std::max(g_settings.underwaterDensity, 0.0f) : airDensity * LayerSetting(index);
+            const ZoneLayer drawn = LayerFrom(authored.layers[index], density, scatter, night, aboveHorizon, reference,
+                                              clientFog, clientHue, g_settings.banks && !banks);
+            const ZoneLayer layer = inWater ? InWater(drawn) : drawn;
             if (layer.density > 0.0f)
             {
                 if (banks)

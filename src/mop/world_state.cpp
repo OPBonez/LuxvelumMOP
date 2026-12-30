@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 namespace mop
 {
@@ -20,6 +21,12 @@ constexpr float kSunHides = 0.8194445f;
 constexpr float kLeastBodyDistance = 0.01f;
 constexpr float kStormScale = 4.0f;
 constexpr float kUnitDirection = 1.0e-3f;
+constexpr float kLeastSurfaceAbove = 0.01f;
+constexpr float kMostSurfaceAbove = 5000.0f;
+constexpr int kWaterTypes[] = {1,   2,   5,   6,   9,   10,  13,  14,  17,  41,  61,  81,
+                               100, 101, 221, 241, 301, 321, 324, 350, 407, 411, 412, 689};
+constexpr int kOpaqueTypes[] = {3,   4,   7,   8,   11,  12,  15,  19,  20, 21,
+                                121, 141, 181, 302, 303, 397, 404, 671, 739};
 
 struct RawSky
 {
@@ -32,6 +39,8 @@ struct RawSky
     uint32_t ambientLight;
     float glow;
     float indoorBlend;
+    int liquidType;
+    float liquidAbove;
     unsigned char inBuilding;
     unsigned char inRoom;
 };
@@ -63,6 +72,8 @@ bool CopySky(RawSky& raw)
         std::memcpy(&raw.ambientLight, sky + kSkyAmbientLight, sizeof(raw.ambientLight));
         std::memcpy(&raw.glow, sky + kSkyGlow, sizeof(raw.glow));
         std::memcpy(&raw.indoorBlend, sky + kSkyIndoorBlend, sizeof(raw.indoorBlend));
+        std::memcpy(&raw.liquidType, sky + kSkyLiquid, sizeof(raw.liquidType));
+        std::memcpy(&raw.liquidAbove, sky + kSkyLiquidAbove, sizeof(raw.liquidAbove));
         raw.inBuilding = sky[kSkyInBuilding];
         raw.inRoom = sky[kSkyInRoom];
         return true;
@@ -93,6 +104,21 @@ bool CopyCamera(float position[3], float direction[3])
     {
         return false;
     }
+}
+
+template <size_t Count>
+bool Listed(const int (&types)[Count], int type)
+{
+    return std::find(std::begin(types), std::end(types), type) != std::end(types);
+}
+
+CameraLiquid LiquidOf(int type)
+{
+    if (Listed(kWaterTypes, type))
+    {
+        return CameraLiquid::Water;
+    }
+    return Listed(kOpaqueTypes, type) ? CameraLiquid::Opaque : CameraLiquid::None;
 }
 
 float PackedChannel(uint32_t packed, int channel)
@@ -169,6 +195,11 @@ bool ReadSkyState(SkyState& sky)
     }
     const bool indoors = raw.inBuilding && raw.inRoom && std::isfinite(raw.indoorBlend);
     sky.indoors = indoors ? std::clamp(raw.indoorBlend, 0.0f, 1.0f) : 0.0f;
+    sky.liquidType = raw.liquidType;
+    sky.liquid = std::isfinite(raw.liquidAbove) ? LiquidOf(raw.liquidType) : CameraLiquid::None;
+    sky.surfaceAbove = sky.liquid == CameraLiquid::None
+                           ? 0.0f
+                           : std::clamp(raw.liquidAbove, kLeastSurfaceAbove, kMostSurfaceAbove);
     sky.glow = std::isfinite(raw.glow) ? std::clamp(raw.glow, 0.0f, 1.0f) : 0.0f;
     return true;
 }

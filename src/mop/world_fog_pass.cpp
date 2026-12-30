@@ -71,6 +71,8 @@ bool g_noiseReady = false;
 bool g_noiseTried = false;
 float g_deepestIndoors = 0.0f;
 float g_indoors = 0.0f;
+int g_notedLiquid = 0;
+float g_deepestLiquid = 0.0f;
 
 template <typename T>
 void SafeRelease(T*& object)
@@ -379,6 +381,28 @@ void ReportCost()
     VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds, measured);
 }
 
+void NoteLiquid(const SkyState& sky)
+{
+    const int type = sky.liquid == CameraLiquid::None ? 0 : sky.liquidType;
+    if (type != g_notedLiquid)
+    {
+        ReportCost();
+        if (g_notedLiquid != 0)
+        {
+            VF_LOG_INFO("mop: the camera left liquid %d, at its deepest %.1f yd under the surface", g_notedLiquid,
+                        g_deepestLiquid);
+        }
+        if (type != 0)
+        {
+            VF_LOG_INFO("mop: the camera went into liquid %d, %s", type,
+                        sky.liquid == CameraLiquid::Water ? "water" : "lava or slime, no fog is drawn in it");
+        }
+        g_notedLiquid = type;
+        g_deepestLiquid = 0.0f;
+    }
+    g_deepestLiquid = std::max(g_deepestLiquid, sky.surfaceAbove);
+}
+
 bool PressedWithControl(HWND window, int key, bool& heldBefore)
 {
     const bool held = GetForegroundWindow() == window && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 &&
@@ -461,6 +485,16 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     {
         sky.storm = 1.0f;
     }
+    if (!UnderwaterFogOn())
+    {
+        sky.liquid = CameraLiquid::None;
+        sky.surfaceAbove = 0.0f;
+    }
+    NoteLiquid(sky);
+    if (sky.liquid == CameraLiquid::Opaque)
+    {
+        return;
+    }
     sky.indoors = InteriorAware() ? sky.indoors : 0.0f;
     NoteIndoors(sky.indoors);
     const float seconds = SecondsSinceLastDraw();
@@ -479,6 +513,11 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     ZoneFog zone = {};
     const bool authored =
         g_zoneShown && ResolveZoneFog(frame, moment, zone) && CopyScene(context, scene);
+    if (sky.liquid == CameraLiquid::Water && !authored)
+    {
+        return;
+    }
+    constants.ground[2] = sky.surfaceAbove;
     constants.march[0] = static_cast<float>(zone.layerCount);
     constants.march[1] = zone.maxDistance;
     constants.march[2] = zone.glow;

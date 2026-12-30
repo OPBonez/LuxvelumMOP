@@ -6,6 +6,7 @@ Texture2D<float4> SceneBeforeFog : register(t1);
 static const float kSkyLeastDepth = 0.99903;
 static const float kHorizonStart = 0.85;
 static const float kHighlightKnee = 0.8;
+static const float kLeastSurfaceRise = 0.02;
 static const float kLeastNoisyLight = 1.0 / 32768.0;
 
 struct ZoneLayer
@@ -61,6 +62,11 @@ int Steps()
 float ClientGlow()
 {
     return march.z;
+}
+
+float SurfaceAbove()
+{
+    return ground.z;
 }
 
 float Phase(float g, float cosine)
@@ -156,6 +162,10 @@ float4 main(Vertex vertex) : SV_Target
     float forward = ForwardDistance(depth);
     float horizonBlend = beyondFarClip ? 1.0 : smoothstep(ground.y * kHorizonStart, ground.y, forward);
     float travelled = min(lerp(forward, MaxDistance(), horizonBlend) * rayLength, MaxDistance());
+    [flatten] if (SurfaceAbove() > 0.0 && direction.z > kLeastSurfaceRise)
+    {
+        travelled = min(travelled, SurfaceAbove() / direction.z);
+    }
     float upward = sky ? abs(direction.z) : max(direction.z, 0.0);
     float rise = lerp(direction.z, upward, horizonBlend);
     float cosine = clamp(dot(direction, lightDirection.xyz), -1.0, 1.0);
