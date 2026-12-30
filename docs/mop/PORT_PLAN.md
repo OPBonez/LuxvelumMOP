@@ -123,6 +123,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Colour grading of the 3D view between the glow and the interface (`ColorGrading`, `World` settings, Ctrl+F6)
 - [x] **Tested in the game, 30 December 2026:** grading in Elwynn, the interface keeps its colours; some frames flickered
 - [x] **Tested in the game, 30 December 2026:** no flicker with the topology hook, 0 of 14,400 frames missed
+- [x] Cut the storm fog's cost a second time: fewer steps near by, none behind solid fog
+- [ ] **Test:** the storm fog's cost, 5.1 to 5.3 ms before, and that its banks look the same
 - [ ] **Test:** the cost of fog and grading with no other game on the graphics card
 - [x] **Test:** the moon's shafts in Elwynn, and the character in front of the sun
 - [x] Things in front of the sun and moon hide their glow (`LightShadow`, Ctrl+F5)

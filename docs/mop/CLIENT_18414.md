@@ -929,6 +929,28 @@ fog, from 32 to 18 in clear weather, and no colour changes by more than .24 of 2
 game it then took 3.2 to 3.8 ms in storm fog. Clear weather read 1.4 to 2.3 ms, depending on the view, and 1.9 to 2.0 in the run after it, so no saving is
 shown there.
 
+**Second cut, 30 December 2026.** With shafts and lamps the fog took 5.1 to 5.3 ms in Elwynn's rain. The march now
+
+- takes `3 * sqrt(distance)` steps, at least 16 and at most 28 where a layer has banks. The number is not rounded; the
+  last step is cut short instead, so no edge shows where it changes. Without banks it stays at 16
+- stops once less than 1/128 of the light behind the fog, times the brightest layer, comes through, and takes the fog
+  as solid there
+- takes the mean of an octave of the banks once a step is longer than half its tile
+
+Calculated for the rain layer of Elwynn, density .0072 and tiles of 50 and 100 yards, 300 directions per distance,
+against 200 steps, in values of 255. Over nine kinds of view the steps fall from 32 to 22.8 and the samples from 62 to 28:
+
+| Distance | Error before | Error now |
+|---|---|---|
+| 40 yd | .15 | .54 |
+| 80 yd | .68 | .80 |
+| 120 yd | 1.16 | 1.08 |
+| 250 yd | 1.94 | 2.10 |
+| 500 yd | 1.93 | 1.94 |
+| sky, low / middle / high | .08 / 1.47 / 3.34 | .21 / 1.04 / 3.63 |
+
+The time this saves has not been measured in the game yet.
+
 ## Fog for the zones of Cataclysm and Pandaria
 
 `tools/mop/convert_new_lights.py` adds them to the 3.3.5a build's `data/fogdata.bin` and writes

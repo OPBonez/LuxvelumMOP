@@ -18,6 +18,9 @@ static const float kLeastNoisyLight = 1.0 / 32768.0;
 static const float kCentreCoverage = 0.5;
 static const float kNeighbourCoverage = 0.125;
 static const float kHaloEdgeCosine = 0.5;
+static const float kFewestSteps = 16.0;
+static const float kStepsPerRootYard = 3.0;
+static const float kSolidFog = 1.0 / 128.0;
 
 struct ZoneLayer
 {
@@ -64,9 +67,9 @@ float MaxDistance()
     return march.y;
 }
 
-int Steps()
+float StepsFor(float travelled)
 {
-    return (int)march.w;
+    return min(max(kStepsPerRootYard * sqrt(travelled), kFewestSteps), march.w);
 }
 
 float ClientGlow()
@@ -125,7 +128,7 @@ float BlockedAt(LightOnTheWay light, float distance)
 }
 
 float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float density[kMostLayers],
-             LightOnTheWay light, float3 direction, float rise, float travelled, inout LampHaze haze)
+             LightOnTheWay light, float3 direction, float rise, float travelled, float steps, inout LampHaze haze)
 {
     float brightest = 1.0;
     [unroll] for (int each = 0; each < kMostLayers; ++each)
@@ -134,10 +137,11 @@ float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float den
     }
     float3 radiance = 0.0;
     float transmittance = 1.0;
-    [loop] for (int step = 0; step < Steps(); ++step)
+    bool solid = false;
+    [loop] for (int step = 0; step < steps && !solid; ++step)
     {
-        float from = (float)step / Steps();
-        float to = (float)(step + 1) / Steps();
+        float from = step / steps;
+        float to = min((step + 1) / steps, 1.0);
         float stepStart = travelled * from * from;
         float stepEnd = travelled * to * to;
         float3 stepRadiance = 0.0;
@@ -187,8 +191,9 @@ float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float den
             KeepHaze(haze, step, transmittance * sqrt(1.0 - opacity) * lampDepth / max(stepLength, 1.0e-6));
         }
         transmittance *= 1.0 - opacity;
+        solid = transmittance * brightest < kSolidFog;
     }
-    return float4(radiance, 1.0 - transmittance);
+    return solid ? float4(radiance / (1.0 - transmittance), 1.0) : float4(radiance, 1.0 - transmittance);
 }
 
 float3 RollOffHighlights(float3 colour, float3 knee)
@@ -260,8 +265,10 @@ float4 main(Vertex vertex) : SV_Target
     }
 
     travelled = max(travelled, 1.0e-3);
-    LampHaze haze = NoHaze(travelled, Steps());
-    float4 fog = March(glow, hiddenGlow, density, LoadLight(vertex.uv, rayLength), direction, rise, travelled, haze);
+    float steps = StepsFor(travelled);
+    LampHaze haze = NoHaze(travelled, steps);
+    float4 fog = March(glow, hiddenGlow, density, LoadLight(vertex.uv, rayLength), direction, rise, travelled, steps,
+                       haze);
     if (kLampsShine)
     {
         fog.rgb += LampGlow(haze, direction, travelled);

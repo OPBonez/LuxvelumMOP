@@ -53,7 +53,7 @@ float LampLayerStart(float start)
     return start < kLampClearance ? 0.0 : start;
 }
 
-LampHaze NoHaze(float travelled, int steps)
+LampHaze NoHaze(float travelled, float steps)
 {
     LampHaze haze;
     haze.nearer = 0.0;

@@ -4,6 +4,7 @@ static const float kBankTexels = 64.0;
 static const float kFootprintPerStep = 0.5;
 static const float kLongestPatchStep = 12.0;
 static const float kMeanBank = 0.5;
+static const float kLongestBankStep = 0.5;
 static const float kCurveContrast = 20.0;
 static const float kCurveShape = (kCurveContrast - 1.0) / (2.0 - kCurveContrast);
 
@@ -43,8 +44,13 @@ float PatchDensity(float3 position, float stepLength)
 
 float BankOctave(float4 octave, float3 position, float stepLength)
 {
-    float3 tile = frac((position - octave.xyz) * octave.w);
-    return BankVolume.SampleLevel(WrapSampler, tile, LevelFor(stepLength, octave.w * kBankTexels));
+    float noise = kMeanBank;
+    [branch] if (stepLength * octave.w < kLongestBankStep)
+    {
+        float3 tile = frac((position - octave.xyz) * octave.w);
+        noise = BankVolume.SampleLevel(WrapSampler, tile, LevelFor(stepLength, octave.w * kBankTexels));
+    }
+    return noise;
 }
 
 float BankCurve(float x)
