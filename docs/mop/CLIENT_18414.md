@@ -995,8 +995,25 @@ still drawn in that run, at strength 1.57, though the client draws no moon in a 
 `data/fogdata-5.4.8.bin`, which is installed as `Data\Luxvelum\fogdata.bin`:
 
 ```powershell
-python tools/mop/convert_new_lights.py data/fogdata.bin <Data folder of the 5.4.8 client> data/fogdata-5.4.8.bin
+python tools/mop/convert_new_lights.py data/fogdata.bin <Data folder of the 5.4.8 client> data/fogdata-5.4.8.bin --nights <patch-N.mpq>
 ```
+
+**Darker nights.** `--nights` names the archive with the darker light table (see "Opening an archive of our own"); leave it out where
+that archive is not used. Without it the fog of the new zones keeps the client's own night colours. With the darker nights on, the user found
+Gilneas City too hazy, 31 December 2026, 23:40: the scene had a mean of 13 of 255, the fog a brightness of 60. The tool now
+adds a fog key at each time of the client's light and scales the fog's colours and its direct light by what the darker table
+takes from that light's fog colour and direct light. Emissive luminance in clear weather, before and after:
+
+| Zone | 12:00 | 21:00 | 23:40 | 04:30 |
+|---|---|---|---|---|
+| Gilneas City | .041, .041 | .041, .016 | .041, .009 | .041, .016 |
+| Kezan | .501, .501 | .170, .065 | .083, .019 | .109, .042 |
+| The Wandering Isle | .717, .717 | .611, .237 | .232, .051 | .195, .076 |
+| The Jade Forest | .632, .632 | .234, .092 | .144, .031 | .267, .104 |
+
+Over 15768 samples of all new lights and hours the share of the scene that the fog hides is the same, and by day no colour moves by
+more than 2 of 255. The Classic lights stay byte for byte, as does all of the file without `--nights`. Calculated for the user's view
+in Gilneas without lamps, the frame's mean goes from 35 to 21 in clear weather and from 26 to 16 in the storm. Not yet seen in the game.
 
 **The tables.** `Light.dbc` has the 3.3.5a layout and units. `LightData.dbc` replaces the two band tables: one row per
 light params and time, with 18 colours and three numbers. Compared at the times both clients share, its colours 0 to 7
