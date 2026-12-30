@@ -118,7 +118,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Lights for the lamps whose models have none, from the map files and a 3.3.5a client's models (`lampdata.bin`)
 - [x] **Test:** lamps in Goldshire and its inn: the user saw the glow work, 30 December 2026
 - [x] Cut the lamps' cost: from 2 to 4 ms with eight in view to at most about .25
-- [ ] **Test:** lamps at night
+- [x] **Tested in the game, 31 December 2026:** lamps at night, one of them glowing in the rain fog before a tree
 - [x] Light shafts from the sun and moon (`GodRays`, Ctrl+F7), with the own character kept apart
 - [x] Colour grading of the 3D view between the glow and the interface (`ColorGrading`, `World` settings, Ctrl+F6)
 - [x] **Tested in the game, 30 December 2026:** grading in Elwynn, the interface keeps its colours; some frames flickered
@@ -129,7 +129,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 30 December 2026:** no shafts in full rain; the cost stayed at 3.5 to 3.9 ms
 - [x] Open `Data\patch-N.mpq` for darker nights (`DarkerNights`)
 - [x] **Tested in the game, 31 December 2026:** the darker nights load, and the rain fog shows at night
-- [ ] **Test:** the moon and the lamps in the darker nights, in clear weather
+- [x] **Tested in the game, 31 December 2026:** the user found the darkness and a clear night right
 - [ ] **Test:** the cost of fog and grading with no other game on the graphics card
 - [x] **Test:** the moon's shafts in Elwynn, and the character in front of the sun
 - [x] Things in front of the sun and moon hide their glow (`LightShadow`, Ctrl+F5)
