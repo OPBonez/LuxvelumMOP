@@ -183,7 +183,8 @@ float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float den
                 perYard *= bank * lerp(patchDensity, 1.0, BankPresence(index));
                 depth = perYard * length;
                 lampDepth += perYard * lampLength;
-                stepRadiance += (lerp(glow[index], hiddenGlow[index], blocked) + lerp(BankFade(index), layer.emissive, bank)) * depth;
+                float3 scattered = lerp(glow[index], hiddenGlow[index], blocked);
+                stepRadiance += (scattered + lerp(BankFade(index), layer.emissive, bank)) * depth;
                 stepDepth += depth;
             }
         }
