@@ -357,6 +357,17 @@ float LevelOpacity(const ZoneFog& fog, float height, float distance)
     return 1.0f - std::exp(-opticalDepth);
 }
 
+LightParamsSelection SelectionFor(const SkyState* sky)
+{
+    LightParamsSelection selection;
+    if (sky)
+    {
+        selection.stormBlend = sky->storm;
+        selection.underWater = sky->liquid == CameraLiquid::Water;
+    }
+    return selection;
+}
+
 std::string LightNames(const AuthoredFog& authored)
 {
     std::string names;
@@ -471,13 +482,8 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
 {
     fog = {};
     const SkyState* sky = moment.sky;
-    LightParamsSelection selection;
-    if (sky)
-    {
-        world.dayFraction = sky->dayFraction;
-        selection.stormBlend = sky->storm;
-        selection.underWater = sky->liquid == CameraLiquid::Water;
-    }
+    const LightParamsSelection selection = SelectionFor(sky);
+    world.dayFraction = sky ? sky->dayFraction : world.dayFraction;
     const bool inWater = selection.underWater;
     AuthoredFog authored = {};
     const bool found =
@@ -549,5 +555,27 @@ bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, Zone
     fog = {};
     WorldState world;
     return g_settings.enabled && ReadWorldState(world) && BuildZoneFog(world, inputs, moment, fog);
+}
+
+bool ResolveZoneGrading(ZoneGrading& grading)
+{
+    WorldState world;
+    SkyState sky;
+    float camera[3];
+    float direction[3];
+    if (!g_settings.enabled || !ReadWorldState(world) || !ReadSkyState(sky) || !ReadClientCamera(camera, direction))
+    {
+        return false;
+    }
+    if (!g_settings.underwater)
+    {
+        sky.liquid = CameraLiquid::None;
+    }
+    AuthoredFog authored = {};
+    GlobalFogData().Resolve(world.mapId, camera, sky.dayFraction, SelectionFor(&sky), authored);
+    const float covered = (authored.coverage - kMinimumClassicCoverage) / (1.0f - kMinimumClassicCoverage);
+    grading.weight = authored.hasGradingCurve ? std::clamp(covered, 0.0f, 1.0f) : 0.0f;
+    std::memcpy(grading.curve, authored.gradingCurve, sizeof(grading.curve));
+    return true;
 }
 }

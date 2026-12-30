@@ -2,6 +2,7 @@
 
 #include "frame_inputs.h"
 #include "ground_level.h"
+#include "interface_start.h"
 #include "scene_copy.h"
 #include "vtable_hook.h"
 #include "../log.h"
@@ -543,6 +544,7 @@ void FinishSceneBeforeGlow(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         FinishScene(context, scene);
         MeasurePicture(context, PictureMoment::AfterFog);
         RepeatSceneCopy(context);
+        AwaitInterface(context, scene);
     }
     SafeRelease(scene);
 }
@@ -668,6 +670,7 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
         g_lastScene->AddRef();
     }
     g_realSetRenderTargets(context, count, targets, depth);
+    KeepAwaitingInterface(context);
 
     MapFrameStep(first, depth);
     if (!LandmarkIsRecent() && !g_finishedThisFrame && first && g_copiedThisFrame &&
@@ -745,6 +748,7 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
     {
         return;
     }
+    FinishInterfaceFrame(context);
 
     if (g_lastScene)
     {
@@ -858,6 +862,7 @@ DepthRange WorldDepthRange()
 void ReleaseDepthSelection()
 {
     ReleaseSceneCopy();
+    ForgetInterface();
     SafeRelease(g_bound);
     SafeRelease(g_lastScene);
     SafeRelease(g_snapshotView);

@@ -4,6 +4,7 @@
 #include "sun_shafts.h"
 #include "world_lamps.h"
 #include "world_state.h"
+#include "../fog_data.h"
 
 #include <string>
 
@@ -90,6 +91,12 @@ struct ZoneFog
     ShaftLight shafts;
 };
 
+struct ZoneGrading
+{
+    float weight = 0.0f;
+    float curve[kGradingCurveEntries] = {};
+};
+
 struct ZoneFogMoment
 {
     const SkyState* sky = nullptr;
@@ -107,4 +114,5 @@ bool UnderwaterFogOn();
 float IndoorDensityScale(float indoors);
 bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
 bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
+bool ResolveZoneGrading(ZoneGrading& grading);
 }

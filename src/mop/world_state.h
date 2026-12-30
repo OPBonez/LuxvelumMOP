@@ -34,6 +34,8 @@ struct SkyState
     bool night = false;
 };
 
+bool InWorld();
+bool GhostEffectOn();
 bool ReadWorldState(WorldState& state);
 bool ReadSkyState(SkyState& sky);
 bool ReadClientCamera(float position[3], float direction[3]);

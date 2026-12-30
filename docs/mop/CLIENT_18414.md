@@ -742,6 +742,33 @@ The client's own sun shafts (`sunShafts "2"` in the owner's `Config.wtf`) are le
 Not yet seen in the game: the look, the cost, and the outline of the character in front of the sun, where the 3.3.5a
 build had a mild fringe while it used the same source.
 
+## Colour grading and the start of the interface
+
+`ColorGrading` (0 to 1), `WorldBrightness`, `WorldContrast` and `WorldGamma`, with the 3.3.5a build's rules, order and
+dither (`mp_world_grade`), and Ctrl+F6. The curve is the fog data's for the lights around the camera, by its share of
+the blend; none in a full storm in Elwynn, whose storm keys carry no curve. As a ghost only the image settings apply.
+They need no fog data, so they also work in Pandaria. `WorldFog=0` turns all of it off, as the fog's landmark is used.
+The three `Screen` settings for the login and loading screens are not ported.
+
+The grade belongs after the client's glow and before the interface. The frame map cannot tell the two apart: after the
+quarter-size passes everything goes to the back buffer without another target change. The glow's last draw reads a
+quarter-size picture or one of the screen's size; the interface reads neither. `src/mop/interface_start.cpp` therefore
+hooks the four draw calls of the context when the glow step begins, waits for a draw on the screen that reads such a
+picture, and grades before the first later one that reads none. The hooks are then taken out again, so they see only
+the few draws between. If no draw follows, the grade runs at Present; if the glow's last draw is never seen, there is
+none in that frame. The log lists these draws once and counts all three outcomes. With the client's glow
+off there is no landmark and no grade.
+
+| RVA | What |
+|---|---|
+| `0x164E3F0` | the screen's five effects, set by `0xD01D10(slot, effect)`; the main one is slot 1 |
+| `0x14A13A0` | the glow effect (`EffectGlow.cpp`), the usual main effect |
+| `0x14A13A8` | the death effect (`EffectDeath.cpp`, `ffxDeath`), the main effect of a ghost, set at `0x7B104F` |
+| `0x14A1398`, `0x14A1390`, `0x14A1380` | nether world, swirling fog and unconscious |
+
+Calculated for Elwynn at the owner's settings (curve 1, contrast .6): of 255, 40 becomes 35, 128 becomes 146 and 200
+becomes 241; with the contrast alone 34, 128 and 206. Not yet seen in the game.
+
 ## Drifting fog
 
 Two kinds, both from the 3.3.5a build and with its volumes: banks where the fog data carries noise, and small patches
@@ -828,7 +855,7 @@ against what the player is doing, not trusted because the disassembly looks righ
 
 ## Verifying these addresses
 
-`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 52 byte guards, 18
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 53 byte guards, 21
 RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
 `Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
 against the owner's client before trusting a build, and after any client patch.

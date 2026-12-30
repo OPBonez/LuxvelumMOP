@@ -22,6 +22,8 @@ constexpr uintptr_t kDeviceSetFormatRva = 0x00120520;
 constexpr uintptr_t kGameMinuteRva = 0x0135F010;
 constexpr uintptr_t kGameHourRva = 0x0135F014;
 constexpr uintptr_t kInWorldRva = 0x014A2076;
+constexpr uintptr_t kDeathEffectRva = 0x014A13A8;
+constexpr uintptr_t kMainScreenEffectRva = 0x0164E3F8;
 constexpr uintptr_t kZoneIdRva = 0x014A214C;
 constexpr uintptr_t kMapIdRva = 0x014A21E0;
 

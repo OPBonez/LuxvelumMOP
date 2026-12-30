@@ -34,7 +34,7 @@ function(mop_shader name source profile)
                 /Fh ${out} ${SHADER_DIR}/${source}
         DEPENDS ${SHADER_DIR}/${source} ${SHADER_DIR}/mp_fog_frame.hlsli ${SHADER_DIR}/mp_fog_noise.hlsli
                 ${SHADER_DIR}/mp_fog_lamps.hlsli ${SHADER_DIR}/mp_ray_frame.hlsli
-                ${SHADER_DIR}/mp_ray_character.hlsli
+                ${SHADER_DIR}/mp_ray_character.hlsli ${SHADER_DIR}/vf_pixel_noise.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -48,6 +48,7 @@ mop_shader(mp_zone_fog_lamps mp_zone_fog.hlsl ps_5_0 /DLAMPS=1)
 mop_shader(mp_ray_mask mp_ray_mask.hlsl ps_5_0)
 mop_shader(mp_ray_blur mp_ray_blur.hlsl ps_5_0)
 mop_shader(mp_ray_shafts mp_ray_shafts.hlsl ps_5_0)
+mop_shader(mp_world_grade mp_world_grade.hlsl ps_5_0)
 mop_shader(mp_world_grid mp_world_grid.hlsl ps_5_0)
 mop_shader(mp_depth_view mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=1)
 mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
@@ -71,19 +72,23 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/world_fog_pass.cpp
     ${REPO_ROOT}/src/mop/ground_level.cpp
     ${REPO_ROOT}/src/mop/scene_copy.cpp
+    ${REPO_ROOT}/src/mop/scene_texture.cpp
+    ${REPO_ROOT}/src/mop/interface_start.cpp
+    ${REPO_ROOT}/src/mop/world_grade.cpp
     ${REPO_ROOT}/src/mop/world_state.cpp
     ${REPO_ROOT}/src/mop/world_lamps.cpp
     ${REPO_ROOT}/src/mop/lamp_data.cpp
     ${REPO_ROOT}/src/mop/lamp_table.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/sun_shafts.cpp
-    ${REPO_ROOT}/src/mop/fog_timer.cpp
+    ${REPO_ROOT}/src/mop/pass_timer.cpp
     ${REPO_ROOT}/src/mop/input_watch.cpp
     ${REPO_ROOT}/src/mop/noise_textures.cpp
     ${REPO_ROOT}/src/engine_lights.cpp
     ${REPO_ROOT}/src/local_light_stabiliser.cpp
     ${REPO_ROOT}/src/fog_data.cpp
     ${REPO_ROOT}/src/zone_halo.cpp
+    ${REPO_ROOT}/src/world_image.cpp
     ${REPO_ROOT}/src/noise_volume.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)

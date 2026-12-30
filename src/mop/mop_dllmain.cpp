@@ -12,6 +12,7 @@
 #include "lamp_data.h"
 #include "stage_one_pass.h"
 #include "world_fog_pass.h"
+#include "world_grade.h"
 #include "world_grid_pass.h"
 #include "zone_fog.h"
 #include "../install_paths.h"
@@ -133,6 +134,16 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     return fog;
 }
 
+mop::WorldGradeSettings ReadGradeSettings(const std::string& iniPath)
+{
+    mop::WorldGradeSettings grade;
+    grade.curve = ProfileFloat(iniPath, "ColorGrading", grade.curve);
+    grade.brightness = ProfileFloat(iniPath, "WorldBrightness", grade.brightness);
+    grade.contrast = ProfileFloat(iniPath, "WorldContrast", grade.contrast);
+    grade.gamma = ProfileFloat(iniPath, "WorldGamma", grade.gamma);
+    return grade;
+}
+
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
@@ -171,6 +182,7 @@ void StartLuxvelum()
         {
             mop::LoadLampData(paths.lampData);
         }
+        mop::ConfigureWorldGrade(ReadGradeSettings(paths.ini));
     }
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",

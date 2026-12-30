@@ -138,6 +138,21 @@ float ShareOfMinute(int minuteOfDay)
 }
 }
 
+bool InWorld()
+{
+    return g_clientImage.attached() && *g_clientImage.At<const volatile unsigned char>(kInWorldRva) != 0;
+}
+
+bool GhostEffectOn()
+{
+    if (!g_clientImage.attached())
+    {
+        return false;
+    }
+    const uintptr_t death = *g_clientImage.At<const volatile uintptr_t>(kDeathEffectRva);
+    return death != 0 && *g_clientImage.At<const volatile uintptr_t>(kMainScreenEffectRva) == death;
+}
+
 bool ReadWorldState(WorldState& state)
 {
     if (!g_clientImage.attached())
@@ -171,7 +186,7 @@ bool ReadClientCamera(float position[3], float direction[3])
 
 bool ReadOwnCharacter(float position[3])
 {
-    if (!g_clientImage.attached() || *g_clientImage.At<const volatile unsigned char>(kInWorldRva) == 0)
+    if (!InWorld())
     {
         return false;
     }

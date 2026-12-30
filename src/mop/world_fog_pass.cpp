@@ -2,14 +2,15 @@
 
 #include "depth_selection.h"
 #include "fog_constants.h"
-#include "fog_timer.h"
 #include "frame_inputs.h"
 #include "ground_level.h"
 #include "input_watch.h"
 #include "noise_textures.h"
+#include "pass_timer.h"
 #include "pipeline_state.h"
-#include "scene_copy.h"
+#include "scene_texture.h"
 #include "sun_shafts.h"
+#include "world_grade.h"
 #include "world_lamps.h"
 #include "world_state.h"
 #include "zone_fog.h"
@@ -51,6 +52,7 @@ bool g_lampKeyHeld = false;
 bool g_lampsLit = false;
 bool g_shaftsShown = true;
 bool g_shaftKeyHeld = false;
+bool g_gradeKeyHeld = false;
 bool g_shaftsLit = false;
 bool g_failed = false;
 bool g_drawn = false;
@@ -72,9 +74,7 @@ ID3D11DepthStencilState* g_depthState = nullptr;
 ID3D11RasterizerState* g_rasteriserState = nullptr;
 ID3D11BlendState* g_blendState = nullptr;
 ID3D11BlendState* g_replaceState = nullptr;
-ID3D11Texture2D* g_sceneCopy = nullptr;
-ID3D11ShaderResourceView* g_sceneCopyView = nullptr;
-bool g_reportedNoCopy = false;
+PassTimer g_timer;
 ID3D11Buffer* g_constants = nullptr;
 ID3D11Buffer* g_noiseConstants = nullptr;
 ID3D11Buffer* g_lampConstants = nullptr;
@@ -98,15 +98,9 @@ void SafeRelease(T*& object)
     }
 }
 
-void ReleaseSceneTexture()
-{
-    SafeRelease(g_sceneCopyView);
-    SafeRelease(g_sceneCopy);
-}
-
 void ReleaseResources()
 {
-    ReleaseFogTimer();
+    g_timer.Release();
     ReleaseSceneTexture();
     SafeRelease(g_replaceState);
     ReleaseShafts();
@@ -246,55 +240,6 @@ bool SceneSize(ID3D11RenderTargetView* scene, unsigned& width, unsigned& height)
     return shape.SampleDesc.Count == 1;
 }
 
-bool CopyScene(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
-{
-    ID3D11Resource* resource = nullptr;
-    scene->GetResource(&resource);
-    ID3D11Texture2D* picture = nullptr;
-    resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&picture));
-    resource->Release();
-    if (!picture)
-    {
-        return false;
-    }
-    D3D11_TEXTURE2D_DESC shape = {};
-    picture->GetDesc(&shape);
-    D3D11_TEXTURE2D_DESC held = {};
-    if (g_sceneCopy)
-    {
-        g_sceneCopy->GetDesc(&held);
-    }
-    if (held.Width != shape.Width || held.Height != shape.Height || held.Format != shape.Format)
-    {
-        ReleaseSceneTexture();
-        shape.MipLevels = 1;
-        shape.ArraySize = 1;
-        shape.Usage = D3D11_USAGE_DEFAULT;
-        shape.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        shape.CPUAccessFlags = 0;
-        shape.MiscFlags = 0;
-        if (FAILED(g_resourceDevice->CreateTexture2D(&shape, nullptr, &g_sceneCopy)) ||
-            FAILED(g_resourceDevice->CreateShaderResourceView(g_sceneCopy, nullptr, &g_sceneCopyView)))
-        {
-            ReleaseSceneTexture();
-        }
-    }
-    if (g_sceneCopyView)
-    {
-        SuspendSceneCopy(true);
-        context->CopyResource(g_sceneCopy, picture);
-        SuspendSceneCopy(false);
-    }
-    else if (!g_reportedNoCopy)
-    {
-        g_reportedNoCopy = true;
-        VF_LOG_ERROR("mop: no copy of the scene could be made, format %d; the simple fog draws instead",
-                     static_cast<int>(shape.Format));
-    }
-    picture->Release();
-    return g_sceneCopyView != nullptr;
-}
-
 bool Upload(ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data, size_t size)
 {
     D3D11_MAPPED_SUBRESOURCE mapped = {};
@@ -415,7 +360,7 @@ void NoteIndoors(float indoors)
 void ReportCost()
 {
     unsigned measured = 0;
-    const float milliseconds = TakeFogMilliseconds(measured);
+    const float milliseconds = g_timer.TakeMilliseconds(measured);
     VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds, measured);
 }
 
@@ -472,6 +417,10 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F6, g_gradeKeyHeld))
+    {
+        SwitchWorldGrade();
+    }
     if (PressedWithControl(window, VK_F7, g_shaftKeyHeld))
     {
         g_shaftsShown = !g_shaftsShown;
@@ -579,8 +528,9 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     moment.glowFollows = GlowStepFollows();
     moment.noiseReady = g_noiseReady;
     ZoneFog zone = {};
-    const bool authored =
-        g_zoneShown && ResolveZoneFog(frame, moment, zone) && CopyScene(context, scene);
+    ID3D11ShaderResourceView* const sceneCopy =
+        g_zoneShown && ResolveZoneFog(frame, moment, zone) ? CopyScene(context, scene) : nullptr;
+    const bool authored = sceneCopy != nullptr;
     if (sky.liquid == CameraLiquid::Water && !authored)
     {
         return;
@@ -632,16 +582,16 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
     context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
-    BeginFogTimer(context);
-    const bool shaftsDrawn = shaftsLit && DrawShafts(context, {depth->view, g_sceneCopyView}, shafts);
+    g_timer.Begin(context);
+    const bool shaftsDrawn = shaftsLit && DrawShafts(context, {depth->view, sceneCopy}, shafts);
     if (shaftsLit && !shaftsDrawn)
     {
         buffers[kShaftConstantSlot] = nullptr;
         context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     }
     ID3D11ShaderResourceView* const resources[kFogResources] = {
-        depth->view,      authored ? g_sceneCopyView : nullptr,       g_noise.patches, g_noise.banks,
-        g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr};
+        depth->view,   sceneCopy,        g_noise.patches,
+        g_noise.banks, g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr};
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
     context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);
@@ -649,7 +599,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     context->PSSetShaderResources(0, kFogResources, resources);
     context->PSSetSamplers(0, 1, &g_noise.wrap);
     context->Draw(3, 0);
-    EndFogTimer(context);
+    g_timer.End(context);
     context->PSSetShaderResources(0, kFogResources, noResources);
     RestorePipelineState(context, state);
 }
