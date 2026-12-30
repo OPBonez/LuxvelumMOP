@@ -510,6 +510,23 @@ it, turns it into a byte, and `0xD04380` stores it as the alpha of the last pass
 colours. That the shader still computes `lerp(screen, blur, share) + glow * blur^2` is taken from 3.3.5a and was not
 read from the MoP shader. The allowance applies only where the glow step follows the fog.
 
+**The 3.3.5a rule for the light match fails on this client.** With it the glow all but vanished: at 16:04 in Elwynn
+the log read a direct light of .31 .21 .14 against .94 .65 .39 in the fog data, a match of .09. The value is right, as
+`LightData.dbc` holds 80 54 34 for that light at 16:00. The zones were relit after 3.3.5a, whose table has 255 124 0
+there; the ambient light rose from 103 113 138 to 137 146 166. Of 345 light parameter sets in both clients, 215 have
+the same direct light at 16:00, so the scale did not change, but a quarter fell below .69 of the old one.
+
+The match now counts direct and ambient light together and stops at .75. Compared with what 3.3.5a gives from its own
+tables, over 1224 samples of the fog data's lights on the two old continents between 08:00 and 18:00:
+
+| Rule | Mean difference | Off by more than .25 |
+|---|---|---|
+| direct light alone, as in 3.3.5a | .447 | 65% |
+| direct and ambient, no floor | .182 | 30% |
+| direct and ambient, at least .75 | .114 | 4% |
+
+In Elwynn it gives .75 at 16:00 and 1.00 at midnight, as 3.3.5a does.
+
 **The shading light is not the sun.** The sun's path, evaluated from the client's own tables, puts it 42 degrees up at
 15:14, when the light at offset 16 of the frame buffer stood at 28. The first zone fog glowed around that light, 14
 degrees below the sun. Both have the same bearing. The fog now takes the drawn body, as the 3.3.5a build does, and the

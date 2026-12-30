@@ -28,6 +28,7 @@ struct RawSky
     float sun[3];
     float moon[3];
     uint32_t directLight;
+    uint32_t ambientLight;
     float glow;
 };
 
@@ -55,6 +56,7 @@ bool CopySky(RawSky& raw)
         std::memcpy(raw.sun, sky + kSkySun, sizeof(raw.sun));
         std::memcpy(raw.moon, sky + kSkyMoon, sizeof(raw.moon));
         std::memcpy(&raw.directLight, sky + kSkyDirectLight, sizeof(raw.directLight));
+        std::memcpy(&raw.ambientLight, sky + kSkyAmbientLight, sizeof(raw.ambientLight));
         std::memcpy(&raw.glow, sky + kSkyGlow, sizeof(raw.glow));
         return true;
     }
@@ -63,6 +65,11 @@ bool CopySky(RawSky& raw)
     {
         return false;
     }
+}
+
+float PackedChannel(uint32_t packed, int channel)
+{
+    return static_cast<float>((packed >> (16 - 8 * channel)) & 0xFF) / 255.0f;
 }
 
 float ShareOfMinute(int minuteOfDay)
@@ -118,7 +125,8 @@ bool ReadSkyState(SkyState& sky)
     for (int axis = 0; axis < 3; ++axis)
     {
         sky.toBody[axis] = away[axis] / distance;
-        sky.directLight[axis] = static_cast<float>((raw.directLight >> (16 - 8 * axis)) & 0xFF) / 255.0f;
+        sky.directLight[axis] = PackedChannel(raw.directLight, axis);
+        sky.ambientLight[axis] = PackedChannel(raw.ambientLight, axis);
     }
     sky.glow = std::isfinite(raw.glow) ? std::clamp(raw.glow, 0.0f, 1.0f) : 0.0f;
     return true;

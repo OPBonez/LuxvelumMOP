@@ -28,6 +28,7 @@ constexpr uintptr_t kSkyRva = 0x0164C0D8;
 constexpr uintptr_t kSkyDayFraction = 0x10;
 constexpr uintptr_t kSkyCentre = 0x18;
 constexpr uintptr_t kSkyStorm = 0x58;
+constexpr uintptr_t kSkyAmbientLight = 0x1B0;
 constexpr uintptr_t kSkyDirectLight = 0x1B4;
 constexpr uintptr_t kSkyGlow = 0x208;
 constexpr uintptr_t kSkySun = 0x6B8;

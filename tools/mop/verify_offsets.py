@@ -49,6 +49,8 @@ GUARDS = [
     ("the blended light is kept at 0x1B0", 0x00CAE2AC, bytes.fromhex("4C8DAFB0010000")),
     ("the direct light is read from the light data", 0x00CB1E30, bytes.fromhex("458B420C")),
     ("the direct light is the blend's second colour", 0x00CB1EE8, bytes.fromhex("44894304")),
+    ("the ambient light is read from the light data", 0x00CB1EEC, bytes.fromhex("458B4210")),
+    ("the ambient light is the blend's first colour", 0x00CB1FAB, bytes.fromhex("448903")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
