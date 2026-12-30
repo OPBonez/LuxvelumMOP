@@ -14,6 +14,8 @@ struct ZoneFogSettings
     bool enabled = true;
     bool glowCompensation = true;
     bool banks = false;
+    bool interiorAware = true;
+    float interiorDensity = 0.15f;
     float patchAmount = 0.15f;
     float patchScale = 0.025f;
     float patchWind = 0.5f;
@@ -84,6 +86,8 @@ struct ZoneFogMoment
 
 void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPath, const std::string& shippedZones,
                       const std::string& ownZones);
+bool InteriorAware();
+float IndoorDensityScale(float indoors);
 bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
 bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
 }

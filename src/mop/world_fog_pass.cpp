@@ -68,6 +68,7 @@ ID3D11Buffer* g_noiseConstants = nullptr;
 NoiseTextures g_noise;
 bool g_noiseReady = false;
 bool g_noiseTried = false;
+float g_deepestIndoors = 0.0f;
 
 template <typename T>
 void SafeRelease(T*& object)
@@ -321,7 +322,7 @@ bool AnyBanks(const ZoneFog& zone)
                        [](const LayerBanks& banks) { return banks.presence > 0.0f; });
 }
 
-void WatchInputs(const FogConstants& constants, bool authored)
+void WatchInputs(const FogConstants& constants, bool authored, float indoors)
 {
     WatchValue("zone fog used", authored ? 1.0f : 0.0f, 0.5f);
     WatchValue("layers", constants.march[0], 0.5f);
@@ -340,9 +341,35 @@ void WatchInputs(const FogConstants& constants, bool authored)
     WatchValue("thickness", last.density * 1000.0f, 0.02f);
     WatchValue("own colour", last.emissive[1], 0.01f);
     WatchValue("sunlit colour", last.diffuse[0], 0.05f);
+    WatchValue("indoors", indoors, 0.05f);
     WatchValue("glow allowance", constants.march[2], 0.02f);
     WatchValue("fog top", last.upperHeight - constants.camera[2], 0.1f);
     FinishWatchedFrame();
+}
+
+void NoteIndoors(float indoors)
+{
+    if (indoors > 0.0f)
+    {
+        if (g_deepestIndoors <= 0.0f)
+        {
+            VF_LOG_INFO("mop: the camera went indoors");
+        }
+        g_deepestIndoors = std::max(g_deepestIndoors, indoors);
+    }
+    else if (g_deepestIndoors > 0.0f)
+    {
+        VF_LOG_INFO("mop: the camera came outdoors, at its deepest %.2f with %.2f of the fog kept", g_deepestIndoors,
+                    IndoorDensityScale(g_deepestIndoors));
+        g_deepestIndoors = 0.0f;
+    }
+}
+
+void ReportCost()
+{
+    unsigned measured = 0;
+    const float milliseconds = TakeFogMilliseconds(measured);
+    VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds, measured);
 }
 
 bool PressedWithControl(HWND window, int key, bool& heldBefore)
@@ -358,6 +385,7 @@ void PollToggle(HWND window)
 {
     if (PressedWithControl(window, VK_F9, g_stormKeyHeld))
     {
+        ReportCost();
         g_stormShown = !g_stormShown;
         VF_LOG_INFO("mop: %s with Ctrl+F9", g_stormShown ? "storm fog shown as a test" : "the game's own weather again");
     }
@@ -426,7 +454,12 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     {
         sky.storm = 1.0f;
     }
+    sky.indoors = InteriorAware() ? sky.indoors : 0.0f;
+    NoteIndoors(sky.indoors);
     FogConstants constants = ConstantsFor(frame, width, height);
+    constants.light[3] *= 1.0f - sky.indoors;
+    constants.layers[0] *= IndoorDensityScale(sky.indoors);
+    constants.layers[2] *= IndoorDensityScale(sky.indoors);
     ZoneFogMoment moment;
     moment.sky = skyKnown ? &sky : nullptr;
     moment.clientFogColour = g_colour;
@@ -442,7 +475,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     constants.march[2] = zone.glow;
     constants.march[3] = AnyBanks(zone) ? kBankSteps : kEvenSteps;
     std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));
-    WatchInputs(constants, authored);
+    WatchInputs(constants, authored, sky.indoors);
     NoiseConstants noise = {};
     std::memcpy(noise.patches, zone.patches, sizeof(noise.patches));
     std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));
@@ -497,10 +530,7 @@ void FinishFogFrame(ID3D11DeviceContext* context, IDXGISwapChain* swapChain, HWN
     {
         VF_LOG_INFO("mop: fog ready in %u frame(s), refused for want of depth in %u and of a camera in %u",
                     g_drawnFrames, g_withoutDepth, g_withoutInputs);
-        unsigned measured = 0;
-        const float milliseconds = TakeFogMilliseconds(measured);
-        VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds,
-                    measured);
+        ReportCost();
         ReportWatch();
         g_drawnFrames = 0;
         g_withoutDepth = 0;

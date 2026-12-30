@@ -27,6 +27,7 @@ SKY_RVA = 0x0164C0D8
 SUN_SHOWS_RVA = 0x00EB8D08
 SUN_HIDES_RVA = 0x01046A40
 STORM_SCALE_RVA = 0x00E9F0F4
+INDOOR_SCALE_RVA = 0x00EAD524
 MOST_STORM_RVA = 0x00E92B14
 
 GUARDS = [
@@ -51,6 +52,13 @@ GUARDS = [
     ("the direct light is the blend's second colour", 0x00CB1EE8, bytes.fromhex("44894304")),
     ("the ambient light is read from the light data", 0x00CB1EEC, bytes.fromhex("458B4210")),
     ("the ambient light is the blend's first colour", 0x00CB1FAB, bytes.fromhex("448903")),
+    ("the building and its fog are handed to the sky at 0x174", 0x00CAEF90, bytes.fromhex("889174010000")),
+    ("the room is handed to the sky at 0x1A8", 0x00CAF00D, bytes.fromhex("448889A8010000")),
+    ("the indoor blend is kept at 0xE4", 0x00CAC568, bytes.fromhex("F30F119BE4000000")),
+    ("the indoor blend asks for a building", 0x00CAC561, bytes.fromhex("80BB7401000000")),
+    ("the indoor blend asks for a room", 0x00CAC576, bytes.fromhex("80BBA801000000")),
+    ("the indoor blend is full 25 yards inside", INDOOR_SCALE_RVA, bytes.fromhex("0AD7233D")),
+    ("rooms open to the sky do not count", 0x009E3E32, bytes.fromhex("F6407848")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -66,6 +74,7 @@ RIP_TARGETS = [
     ("the sky holder is returned", 0x00CA81F0, 7, SKY_RVA),
     ("the sky holder is cleared", 0x00CA93DE, 7, SKY_RVA),
     ("the storm scale is applied", 0x00CAF0A7, 8, STORM_SCALE_RVA),
+    ("the indoor scale is applied", 0x00CAC544, 8, INDOOR_SCALE_RVA),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 

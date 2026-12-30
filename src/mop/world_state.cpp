@@ -30,6 +30,9 @@ struct RawSky
     uint32_t directLight;
     uint32_t ambientLight;
     float glow;
+    float indoorBlend;
+    unsigned char inBuilding;
+    unsigned char inRoom;
 };
 
 int g_minuteOfDay = -1;
@@ -58,6 +61,9 @@ bool CopySky(RawSky& raw)
         std::memcpy(&raw.directLight, sky + kSkyDirectLight, sizeof(raw.directLight));
         std::memcpy(&raw.ambientLight, sky + kSkyAmbientLight, sizeof(raw.ambientLight));
         std::memcpy(&raw.glow, sky + kSkyGlow, sizeof(raw.glow));
+        std::memcpy(&raw.indoorBlend, sky + kSkyIndoorBlend, sizeof(raw.indoorBlend));
+        raw.inBuilding = sky[kSkyInBuilding];
+        raw.inRoom = sky[kSkyInRoom];
         return true;
     }
     __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER
@@ -128,6 +134,8 @@ bool ReadSkyState(SkyState& sky)
         sky.directLight[axis] = PackedChannel(raw.directLight, axis);
         sky.ambientLight[axis] = PackedChannel(raw.ambientLight, axis);
     }
+    const bool indoors = raw.inBuilding && raw.inRoom && std::isfinite(raw.indoorBlend);
+    sky.indoors = indoors ? std::clamp(raw.indoorBlend, 0.0f, 1.0f) : 0.0f;
     sky.glow = std::isfinite(raw.glow) ? std::clamp(raw.glow, 0.0f, 1.0f) : 0.0f;
     return true;
 }

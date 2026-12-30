@@ -2,6 +2,8 @@ static const int kRegistersPerNoise = 4;
 static const float kPatchTexels = 32.0;
 static const float kBankTexels = 64.0;
 static const float kFootprintPerStep = 0.5;
+static const float kLongestPatchStep = 12.0;
+static const float kMeanBank = 0.5;
 static const float kCurveContrast = 20.0;
 static const float kCurveShape = (kCurveContrast - 1.0) / (2.0 - kCurveContrast);
 
@@ -20,10 +22,15 @@ float LevelFor(float stepLength, float texelsPerYard)
     return log2(max(kFootprintPerStep * stepLength * texelsPerYard, 1.0));
 }
 
+bool PatchesShow(float stepLength)
+{
+    return patches.x > 0.0 && stepLength * patches.y < kLongestPatchStep;
+}
+
 float PatchDensity(float3 position, float stepLength)
 {
     float density = 1.0;
-    [branch] if (patches.x > 0.0)
+    [branch] if (PatchesShow(stepLength))
     {
         float3 uv = (position - float3(patches.zw, 0.0)) * (patches.y / kPatchTexels) + 0.5 / kPatchTexels;
         float coarse = PatchVolume.SampleLevel(WrapSampler, uv, LevelFor(stepLength, patches.y));
@@ -57,10 +64,10 @@ float3 BankFade(int layer)
     return layerNoise[layer * kRegistersPerNoise + 2].rgb;
 }
 
-float BankDensity(int layer, float3 position, float stepLength)
+float BankDensity(int layer, float3 position, float stepLength, bool shows)
 {
-    float density = 1.0;
-    [branch] if (BankPresence(layer) > 0.0)
+    float density = lerp(1.0, kMeanBank, BankPresence(layer));
+    [branch] if (shows && BankPresence(layer) > 0.0)
     {
         int first = layer * kRegistersPerNoise;
         float2 weights = layerNoise[first + 3].xy;

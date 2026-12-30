@@ -102,9 +102,13 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The match with the client's direct light, and the allowance for its glow
 - [ ] **Test:** the fog thickens with rain, and the glow surrounds the sun without burning out
 - [x] Drifting banks and patches, `mp_fog_noise` and `noise_textures`
-- [ ] **Test:** storm fog drifts in banks, without flicker and without a pattern that follows the camera. Ctrl+F9
-      shows the storm fog in any weather
-- [ ] Indoors, under water
+- [x] **Tested in the game, 30 December 2026:** storm fog drifts in banks, without flicker or stripes. Seen with
+      Ctrl+F9, which shows the storm fog in any weather
+- [x] Thinner fog indoors, from the client's own indoor blend (`InteriorAware`, `InteriorDensity`)
+- [ ] **Test:** the fog thins gradually on the way into a building and returns on the way out, without a jump
+- [x] Noise is no longer sampled where it cannot show
+- [ ] **Test:** the storm fog looks the same as before and costs less than its 4.3 to 6.2 ms
+- [ ] Under water
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`

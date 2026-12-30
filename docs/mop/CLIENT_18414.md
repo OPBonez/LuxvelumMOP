@@ -452,8 +452,8 @@ The owner's Elwynn reference pictures were taken in that storm. In clear weather
 thick, .08 at 100 yards, and warmer. The pass follows the weather since the sky below was found.
 
 The match of the sun's scattering to the client's own direct light (.75 in Mulgore, 1.00 in Elwynn on 3.3.5a) and the
-allowance for the client's glow were added later, see the sky below. Still missing: the thinner fog indoors and
-underwater fog.
+allowance for the client's glow were added later, see the sky below. The thinner fog
+indoors followed. Still missing: underwater fog.
 
 ### The first zone fog flickered
 
@@ -486,6 +486,10 @@ path.
 | `0x10` | time of day, 0 to 1 | what the sun's path is evaluated at in `0xCACD50` |
 | `0x18` | centre of the sky | added to the sun and the moon in `0xCACD50` |
 | `0x58` | storm, 0 to .25 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
+| `0xE4` | indoor blend, 0 outdoors to 1 well inside | `0xCAC568`: the value at `0x1AC` times .04, held to 0..1 |
+| `0x174` | set in a building | `0xCAEF90`, from the camera fog query's result |
+| `0x1A8` | set in a closed room | `0xCAF00D`, from the same query |
+| `0x1AC` | how far inside | same setter, 0 without a building |
 | `0x1B0` | ambient light, `0xAARRGGBB` | first colour of the blended light, filled by `0xCB1DB0` from the light data's `0x10` |
 | `0x1B4` | direct light, `0xAARRGGBB` | second colour of the blended light, from the light data's `0x0C` |
 | `0x208` | glow, 0 to 1 | returned by `0xCA8860`, whose only caller hands it to the glow effect |
@@ -532,6 +536,20 @@ In Elwynn it gives .75 at 16:00 and 1.00 at midnight, as 3.3.5a does.
 degrees below the sun. Both have the same bearing. The fog now takes the drawn body, as the 3.3.5a build does, and the
 light only when the sky cannot be read.
 
+## Indoors
+
+`0x9E3CE0` is the client's camera fog query, the counterpart of `0x7A11C7` on 3.3.5a. It walks the building's groups the
+camera stands in (count at `0x118`, ids at `0x11C`, building at `0x108`), skips those with a bit of `0x48` in their
+flags at `0x78`, which are open to the sky, and keeps the smallest distance from `0xA3A9E0`. `0x9D0E45` calls it each
+frame and `0xCAEF90` stores the result in the sky object. `0xCAC534` multiplies the distance by .04 (`0xEAD524`), so
+the blend is full 25 yards inside, and the client mixes its own fog towards the building's fog by it, only with both
+`0x174` and `0x1A8` set.
+
+The fog follows the 3.3.5a rule on that blend: density times `1 + (InteriorDensity - 1) * blend`, and the sun's
+scattering times `1 - blend`. The simple fog, which draws in places without fog data, follows it as well. In a small house
+the blend stays below 1, so more than `InteriorDensity` of the fog remains. The rule goes by the camera, so a view out
+of a door is thinned too, as on 3.3.5a. Not yet seen in the game.
+
 ## Drifting fog
 
 Two kinds, both from the 3.3.5a build and with its volumes: banks where the fog data carries noise, and small patches
@@ -553,7 +571,20 @@ coordinates of the Plaguelands, and 85 in storms.
 
 A program that drew the shader into a picture offline was removed from the disk within seconds of being built, most
 likely by the antivirus. It was not rebuilt, and is not part of the project. The shader has therefore not been seen
-at work outside the game.
+at work outside the game. In the game the user saw the banks drift, without flicker or stripes, on 30 December 2026.
+
+**Cost.** Measured in that session at 2384x1490: 1.84 ms in clear weather and 4.3 to 6.2 ms in storm fog, against .94
+to 1.11 ms before the noise. Much of it was spent where noise cannot show, so a step now samples it only when all of
+these hold:
+
+- the layer has begun. A storm's first layer starts at 2100 yards
+- for patches, the layer is not all banks, and the step is shorter than 12 texels. Beyond that the mip levels are
+  nearly even: their spread is .011 at level 3 and .003 at level 4
+- the layer adds more than 1/32768 of light in that step
+
+Calculated for eight kinds of view in Elwynn and Mulgore, 60 directions each: from 128 to 60 samples a pixel in storm
+fog, from 32 to 18 in clear weather, and no colour changes by more than .24 of 255. The saving in milliseconds has not
+been measured.
 
 ## Stage 3 reconnaissance — the frame inputs
 
@@ -616,7 +647,7 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the world-render call site, the opaque M2 pass, the liquid surface pass and the screen-effects pass — the
   3.3.5a counterparts are `engine::kWorldRenderSite` and its neighbours
 - the camera and the frame's view and projection matrices
-- whether the camera is indoors or under water, and the client's own direct light colour
+- whether the camera is under water
 - the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
 - `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs

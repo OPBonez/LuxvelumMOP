@@ -19,6 +19,7 @@ struct SkyState
     float directLight[3] = {};
     float ambientLight[3] = {};
     float glow = 0.0f;
+    float indoors = 0.0f;
     bool night = false;
 };
 

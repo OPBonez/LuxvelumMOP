@@ -96,7 +96,9 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     mop::ZoneFogSettings fog;
     fog.enabled = GetPrivateProfileIntA("Luxvelum", "ZoneFog", 1, iniPath.c_str()) != 0;
     fog.glowCompensation = GetPrivateProfileIntA("Luxvelum", "GlowCompensation", 1, iniPath.c_str()) != 0;
+    fog.interiorAware = GetPrivateProfileIntA("Luxvelum", "InteriorAware", 1, iniPath.c_str()) != 0;
     fog.banks = GetPrivateProfileIntA("Luxvelum", "ClassicNoise", 0, iniPath.c_str()) != 0;
+    fog.interiorDensity = ProfileFloat(iniPath, "InteriorDensity", fog.interiorDensity);
     fog.patchAmount = ProfileFloat(iniPath, "NoiseAmount", fog.patchAmount);
     fog.patchScale = ProfileFloat(iniPath, "NoiseScale", fog.patchScale);
     fog.patchWind = ProfileFloat(iniPath, "NoiseWindSpeed", fog.patchWind);

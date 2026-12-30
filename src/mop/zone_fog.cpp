@@ -340,8 +340,9 @@ void Report(const WorldState& world, const SkyState* sky, const FrameInputs& inp
                 LightNames(authored).c_str());
     if (sky)
     {
-        VF_LOG_INFO("mop:   sky: storm %.2f, %s drawn at %.3f %.3f %.3f", sky->storm, sky->night ? "moon" : "sun",
-                    sky->toBody[0], sky->toBody[1], sky->toBody[2]);
+        VF_LOG_INFO("mop:   sky: storm %.2f, %s drawn at %.3f %.3f %.3f; indoors %.2f, fog kept %.2f", sky->storm,
+                    sky->night ? "moon" : "sun", sky->toBody[0], sky->toBody[1], sky->toBody[2], sky->indoors,
+                    IndoorDensityScale(sky->indoors));
         VF_LOG_INFO("mop:   direct light %.2f %.2f %.2f and ambient %.2f %.2f %.2f against direct %.2f %.2f %.2f in the "
                     "fog data, match %.2f; client glow %.2f, allowed for %.2f",
                     sky->directLight[0], sky->directLight[1], sky->directLight[2], sky->ambientLight[0],
@@ -399,6 +400,16 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
     VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
 }
 
+bool InteriorAware()
+{
+    return g_settings.interiorAware;
+}
+
+float IndoorDensityScale(float indoors)
+{
+    return 1.0f + (std::clamp(g_settings.interiorDensity, 0.0f, 1.0f) - 1.0f) * indoors;
+}
+
 bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog)
 {
     fog = {};
@@ -426,8 +437,10 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
         AdvanceDrift(authored, inputs.camera, moment.seconds);
         const bool banks = g_settings.banks && moment.noiseReady;
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
+        const float indoors = sky ? sky->indoors : 0.0f;
         const float scatter = (night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun) *
-                              LightMatch(authored, sky);
+                              LightMatch(authored, sky) * (1.0f - indoors);
+        const float density = g_settings.density * region.density * halo.density * IndoorDensityScale(indoors);
         const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, inputs.lightDirection[2]);
         const float reference =
             std::min(inputs.camera[2], inputs.camera[2] + inputs.view[2][2]) - kReferenceBelowCamera;
@@ -436,9 +449,8 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
         for (int index = 0; index < std::min(authored.layerCount, kMostZoneLayers); ++index)
         {
             const ZoneLayer layer =
-                LayerFrom(authored.layers[index], index, g_settings.density * region.density * halo.density, scatter,
-                          night, aboveHorizon, reference, clientFog, std::clamp(region.skyColour, 0.0f, 1.0f),
-                          g_settings.banks && !banks);
+                LayerFrom(authored.layers[index], index, density, scatter, night, aboveHorizon, reference, clientFog,
+                          std::clamp(region.skyColour, 0.0f, 1.0f), g_settings.banks && !banks);
             if (layer.density > 0.0f)
             {
                 if (banks)

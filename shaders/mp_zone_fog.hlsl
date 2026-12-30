@@ -6,6 +6,7 @@ Texture2D<float4> SceneBeforeFog : register(t1);
 static const float kSkyLeastDepth = 0.99903;
 static const float kHorizonStart = 0.85;
 static const float kHighlightKnee = 0.8;
+static const float kLeastNoisyLight = 1.0 / 32768.0;
 
 struct ZoneLayer
 {
@@ -82,6 +83,11 @@ float HeightProfile(ZoneLayer layer, float height)
 
 float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direction, float rise, float travelled)
 {
+    float brightest = 1.0;
+    [unroll] for (int each = 0; each < kMostLayers; ++each)
+    {
+        brightest = max(brightest, 1.0 + max(glow[each].r, max(glow[each].g, glow[each].b)));
+    }
     float3 radiance = 0.0;
     float transmittance = 1.0;
     [loop] for (int step = 0; step < Steps(); ++step)
@@ -94,19 +100,29 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
         float stepDepth = 0.0;
         float stepLength = stepEnd - stepStart;
         float3 position = cameraPosition.xyz + direction * (stepStart + stepLength * 0.5);
-        float patchDensity = PatchDensity(position, stepLength);
+        float patchDensity = 1.0;
+        bool patchesKnown = !PatchesShow(stepLength);
         [loop] for (int index = 0; index < LayerCount(); ++index)
         {
             ZoneLayer layer = LoadLayer(index);
             float begin = max(stepStart, layer.start);
             float length = max(stepEnd - begin, 0.0);
-            float middle = begin + length * 0.5;
-            float depth = density[index] * length * DistanceCurve(layer, middle) *
-                          HeightProfile(layer, cameraPosition.z + rise * middle);
-            float bank = BankDensity(index, position, stepLength);
-            depth *= bank * lerp(patchDensity, 1.0, BankPresence(index));
-            stepRadiance += (glow[index] + lerp(BankFade(index), layer.emissive, bank)) * depth;
-            stepDepth += depth;
+            [branch] if (length > 0.0)
+            {
+                float middle = begin + length * 0.5;
+                float depth = density[index] * length * DistanceCurve(layer, middle) *
+                              HeightProfile(layer, cameraPosition.z + rise * middle);
+                bool noiseShows = depth * transmittance * brightest > kLeastNoisyLight;
+                [branch] if (noiseShows && !patchesKnown && BankPresence(index) < 1.0)
+                {
+                    patchDensity = PatchDensity(position, stepLength);
+                    patchesKnown = true;
+                }
+                float bank = BankDensity(index, position, stepLength, noiseShows);
+                depth *= bank * lerp(patchDensity, 1.0, BankPresence(index));
+                stepRadiance += (glow[index] + lerp(BankFade(index), layer.emissive, bank)) * depth;
+                stepDepth += depth;
+            }
         }
         float opacity = stepDepth < 1.0e-3 ? stepDepth * (1.0 - 0.5 * stepDepth) : 1.0 - exp(-stepDepth);
         radiance += transmittance * stepRadiance * (opacity / max(stepDepth, 1.0e-9));
