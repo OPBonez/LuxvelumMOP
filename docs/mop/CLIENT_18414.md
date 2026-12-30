@@ -477,19 +477,26 @@ The user reported both the white cone and the flicker gone in the build with tha
 
 `0x164C0D8` points to a holder whose first field is the `DayNight` object, `0x8B8` bytes. The client clears the pointer
 in `0xCA93C0` before it frees the holder. Found by static analysis from the string `Weather changed to %d, intensity %f`
-and from the sun's texture names; not yet read in a running client.
+and from the sun's texture names. Read in the running client on 30 December 2026: the drawn sun matched its computed
+path.
 
 | Offset | Holds | Evidence |
 |---|---|---|
 | `0x10` | time of day, 0 to 1 | what the sun's path is evaluated at in `0xCACD50` |
 | `0x18` | centre of the sky | added to the sun and the moon in `0xCACD50` |
-| `0x58` | storm, 0 to 1 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
+| `0x58` | storm, 0 to .25 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
 | `0x6B8` | the drawn sun, world position | written in `0xCACD50` |
 | `0x6E0` | the drawn moon, world position | written in `0xCACD50` |
 
 `0xCA9900` takes the sun between .2222 and .8194 of the day, 05:20 to 19:40, and the moon otherwise.
 
 The weather itself is at `0x28` of the world object at `0x1573150`: strength at 0, type at `0x20`.
+
+**A storm of .25 is a full storm.** `0x9C0713` limits the strength that feeds the sky to .25 (`0xE92B14`); anything
+above only adds rain. `0xCAF09A` multiplies the stored value by 4 (`0xE9F0F4`) and stops it at 1 before the client
+blends its own lights. The first build with the storm took .25 as a quarter, so in Elwynn rain the fog stayed warm:
+the log read `storm 0.25` with the second layer at density .001746, against .003000 in the 3.3.5a storm. The fog now
+scales it as the client does.
 
 **The shading light is not the sun.** The sun's path, evaluated from the client's own tables, puts it 42 degrees up at
 15:14, when the light at offset 16 of the frame buffer stood at 28. The first zone fog glowed around that light, 14

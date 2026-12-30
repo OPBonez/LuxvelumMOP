@@ -18,6 +18,7 @@ constexpr float kMillisecondsPerMinute = 60000.0f;
 constexpr float kSunShows = 0.2222222f;
 constexpr float kSunHides = 0.8194445f;
 constexpr float kLeastBodyDistance = 0.01f;
+constexpr float kStormScale = 4.0f;
 
 struct RawSky
 {
@@ -101,7 +102,7 @@ bool ReadSkyState(SkyState& sky)
         return false;
     }
     sky.dayFraction = raw.dayFraction;
-    sky.storm = std::clamp(raw.storm, 0.0f, 1.0f);
+    sky.storm = std::clamp(raw.storm * kStormScale, 0.0f, 1.0f);
     sky.night = raw.dayFraction < kSunShows || raw.dayFraction > kSunHides;
     const float* body = sky.night ? raw.moon : raw.sun;
     const float away[3] = {body[0] - raw.centre[0], body[1] - raw.centre[1], body[2] - raw.centre[2]};

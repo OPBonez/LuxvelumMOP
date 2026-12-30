@@ -26,6 +26,8 @@ MAP_ID_RVA = 0x014A21E0
 SKY_RVA = 0x0164C0D8
 SUN_SHOWS_RVA = 0x00EB8D08
 SUN_HIDES_RVA = 0x01046A40
+STORM_SCALE_RVA = 0x00E9F0F4
+MOST_STORM_RVA = 0x00E92B14
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -41,6 +43,9 @@ GUARDS = [
     ("the moon is stored at 0x6E0", 0x00CAD3D5, bytes.fromhex("F30F11B3E0060000")),
     ("the hour the sun shows", SUN_SHOWS_RVA, bytes.fromhex("398E633E")),
     ("the hour the sun hides", SUN_HIDES_RVA, bytes.fromhex("1DC7513F")),
+    ("the storm is read back at 0x58", 0x00CAF09A, bytes.fromhex("F30F104358")),
+    ("the storm is scaled by 4", STORM_SCALE_RVA, bytes.fromhex("00008040")),
+    ("the storm stops at a quarter", MOST_STORM_RVA, bytes.fromhex("0000803E")),
 ]
 
 RIP_TARGETS = [
@@ -54,6 +59,8 @@ RIP_TARGETS = [
     ("the zone id is returned", 0x007CCF0F, 6, ZONE_ID_RVA),
     ("the sky holder is returned", 0x00CA81F0, 7, SKY_RVA),
     ("the sky holder is cleared", 0x00CA93DE, 7, SKY_RVA),
+    ("the storm scale is applied", 0x00CAF0A7, 8, STORM_SCALE_RVA),
+    ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 
 STRING_ANCHORS = [
