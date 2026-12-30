@@ -32,7 +32,7 @@ constexpr uint32_t kMaxWmoGroups = 4096;
 
 struct NativePointLight
 {
-    uintptr_t scene;
+    uint32_t scene;
     uint32_t frameStamp;
     uint32_t type;
     float position[3];
@@ -43,8 +43,8 @@ struct NativePointLight
     float specular[3];
     float attenuation[3];
     uint32_t enabled;
-    uintptr_t previousLink;
-    uintptr_t next;
+    uint32_t previousLink;
+    uint32_t next;
 };
 
 static_assert(sizeof(NativePointLight) == 0x6C);

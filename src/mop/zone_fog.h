@@ -1,6 +1,7 @@
 #pragma once
 
 #include "frame_inputs.h"
+#include "world_lamps.h"
 #include "world_state.h"
 
 #include <string>
@@ -38,6 +39,13 @@ struct ZoneFogSettings
     float outlandSkyColour = 0.0f;
     float northrendSkyColour = 0.0f;
     float startingZoneSkyColour = 0.0f;
+    bool lamps = true;
+    float lampIntensity = 1.0f;
+    float lampPhase = 0.3f;
+    float azerothLamps = 1.0f;
+    float outlandLamps = 8.0f;
+    float northrendLamps = 8.0f;
+    float startingZoneLamps = 2.5f;
 };
 
 struct ZoneLayer
@@ -76,6 +84,7 @@ struct ZoneFog
     int layerCount;
     float maxDistance;
     float glow;
+    LampScattering lamps;
 };
 
 struct ZoneFogMoment

@@ -121,6 +121,13 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     fog.outlandSkyColour = ProfileFloat(iniPath, "OutlandSkyColor", fog.outlandSkyColour);
     fog.northrendSkyColour = ProfileFloat(iniPath, "NorthrendSkyColor", fog.northrendSkyColour);
     fog.startingZoneSkyColour = ProfileFloat(iniPath, "TBCStartSkyColor", fog.startingZoneSkyColour);
+    fog.lamps = GetPrivateProfileIntA("Luxvelum", "LocalLights", 1, iniPath.c_str()) != 0;
+    fog.lampIntensity = ProfileFloat(iniPath, "LocalLightIntensity", fog.lampIntensity);
+    fog.lampPhase = ProfileFloat(iniPath, "LocalLightPhase", fog.lampPhase);
+    fog.azerothLamps = ProfileFloat(iniPath, "AzerothLocalLights", fog.azerothLamps);
+    fog.outlandLamps = ProfileFloat(iniPath, "OutlandLocalLights", fog.outlandLamps);
+    fog.northrendLamps = ProfileFloat(iniPath, "NorthrendLocalLights", fog.northrendLamps);
+    fog.startingZoneLamps = ProfileFloat(iniPath, "TBCStartLocalLights", fog.startingZoneLamps);
     return fog;
 }
 

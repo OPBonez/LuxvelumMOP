@@ -9,6 +9,7 @@
 #include "noise_textures.h"
 #include "pipeline_state.h"
 #include "scene_copy.h"
+#include "world_lamps.h"
 #include "world_state.h"
 #include "zone_fog.h"
 #include "../log.h"
@@ -16,6 +17,7 @@
 #include "shaders/mp_fullscreen_vs.h"
 #include "shaders/mp_world_fog.h"
 #include "shaders/mp_zone_fog.h"
+#include "shaders/mp_zone_fog_lamps.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,6 +44,9 @@ bool g_zoneShown = true;
 bool g_zoneKeyHeld = false;
 bool g_stormShown = false;
 bool g_stormKeyHeld = false;
+bool g_lampsShown = true;
+bool g_lampKeyHeld = false;
+bool g_lampsLit = false;
 bool g_failed = false;
 bool g_drawn = false;
 bool g_reportedScene = false;
@@ -57,6 +62,7 @@ ID3D11Device* g_resourceDevice = nullptr;
 ID3D11VertexShader* g_vertexShader = nullptr;
 ID3D11PixelShader* g_simpleShader = nullptr;
 ID3D11PixelShader* g_zoneShader = nullptr;
+ID3D11PixelShader* g_lampShader = nullptr;
 ID3D11DepthStencilState* g_depthState = nullptr;
 ID3D11RasterizerState* g_rasteriserState = nullptr;
 ID3D11BlendState* g_blendState = nullptr;
@@ -66,6 +72,7 @@ ID3D11ShaderResourceView* g_sceneCopyView = nullptr;
 bool g_reportedNoCopy = false;
 ID3D11Buffer* g_constants = nullptr;
 ID3D11Buffer* g_noiseConstants = nullptr;
+ID3D11Buffer* g_lampConstants = nullptr;
 NoiseTextures g_noise;
 bool g_noiseReady = false;
 bool g_noiseTried = false;
@@ -97,11 +104,13 @@ void ReleaseResources()
     SafeRelease(g_replaceState);
     ReleaseNoiseTextures(g_noise);
     g_noiseReady = false;
+    SafeRelease(g_lampConstants);
     SafeRelease(g_noiseConstants);
     SafeRelease(g_constants);
     SafeRelease(g_blendState);
     SafeRelease(g_rasteriserState);
     SafeRelease(g_depthState);
+    SafeRelease(g_lampShader);
     SafeRelease(g_zoneShader);
     SafeRelease(g_simpleShader);
     SafeRelease(g_vertexShader);
@@ -133,11 +142,16 @@ bool CreateResources(ID3D11Device* device)
     constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     D3D11_BUFFER_DESC noise = constants;
     noise.ByteWidth = sizeof(NoiseConstants);
+    D3D11_BUFFER_DESC lamps = constants;
+    lamps.ByteWidth = sizeof(LampConstants);
 
     return SUCCEEDED(device->CreateVertexShader(g_mp_fullscreen_vs, sizeof(g_mp_fullscreen_vs), nullptr,
                                                 &g_vertexShader)) &&
            SUCCEEDED(device->CreatePixelShader(g_mp_world_fog, sizeof(g_mp_world_fog), nullptr, &g_simpleShader)) &&
            SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog, sizeof(g_mp_zone_fog), nullptr, &g_zoneShader)) &&
+           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_lamps, sizeof(g_mp_zone_fog_lamps), nullptr,
+                                               &g_lampShader)) &&
+           SUCCEEDED(device->CreateBuffer(&lamps, nullptr, &g_lampConstants)) &&
            SUCCEEDED(device->CreateBlendState(&replace, &g_replaceState)) &&
            SUCCEEDED(device->CreateDepthStencilState(&depth, &g_depthState)) &&
            SUCCEEDED(device->CreateRasterizerState(&rasteriser, &g_rasteriserState)) &&
@@ -381,6 +395,16 @@ void ReportCost()
     VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds, measured);
 }
 
+void NoteLamps(bool lit)
+{
+    if (lit != g_lampsLit)
+    {
+        ReportCost();
+        VF_LOG_INFO("mop: %s", lit ? "lamps now glow in the fog" : "no lamp glows in the fog any more");
+        g_lampsLit = lit;
+    }
+}
+
 void NoteLiquid(const SkyState& sky)
 {
     const int type = sky.liquid == CameraLiquid::None ? 0 : sky.liquidType;
@@ -414,6 +438,11 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F8, g_lampKeyHeld))
+    {
+        g_lampsShown = !g_lampsShown;
+        VF_LOG_INFO("mop: lamp glow switched %s with Ctrl+F8", g_lampsShown ? "on" : "off");
+    }
     if (PressedWithControl(window, VK_F9, g_stormKeyHeld))
     {
         ReportCost();
@@ -527,8 +556,13 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     NoiseConstants noise = {};
     std::memcpy(noise.patches, zone.patches, sizeof(noise.patches));
     std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));
+    LampConstants lamps = {};
+    const bool lampsLit =
+        authored && g_lampsShown && GatherLamps(frame, moment.seconds, zone.lamps, lamps) > 0;
+    NoteLamps(lampsLit);
     if (!Upload(context, g_constants, &constants, sizeof(constants)) ||
-        !Upload(context, g_noiseConstants, &noise, sizeof(noise)))
+        !Upload(context, g_noiseConstants, &noise, sizeof(noise)) ||
+        !Upload(context, g_lampConstants, &lamps, sizeof(lamps)))
     {
         return;
     }
@@ -542,7 +576,8 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     ID3D11ShaderResourceView* resources[kFogResources] = {depth->view, authored ? g_sceneCopyView : nullptr,
                                                           g_noise.patches, g_noise.banks};
     ID3D11ShaderResourceView* const noResources[kFogResources] = {};
-    ID3D11Buffer* const buffers[2] = {g_constants, g_noiseConstants};
+    ID3D11Buffer* const buffers[kSavedPixelConstantSlots] = {g_constants, g_noiseConstants, g_lampConstants};
+    ID3D11PixelShader* const zoneShader = lampsLit ? g_lampShader : g_zoneShader;
 
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
@@ -553,11 +588,11 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->IASetIndexBuffer(nullptr, DXGI_FORMAT_UNKNOWN, 0);
     context->VSSetShader(g_vertexShader, nullptr, 0);
-    context->PSSetShader(authored ? g_zoneShader : g_simpleShader, nullptr, 0);
+    context->PSSetShader(authored ? zoneShader : g_simpleShader, nullptr, 0);
     context->GSSetShader(nullptr, nullptr, 0);
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
-    context->PSSetConstantBuffers(0, 2, buffers);
+    context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     context->PSSetShaderResources(0, kFogResources, resources);
     context->PSSetSamplers(0, 1, &g_noise.wrap);
     BeginFogTimer(context);

@@ -33,6 +33,7 @@ function(mop_shader name source profile)
         COMMAND "${FXC}" /nologo /O3 /T ${profile} /E main /Vn g_${name} ${ARGN}
                 /Fh ${out} ${SHADER_DIR}/${source}
         DEPENDS ${SHADER_DIR}/${source} ${SHADER_DIR}/mp_fog_frame.hlsli ${SHADER_DIR}/mp_fog_noise.hlsli
+                ${SHADER_DIR}/mp_fog_lamps.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -41,7 +42,8 @@ endfunction()
 mop_shader(mp_fullscreen_vs mp_fullscreen_vs.hlsl vs_5_0)
 mop_shader(mp_stage_one mp_stage_one.hlsl ps_5_0)
 mop_shader(mp_world_fog mp_world_fog.hlsl ps_5_0)
-mop_shader(mp_zone_fog mp_zone_fog.hlsl ps_5_0)
+mop_shader(mp_zone_fog mp_zone_fog.hlsl ps_5_0 /DLAMPS=0)
+mop_shader(mp_zone_fog_lamps mp_zone_fog.hlsl ps_5_0 /DLAMPS=1)
 mop_shader(mp_world_grid mp_world_grid.hlsl ps_5_0)
 mop_shader(mp_depth_view mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=1)
 mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
@@ -66,10 +68,13 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/ground_level.cpp
     ${REPO_ROOT}/src/mop/scene_copy.cpp
     ${REPO_ROOT}/src/mop/world_state.cpp
+    ${REPO_ROOT}/src/mop/world_lamps.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/fog_timer.cpp
     ${REPO_ROOT}/src/mop/input_watch.cpp
     ${REPO_ROOT}/src/mop/noise_textures.cpp
+    ${REPO_ROOT}/src/engine_lights.cpp
+    ${REPO_ROOT}/src/local_light_stabiliser.cpp
     ${REPO_ROOT}/src/fog_data.cpp
     ${REPO_ROOT}/src/zone_halo.cpp
     ${REPO_ROOT}/src/noise_volume.cpp

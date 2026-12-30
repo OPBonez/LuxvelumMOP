@@ -25,6 +25,11 @@ constexpr uintptr_t kInWorldRva = 0x014A2076;
 constexpr uintptr_t kZoneIdRva = 0x014A214C;
 constexpr uintptr_t kMapIdRva = 0x014A21E0;
 
+constexpr uintptr_t kWorldRva = 0x01573150;
+constexpr uintptr_t kWorldModelScene = 0x30;
+constexpr uintptr_t kSceneLampBuckets = 0x80;
+constexpr unsigned kSceneLampBucketCount = 1024;
+
 constexpr uintptr_t kSkyRva = 0x0164C0D8;
 constexpr uintptr_t kSkyDayFraction = 0x10;
 constexpr uintptr_t kSkyCentre = 0x18;

@@ -608,6 +608,41 @@ At 5.7 yards the mean of the picture went from 30.7 47.9 30.1 to 45.7 96.8 117.7
 against 3.5 to 4.7 ms in the storm fog above the water. The client's own camera agreed in all 12475 frames compared.
 The same run was the first with the client's own storm: it read .45 on entering the world and 1.00 ten seconds later.
 
+## Lamps
+
+The client keeps its lamps as 3.3.5a does, found from the name `M2Light.cpp`. `0x171C20` registers a light: it hangs a
+point light in a table of 32 by 32 cells of the world, each a list, and any other light in one list of its own. On
+3.3.5a the table has 64 by 64 cells.
+
+| Offset in a light | Holds | Evidence |
+|---|---|---|
+| `0x00` | its model scene | `0x171C33` |
+| `0x08` | stamp of the frame its model was last drawn in | `0x185DFF`, from the scene's `0x68` |
+| `0x0C` | type, 1 for a point light | `0x171C3F` |
+| `0x10` | position in the world | set by `0x171FF0`, handed out by `0x171E40` |
+| `0x40` | colour | handed out by `0x171E40`, uploaded unchanged by `0x172130` |
+| `0x58` | falloff: constant, linear, quadratic | the same two; `0x171F10` starts them at 0, .7 and .03 |
+| `0x64` | on or off | `0x1720D0`, which also takes the light in and out of the table |
+| `0x68`, `0x70` | the link that leads to it, the next light | `0x171D1E` to `0x171D37` |
+
+The table hangs at `0x80` of the scene. The world's scene is at `0x30` of the object `0x1573150` points to;
+`0x9B8880` returns just that. The light query `0x1733C0` switches off a light whose stamp is old (`0x173581`), so a lamp
+leaves the table once its model is no longer drawn. The 3.3.5a build can keep such lamps (`LightStay`); this port does not.
+
+`mop::GatherLamps` walks the table each frame, checks every link both ways, and hands the lamps to the original's own
+code, `engine_lights` and `local_light_stabiliser`, which ranks them, merges twins, keeps eight and fades changes over
+a second. To compile for 64 bits, the 3.3.5a light's three pointers are now declared as the 32-bit numbers they are.
+
+The shader differs from the original's. The march stores the fog's density at each of its steps, seen through the fog before
+it, and each lamp then takes six samples along its stretch of the ray: four before the point nearest to the lamp and
+two behind it, spaced by the inverse hyperbolic sine, which suits a light that falls off with distance. Calculated on
+30 December 2026 for 400 random views against 6000 samples, in steps of 255 on the screen: .04 in the middle case,
+.75 at the 95th percentile, 1.9 at worst, in fog from .0005 to .016 per yard. Eight samples spaced by angle gave 3.0 and 7.7.
+
+Lamps do not glow under water or in the simple fog. Without a lamp in view the shader without lamps draws.
+
+Not yet seen in the game.
+
 ## Drifting fog
 
 Two kinds, both from the 3.3.5a build and with its volumes: banks where the fog data carries noise, and small patches

@@ -22,6 +22,7 @@ constexpr float kDefaultGroundFog = 0.6f;
 constexpr int kHazeLayer = 0;
 constexpr int kFarLayer = 1;
 constexpr float kMostG = 0.99f;
+constexpr float kLeastLampDensity = 0.05f;
 constexpr float kMostNormalisedG = 0.95f;
 constexpr float kFourPi = 12.5663706f;
 constexpr float kSunRises = 0.2013889f;
@@ -49,6 +50,7 @@ struct Region
     const char* name;
     float density;
     float skyColour;
+    float lamps;
 };
 
 struct BankDrift
@@ -95,15 +97,17 @@ Region RegionAt(int mapId, const float* camera)
 {
     if (mapId == kNorthrendMap)
     {
-        return {"Northrend", g_settings.northrendDensity, g_settings.northrendSkyColour};
+        return {"Northrend", g_settings.northrendDensity, g_settings.northrendSkyColour, g_settings.northrendLamps};
     }
     if (mapId == kOutlandMap)
     {
         return camera[1] < kOutlandLeastY
-                   ? Region{"starting zones", g_settings.startingZoneDensity, g_settings.startingZoneSkyColour}
-                   : Region{"Outland", g_settings.outlandDensity, g_settings.outlandSkyColour};
+                   ? Region{"starting zones", g_settings.startingZoneDensity, g_settings.startingZoneSkyColour,
+                            g_settings.startingZoneLamps}
+                   : Region{"Outland", g_settings.outlandDensity, g_settings.outlandSkyColour,
+                            g_settings.outlandLamps};
     }
-    return {"Azeroth", g_settings.azerothDensity, g_settings.azerothSkyColour};
+    return {"Azeroth", g_settings.azerothDensity, g_settings.azerothSkyColour, g_settings.azerothLamps};
 }
 
 float LayerSetting(int layer)
@@ -459,6 +463,13 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
     if (found)
     {
         const bool banks = g_settings.banks && moment.noiseReady && !inWater;
+        if (g_settings.lamps && !inWater)
+        {
+            fog.lamps.intensity = std::max(g_settings.lampIntensity, 0.0f);
+            fog.lamps.reach = std::max(region.lamps, 0.0f);
+            fog.lamps.gain = fog.lamps.reach / std::max(region.density, kLeastLampDensity);
+            fog.lamps.phase = g_settings.lampPhase;
+        }
         if (!inWater)
         {
             AdvanceDrift(authored, inputs.camera, moment.seconds);

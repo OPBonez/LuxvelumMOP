@@ -25,6 +25,7 @@ AREA_ID_RVA = 0x014A2150
 MAP_ID_RVA = 0x014A21E0
 SKY_RVA = 0x0164C0D8
 IN_WORLD_RVA = 0x014A2076
+WORLD_RVA = 0x01573150
 SUN_SHOWS_RVA = 0x00EB8D08
 SUN_HIDES_RVA = 0x01046A40
 STORM_SCALE_RVA = 0x00E9F0F4
@@ -69,6 +70,17 @@ GUARDS = [
     ("the indoor blend asks for a room", 0x00CAC576, bytes.fromhex("80BBA801000000")),
     ("the indoor blend is full 25 yards inside", INDOOR_SCALE_RVA, bytes.fromhex("0AD7233D")),
     ("rooms open to the sky do not count", 0x009E3E32, bytes.fromhex("F6407848")),
+    ("the world's model scene is returned from 0x30", 0x009B888C, bytes.fromhex("488B4030")),
+    ("a light's scene is its first field", 0x00171C33, bytes.fromhex("488B09")),
+    ("a point light has type 1 at 0xC", 0x00171C3F, bytes.fromhex("837B0C01")),
+    ("a light is on at 0x64", 0x00171C26, bytes.fromhex("83796400")),
+    ("the light table hangs at 0x80", 0x00171D13, bytes.fromhex("488B8880000000")),
+    ("the light table is 0x2000 bytes", 0x00171C63, bytes.fromhex("B900200000")),
+    ("a light's position is read at 0x10", 0x00171E58, bytes.fromhex("418B4010")),
+    ("a light's colour is read at 0x40", 0x00171E6F, bytes.fromhex("418B4040")),
+    ("a light's falloff is read at 0x58", 0x00171E8B, bytes.fromhex("418B4058")),
+    ("the link before a light is kept at 0x68", 0x00171D22, bytes.fromhex("4C894368")),
+    ("the next light is kept at 0x70", 0x00171D1E, bytes.fromhex("488D4B70")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -82,6 +94,7 @@ RIP_TARGETS = [
     ("the zone id is written", 0x007CCF5A, 6, ZONE_ID_RVA),
     ("the area id is written", 0x007CCF60, 6, AREA_ID_RVA),
     ("the zone id is returned", 0x007CCF0F, 6, ZONE_ID_RVA),
+    ("the world is read for its model scene", 0x009B8880, 7, WORLD_RVA),
     ("the sky holder is returned", 0x00CA81F0, 7, SKY_RVA),
     ("the sky holder is cleared", 0x00CA93DE, 7, SKY_RVA),
     ("the storm scale is applied", 0x00CAF0A7, 8, STORM_SCALE_RVA),

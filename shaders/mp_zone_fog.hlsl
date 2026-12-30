@@ -1,5 +1,6 @@
 #include "mp_fog_frame.hlsli"
 #include "mp_fog_noise.hlsli"
+#include "mp_fog_lamps.hlsli"
 
 Texture2D<float4> SceneBeforeFog : register(t1);
 
@@ -7,6 +8,7 @@ static const float kSkyLeastDepth = 0.99903;
 static const float kHorizonStart = 0.85;
 static const float kHighlightKnee = 0.8;
 static const float kLeastSurfaceRise = 0.02;
+static const bool kLampsShine = LAMPS;
 static const float kLeastNoisyLight = 1.0 / 32768.0;
 
 struct ZoneLayer
@@ -87,8 +89,13 @@ float HeightProfile(ZoneLayer layer, float height)
            saturate(exp((height - layer.lowerHeight) * layer.lowerFalloff));
 }
 
-float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direction, float rise, float travelled)
+float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direction, float rise, float travelled,
+             out float haze[kMostSteps])
 {
+    [unroll] for (int empty = 0; empty < kMostSteps; ++empty)
+    {
+        haze[empty] = 0.0;
+    }
     float brightest = 1.0;
     [unroll] for (int each = 0; each < kMostLayers; ++each)
     {
@@ -104,6 +111,7 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
         float stepEnd = travelled * to * to;
         float3 stepRadiance = 0.0;
         float stepDepth = 0.0;
+        float lampDepth = 0.0;
         float stepLength = stepEnd - stepStart;
         float3 position = cameraPosition.xyz + direction * (stepStart + stepLength * 0.5);
         float patchDensity = 1.0;
@@ -113,11 +121,14 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
             ZoneLayer layer = LoadLayer(index);
             float begin = max(stepStart, layer.start);
             float length = max(stepEnd - begin, 0.0);
-            [branch] if (length > 0.0)
+            float lampLength = kLampsShine ? max(stepEnd - max(stepStart, LampLayerStart(layer.start)), 0.0) : 0.0;
+            float shown = length > 0.0 ? length : lampLength;
+            [branch] if (shown > 0.0)
             {
-                float middle = begin + length * 0.5;
-                float depth = density[index] * length * DistanceCurve(layer, middle) *
-                              HeightProfile(layer, cameraPosition.z + rise * middle);
+                float middle = stepEnd - shown * 0.5;
+                float perYard = density[index] * DistanceCurve(layer, middle) *
+                                HeightProfile(layer, cameraPosition.z + rise * middle);
+                float depth = perYard * shown;
                 bool noiseShows = depth * transmittance * brightest > kLeastNoisyLight;
                 [branch] if (noiseShows && !patchesKnown && BankPresence(index) < 1.0)
                 {
@@ -125,13 +136,19 @@ float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direct
                     patchesKnown = true;
                 }
                 float bank = BankDensity(index, position, stepLength, noiseShows);
-                depth *= bank * lerp(patchDensity, 1.0, BankPresence(index));
+                perYard *= bank * lerp(patchDensity, 1.0, BankPresence(index));
+                depth = perYard * length;
+                lampDepth += perYard * lampLength;
                 stepRadiance += (glow[index] + lerp(BankFade(index), layer.emissive, bank)) * depth;
                 stepDepth += depth;
             }
         }
         float opacity = stepDepth < 1.0e-3 ? stepDepth * (1.0 - 0.5 * stepDepth) : 1.0 - exp(-stepDepth);
         radiance += transmittance * stepRadiance * (opacity / max(stepDepth, 1.0e-9));
+        if (kLampsShine)
+        {
+            haze[step] = transmittance * sqrt(1.0 - opacity) * lampDepth / max(stepLength, 1.0e-6);
+        }
         transmittance *= 1.0 - opacity;
     }
     return float4(radiance, 1.0 - transmittance);
@@ -179,7 +196,12 @@ float4 main(Vertex vertex) : SV_Target
         density[index] = layer.density * (sky ? exp(-upward * layer.skyFalloff) : 1.0);
     }
 
-    float4 fog = March(glow, density, direction, rise, travelled);
+    float haze[kMostSteps];
+    float4 fog = March(glow, density, direction, rise, travelled, haze);
+    if (kLampsShine)
+    {
+        fog.rgb += LampGlow(haze, direction, max(travelled, 1.0e-3), Steps());
+    }
     float3 scene = pow(abs(SceneBeforeFog.Load(texel).rgb), 2.2);
     float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));
     float3 colour = pow(max(lit, 0.0), 1.0 / 2.2);
