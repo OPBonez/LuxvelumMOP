@@ -38,6 +38,11 @@ OPEN_ARCHIVE_RVA = 0x0001C3F0
 ARCHIVE_FLAGS_RVA = 0x0118100C
 ARCHIVE_COUNT_RVA = 0x01273528
 LIGHT_TABLE_ROWS_RVA = 0x0135E798
+GRAPHICS_DEVICE_RVA = 0x01298218
+WATER_FOG_SHADER_RVA = 0x0136A9F0
+WATER_BELOW_SHADER_RVA = 0x0136A9F8
+WATER_ABOVE_SHADER_RVA = 0x0136AA00
+WATER_VERTEX_SHADER_RVA = 0x0136AA08
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -93,6 +98,14 @@ GUARDS = [
     ("the link before a light is kept at 0x68", 0x00171D22, bytes.fromhex("4C894368")),
     ("the next light is kept at 0x70", 0x00171D1E, bytes.fromhex("488D4B70")),
     ("an archive is opened", OPEN_ARCHIVE_RVA, bytes.fromhex("48895C240848896C2410565741544881EC30040000")),
+    ("the graphics states hang at 0x27F8", 0x00133C84, bytes.fromhex("4C8B91F8270000")),
+    ("a graphics state is three words", 0x00133C8E, bytes.fromhex("4C8D0C40")),
+    ("the pixel shader is the last state, 0x51", 0x00133C92, bytes.fromhex("83FA51")),
+    ("the pixel shader is set from its first field", 0x00130DB3, bytes.fromhex("488B13")),
+    ("the pixel shader is set through slot 9", 0x00130DBF, bytes.fromhex("FF5048")),
+    ("the variants are counted at 0x58", 0x001187D9, bytes.fromhex("3B7B58")),
+    ("a shader is 0x38 bytes", 0x001187C9, bytes.fromhex("486BD238")),
+    ("the variants hang at 0x60", 0x001187CD, bytes.fromhex("48035360")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -121,6 +134,11 @@ RIP_TARGETS = [
     ("an update archive is opened", 0x00005148, 5, OPEN_ARCHIVE_RVA),
     ("the archive count is kept", 0x000099E5, 6, ARCHIVE_COUNT_RVA),
     ("the light table's rows are counted", 0x00CB1C15, 6, LIGHT_TABLE_ROWS_RVA),
+    ("the graphics device is read for the water", 0x00574728, 7, GRAPHICS_DEVICE_RVA),
+    ("the water's vertex shader is kept", 0x0057475C, 7, WATER_VERTEX_SHADER_RVA),
+    ("the shader for water from above is kept", 0x0057477B, 7, WATER_ABOVE_SHADER_RVA),
+    ("the shader for water from below is kept", 0x0057479A, 7, WATER_BELOW_SHADER_RVA),
+    ("the shader for water in the fog is kept", 0x005747A6, 7, WATER_FOG_SHADER_RVA),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 

@@ -639,6 +639,56 @@ At 5.7 yards the mean of the picture went from 30.7 47.9 30.1 to 45.7 96.8 117.7
 against 3.5 to 4.7 ms in the storm fog above the water. The client's own camera agreed in all 12475 frames compared.
 The same run was the first with the client's own storm: it read .45 on entering the world and 1.00 ten seconds later.
 
+## The water's surface
+
+All of this is read from the program file and from the shaders in the client's archives; what the game logs is not in yet.
+
+**Where it is drawn.** `0xDF8F70` draws the liquids, from two queues at `0x166F128` and `0x166F130`; the world calls it from
+`0xA0C960`, `0xA0CA2B` and `0xA0CFE0`. Lava and slime have shaders of their own. The water's are loaded at `0x574710` by the water detail
+(`0x567320`) and kept as
+
+| Kept at | Shader | Variants |
+|---|---|---|
+| `0x136AA08` | vertex, `ProcWater` | 12 |
+| `0x136AA00` | pixel, `ProcWaterAbove` | 18 |
+| `0x136A9F8` | pixel, `ProcWaterBelow`, with the camera under water | 27 |
+| `0x136A9F0` | pixel, `ProcWaterAboveFog` | 3 |
+
+With a lower detail `MediumWater`, `MediumWaterBelow` and `Water` take their places. A loaded shader has its variants at `0x60`, `0x38`
+bytes each, and their number at `0x58`. A variant's first field is the Direct3D shader.
+
+**How a draw is recognised.** The graphics device is at `0x1298218`, its states at `0x27F8` in it, `0x18` bytes each, and state `0x51` is
+the pixel shader. `0x130D70` hands it to `PSSetShader`, slot 9, which the runtime does not rewrite. `mop::WaterShaderInUse` compares
+the state's address with the ranges above, which also gives the variant. Just before a draw the client writes all changed states
+(`0x133DC0`) and then calls `IASetPrimitiveTopology`, so the survey reads the finished state there.
+
+**What the shaders are given**, from `ProcWaterAbove` for `ps_5_0`:
+
+| Input | What it is |
+|---|---|
+| texture 0 | the scene under the water |
+| texture 1 | a sky or blurred scene, for reflections of no detail |
+| texture 2 | the water's colour by depth |
+| texture 3 | the mirrored scene |
+| textures 4 and 8 | the client's ripples |
+| texture 5 | the waves' slopes |
+| texture 6 | the ground's distance along the view |
+| texture 7 | foam |
+| `TEXCOORD4`, `TEXCOORD5` | the place from the camera in yards, the surface's normal |
+| `TEXCOORD6` | the place on the screen before division |
+| constants 0, 1, 3, 4 | fog colour, direction to the light, its colour, the glint's colour and sharpness |
+| constants 5 to 8 | the view matrix, whose third column gives the distance along the view |
+| constants 13 to 16 | from the place to the screen |
+| constant 26 | from the screen to the textures' coordinates |
+
+So the port does not draw a full-screen pass over the water, as the 3.3.5a build must. It puts a shader of its own in place of the
+client's, while the client draws. The vertex shader has three output layouts, which differ only in the fog, one ripple input and the colour;
+`WaterVertex` in `mp_water_client.hlsli` holds the part they share, and its registers were compared with all 12 variants.
+
+`water_surface` counts the draws and Ctrl+F12 paints the water by its depth: yellow to 2 yards, green to 8, light blue to 25 and dark blue
+beyond, with a line at each yard; from below the colours are reddish, and `ProcWaterAboveFog` is violet. `water_survey` logs the
+targets, blending, textures and constants of each variant at most three times.
+
 ## Lamps
 
 The client keeps its lamps as 3.3.5a does, found from the name `M2Light.cpp`. `0x171C20` registers a light: it hangs a
@@ -1159,7 +1209,7 @@ against what the player is doing, not trusted because the disassembly looks righ
 
 ## Verifying these addresses
 
-`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 53 byte guards, 21
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 62 byte guards, 30
 RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
 `Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
 against the owner's client before trusting a build, and after any client patch.

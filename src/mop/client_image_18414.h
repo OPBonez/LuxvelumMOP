@@ -54,6 +54,17 @@ constexpr uintptr_t kSkyGlow = 0x208;
 constexpr uintptr_t kSkySun = 0x6B8;
 constexpr uintptr_t kSkyMoon = 0x6E0;
 
+constexpr uintptr_t kGraphicsDeviceRva = 0x01298218;
+constexpr uintptr_t kDeviceStates = 0x27F8;
+constexpr uintptr_t kDeviceStateSize = 0x18;
+constexpr uintptr_t kPixelShaderState = 0x51;
+constexpr uintptr_t kWaterFogShaderRva = 0x0136A9F0;
+constexpr uintptr_t kWaterBelowShaderRva = 0x0136A9F8;
+constexpr uintptr_t kWaterAboveShaderRva = 0x0136AA00;
+constexpr uintptr_t kEffectVariantCount = 0x58;
+constexpr uintptr_t kEffectVariants = 0x60;
+constexpr uintptr_t kShaderSize = 0x38;
+
 class ClientImage18414
 {
 public:

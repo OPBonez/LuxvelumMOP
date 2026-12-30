@@ -152,9 +152,19 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`
 - [ ] **Test:** distance haze and ground mist in Elwynn and in the Jade Forest, day and night
 
+### Water surface
+
+- [x] The client's water draws and the inputs of its shaders found in the program file
+- [x] The water recognised by its shader, with a test view on Ctrl+F12 and a survey in the log
+- [ ] **Test:** the test view covers all water and nothing else, and its bands follow the shore
+- [ ] Colour and clearness by depth, from Forever's water types
+- [ ] Waves, light glint and reflections
+- [ ] Foam and ripples
+- [ ] Water types of the zones, and the rivers' flow
+
 ### Later stages
 
-PBR water, grass wind and the ImGui overlay — each only after the fog
+Grass wind and the ImGui overlay — each only after the fog
 stands. Several may be dropped: the owner's client already runs MoP's own sun shafts (`sunShafts "2"`) and water
 (`waterDetail "3"`), which the 3.3.5a client did not have.
 

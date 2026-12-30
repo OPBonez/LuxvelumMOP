@@ -11,6 +11,7 @@
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "vtable_hook.h"
+#include "water_surface.h"
 #include "../log.h"
 
 namespace mop
@@ -82,6 +83,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         InstallConstantScan(g_target.context);
         InstallDepthSelection(g_target.context);
         InstallSceneCopy(g_target.context);
+        InstallWaterSurface(g_target.context);
         device->Release();
     }
 
@@ -106,6 +108,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
 
     FinishDepthFrame(g_target.context);
     FinishSceneCopyFrame(g_target.context);
+    FinishWaterFrame(g_target.context);
     SuspendDepthSelection(true);
     if (WorldFogEnabled())
     {

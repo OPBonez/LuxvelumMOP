@@ -14,6 +14,7 @@
 #include "world_grade.h"
 #include "world_lamps.h"
 #include "world_state.h"
+#include "water_surface.h"
 #include "zone_fog.h"
 #include "../log.h"
 
@@ -46,6 +47,7 @@ static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resource
 
 WorldFogSettings g_settings;
 bool g_shown = true;
+bool g_waterKeyHeld = false;
 bool g_keyHeld = false;
 bool g_zoneShown = true;
 bool g_zoneKeyHeld = false;
@@ -485,6 +487,10 @@ void PollToggle(HWND window)
     {
         g_shown = !g_shown;
         VF_LOG_INFO("mop: fog switched %s with Ctrl+F11", g_shown ? "on" : "off");
+    }
+    if (PressedWithControl(window, VK_F12, g_waterKeyHeld))
+    {
+        SwitchWaterView();
     }
 }
 }
