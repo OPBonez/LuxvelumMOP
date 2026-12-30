@@ -5,6 +5,7 @@
 namespace mop
 {
 constexpr UINT kSavedShaderResourceSlots = 4;
+constexpr UINT kSavedPixelConstantSlots = 2;
 
 struct PipelineState
 {
@@ -26,7 +27,7 @@ struct PipelineState
     ID3D11HullShader* hullShader = nullptr;
     ID3D11DomainShader* domainShader = nullptr;
     ID3D11Buffer* vertexConstants[1] = {};
-    ID3D11Buffer* pixelConstants[1] = {};
+    ID3D11Buffer* pixelConstants[kSavedPixelConstantSlots] = {};
     ID3D11ShaderResourceView* pixelResources[kSavedShaderResourceSlots] = {};
     ID3D11SamplerState* pixelSamplers[1] = {};
     ID3D11InputLayout* inputLayout = nullptr;

@@ -40,6 +40,9 @@ constexpr int kNorthrendMap = 571;
 constexpr float kOutlandLeastY = -2550.0f;
 constexpr ULONGLONG kLogSpacingMs = 10000;
 constexpr int kOpacitySteps = 16;
+constexpr double kLongestDriftStep = 0.25;
+constexpr float kPatchTexels = 32.0f;
+constexpr float kLeastPatchScale = 0.001f;
 
 struct Region
 {
@@ -48,7 +51,15 @@ struct Region
     float skyColour;
 };
 
+struct BankDrift
+{
+    double phase[2][3];
+    double inverseTile[2];
+};
+
 ZoneFogSettings g_settings;
+BankDrift g_drift[kMostZoneLayers] = {};
+double g_driftSeconds = -1.0;
 ULONGLONG g_nextLog = 0;
 int g_loggedMap = -2;
 int g_loggedZone = -2;
@@ -119,6 +130,69 @@ float NoisePresence(const AuthoredNoise& noise)
     return noise.octaveShare[0] + noise.octaveShare[1] > 0.0f ? std::clamp(noise.presence, 0.0f, 1.0f) : 0.0f;
 }
 
+void AdvanceDrift(const AuthoredFog& authored, const float* camera, double seconds)
+{
+    const double elapsed = g_driftSeconds < 0.0 ? 0.0 : std::clamp(seconds - g_driftSeconds, 0.0, kLongestDriftStep);
+    g_driftSeconds = seconds;
+    for (int layer = 0; layer < kMostZoneLayers; ++layer)
+    {
+        const AuthoredNoise& noise = authored.layers[layer].noise;
+        for (int octave = 0; octave < 2; ++octave)
+        {
+            const bool drawn = layer < authored.layerCount && noise.tileYards[octave] > 0.0f;
+            const double inverseTile = drawn ? 1.0 / noise.tileYards[octave] : 0.0;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                double& phase = g_drift[layer].phase[octave][axis];
+                phase += camera[axis] * (inverseTile - g_drift[layer].inverseTile[octave]) +
+                         noise.velocity[octave][axis] * inverseTile * elapsed;
+                phase -= std::floor(phase);
+            }
+            g_drift[layer].inverseTile[octave] = inverseTile;
+        }
+    }
+}
+
+LayerBanks BanksFrom(const AuthoredNoise& noise, const BankDrift& drift, float ambient)
+{
+    LayerBanks banks = {};
+    banks.presence = NoisePresence(noise);
+    if (banks.presence <= 0.0f)
+    {
+        return banks;
+    }
+    LinearLight(noise.fade, ambient, banks.fade);
+    const float shares = noise.octaveShare[0] + noise.octaveShare[1];
+    for (int octave = 0; octave < 2; ++octave)
+    {
+        if (drift.inverseTile[octave] <= 0.0)
+        {
+            continue;
+        }
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            banks.octaves[octave][axis] = static_cast<float>(drift.phase[octave][axis] / drift.inverseTile[octave]);
+        }
+        banks.octaves[octave][3] = static_cast<float>(drift.inverseTile[octave]);
+        banks.weights[octave] = noise.octaveShare[octave] / shares;
+    }
+    return banks;
+}
+
+float MeanDensity(const LayerBanks& banks)
+{
+    return 1.0f - banks.presence * (1.0f - kNoiseCurveMean);
+}
+
+void PatchesAt(double seconds, float* patches)
+{
+    const float scale = std::max(g_settings.patchScale, kLeastPatchScale);
+    patches[0] = std::clamp(g_settings.patchAmount, 0.0f, 1.0f);
+    patches[1] = scale;
+    patches[2] = static_cast<float>(std::fmod(seconds * g_settings.patchWind, kPatchTexels / scale));
+    patches[3] = 0.0f;
+}
+
 void ApplyMeanNoise(const AuthoredNoise& noise, float ambient, ZoneLayer& layer)
 {
     const float presence = NoisePresence(noise);
@@ -165,7 +239,8 @@ float LightMatch(const AuthoredFog& authored, const SkyState* sky)
 }
 
 ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, float scatter, bool night,
-                    float lightAboveHorizon, float referenceHeight, const float* clientFog, float skyShare)
+                    float lightAboveHorizon, float referenceHeight, const float* clientFog, float skyShare,
+                    bool meanNoise)
 {
     ZoneLayer layer = {};
     const float shadow = authored.shadowed * (1.0f - lightAboveHorizon);
@@ -190,7 +265,10 @@ ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, flo
     TakeClientHue(clientFog, skyShare, layer.emissive);
     TakeClientHue(clientFog, skyShare, shadowEmissive);
     Mix(layer.emissive, shadowEmissive, shadow);
-    ApplyMeanNoise(authored.noise, g_settings.ambient, layer);
+    if (meanNoise)
+    {
+        ApplyMeanNoise(authored.noise, g_settings.ambient, layer);
+    }
 
     const float sunless = std::min(authored.sunless + (night ? 0.0f : authored.sunlessByDay), 1.0f);
     LinearLight(authored.diffuse, 1.0f - sunless, layer.diffuse);
@@ -225,7 +303,7 @@ float LevelOpacity(const ZoneFog& fog, float height, float distance)
                 continue;
             }
             const float travelled = std::clamp((begin + length * 0.5f - layer.start) / fog.maxDistance, 0.0f, 1.0f);
-            opticalDepth += layer.density * length * HeightShare(layer, height) *
+            opticalDepth += layer.density * MeanDensity(fog.banks[index]) * length * HeightShare(layer, height) *
                             (1.0f + layer.strength * std::pow(travelled, layer.exponent));
         }
     }
@@ -294,6 +372,15 @@ void Report(const WorldState& world, const SkyState* sky, const FrameInputs& inp
                     index, layer.start, layer.density, layer.strength, layer.exponent, layer.g, layer.diffuse[0],
                     layer.diffuse[1], layer.diffuse[2], layer.emissive[0], layer.emissive[1], layer.emissive[2],
                     layer.upperHeight, layer.upperFalloff, layer.lowerHeight, layer.lowerFalloff);
+        const LayerBanks& banks = fog.banks[index];
+        if (banks.presence > 0.0f)
+        {
+            VF_LOG_INFO("mop:   layer %d drifts in banks: presence %.2f, tiles %.0f/%.0f yd, offsets %.1f %.1f %.1f and "
+                        "%.1f %.1f %.1f",
+                        index, banks.presence, 1.0f / std::max(banks.octaves[0][3], 1.0e-6f),
+                        1.0f / std::max(banks.octaves[1][3], 1.0e-6f), banks.octaves[0][0], banks.octaves[0][1],
+                        banks.octaves[0][2], banks.octaves[1][0], banks.octaves[1][1], banks.octaves[1][2]);
+        }
     }
 }
 }
@@ -312,15 +399,10 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
     VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
 }
 
-bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, bool glowFollows, const float* clientFogColour,
-                    float farClip, ZoneFog& fog)
+bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog)
 {
     fog = {};
-    WorldState world;
-    if (!g_settings.enabled || !ReadWorldState(world))
-    {
-        return false;
-    }
+    const SkyState* sky = moment.sky;
     LightParamsSelection selection;
     if (sky)
     {
@@ -333,10 +415,16 @@ bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, bool glowFol
     const Region region = RegionAt(world.mapId, inputs.camera);
     const ZoneHalo halo =
         GlobalZoneHalo().Advance(world.zoneId, "", static_cast<double>(GetTickCount64()) / 1000.0);
-    fog.maxDistance = std::max(kMaxDistance, farClip);
-    fog.glow = sky && glowFollows && g_settings.glowCompensation ? sky->glow : 0.0f;
+    fog.maxDistance = std::max(kMaxDistance, moment.farClip);
+    fog.glow = sky && moment.glowFollows && g_settings.glowCompensation ? sky->glow : 0.0f;
+    if (moment.noiseReady)
+    {
+        PatchesAt(moment.seconds, fog.patches);
+    }
     if (found)
     {
+        AdvanceDrift(authored, inputs.camera, moment.seconds);
+        const bool banks = g_settings.banks && moment.noiseReady;
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
         const float scatter = (night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun) *
                               LightMatch(authored, sky);
@@ -344,19 +432,32 @@ bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, bool glowFol
         const float reference =
             std::min(inputs.camera[2], inputs.camera[2] + inputs.view[2][2]) - kReferenceBelowCamera;
         float clientFog[3];
-        LinearLight(clientFogColour, 1.0f, clientFog);
+        LinearLight(moment.clientFogColour, 1.0f, clientFog);
         for (int index = 0; index < std::min(authored.layerCount, kMostZoneLayers); ++index)
         {
             const ZoneLayer layer =
                 LayerFrom(authored.layers[index], index, g_settings.density * region.density * halo.density, scatter,
-                          night, aboveHorizon, reference, clientFog, std::clamp(region.skyColour, 0.0f, 1.0f));
+                          night, aboveHorizon, reference, clientFog, std::clamp(region.skyColour, 0.0f, 1.0f),
+                          g_settings.banks && !banks);
             if (layer.density > 0.0f)
             {
+                if (banks)
+                {
+                    fog.banks[fog.layerCount] =
+                        BanksFrom(authored.layers[index].noise, g_drift[index], g_settings.ambient);
+                }
                 fog.layers[fog.layerCount++] = layer;
             }
         }
     }
     Report(world, sky, inputs, region, authored, halo, found, fog);
     return found;
+}
+
+bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog)
+{
+    fog = {};
+    WorldState world;
+    return g_settings.enabled && ReadWorldState(world) && BuildZoneFog(world, inputs, moment, fog);
 }
 }

@@ -232,6 +232,11 @@ bool CreateDensityNoise(IDirect3DDevice9* device, IDirect3DVolumeTexture9** outp
     return true;
 }
 
+BYTE DensityNoiseTexel(UINT x, UINT y, UINT z)
+{
+    return DensityNoiseValue(x, y, z);
+}
+
 void PrepareAuthoredNoise()
 {
     AuthoredNoiseMips();

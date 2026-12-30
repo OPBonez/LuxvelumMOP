@@ -1,8 +1,8 @@
 #include "mp_fog_frame.hlsli"
+#include "mp_fog_noise.hlsli"
 
 Texture2D<float4> SceneBeforeFog : register(t1);
 
-static const int kSteps = 16;
 static const float kSkyLeastDepth = 0.99903;
 static const float kHorizonStart = 0.85;
 static const float kHighlightKnee = 0.8;
@@ -52,6 +52,11 @@ float MaxDistance()
     return march.y;
 }
 
+int Steps()
+{
+    return (int)march.w;
+}
+
 float ClientGlow()
 {
     return march.z;
@@ -75,18 +80,21 @@ float HeightProfile(ZoneLayer layer, float height)
            saturate(exp((height - layer.lowerHeight) * layer.lowerFalloff));
 }
 
-float4 March(float3 light[kMostLayers], float density[kMostLayers], float rise, float travelled)
+float4 March(float3 glow[kMostLayers], float density[kMostLayers], float3 direction, float rise, float travelled)
 {
     float3 radiance = 0.0;
     float transmittance = 1.0;
-    [loop] for (int step = 0; step < kSteps; ++step)
+    [loop] for (int step = 0; step < Steps(); ++step)
     {
-        float from = (float)step / kSteps;
-        float to = (float)(step + 1) / kSteps;
+        float from = (float)step / Steps();
+        float to = (float)(step + 1) / Steps();
         float stepStart = travelled * from * from;
         float stepEnd = travelled * to * to;
         float3 stepRadiance = 0.0;
         float stepDepth = 0.0;
+        float stepLength = stepEnd - stepStart;
+        float3 position = cameraPosition.xyz + direction * (stepStart + stepLength * 0.5);
+        float patchDensity = PatchDensity(position, stepLength);
         [loop] for (int index = 0; index < LayerCount(); ++index)
         {
             ZoneLayer layer = LoadLayer(index);
@@ -95,7 +103,9 @@ float4 March(float3 light[kMostLayers], float density[kMostLayers], float rise, 
             float middle = begin + length * 0.5;
             float depth = density[index] * length * DistanceCurve(layer, middle) *
                           HeightProfile(layer, cameraPosition.z + rise * middle);
-            stepRadiance += light[index] * depth;
+            float bank = BankDensity(index, position, stepLength);
+            depth *= bank * lerp(patchDensity, 1.0, BankPresence(index));
+            stepRadiance += (glow[index] + lerp(BankFade(index), layer.emissive, bank)) * depth;
             stepDepth += depth;
         }
         float opacity = stepDepth < 1.0e-3 ? stepDepth * (1.0 - 0.5 * stepDepth) : 1.0 - exp(-stepDepth);
@@ -134,16 +144,16 @@ float4 main(Vertex vertex) : SV_Target
     float rise = lerp(direction.z, upward, horizonBlend);
     float cosine = clamp(dot(direction, lightDirection.xyz), -1.0, 1.0);
 
-    float3 light[kMostLayers];
+    float3 glow[kMostLayers];
     float density[kMostLayers];
     [unroll] for (int index = 0; index < kMostLayers; ++index)
     {
         ZoneLayer layer = LoadLayer(index);
-        light[index] = layer.diffuse * Phase(layer.g, cosine) + layer.emissive;
+        glow[index] = layer.diffuse * Phase(layer.g, cosine);
         density[index] = layer.density * (sky ? exp(-upward * layer.skyFalloff) : 1.0);
     }
 
-    float4 fog = March(light, density, rise, travelled);
+    float4 fog = March(glow, density, direction, rise, travelled);
     float3 scene = pow(abs(SceneBeforeFog.Load(texel).rgb), 2.2);
     float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));
     float3 colour = pow(max(lit, 0.0), 1.0 / 2.2);

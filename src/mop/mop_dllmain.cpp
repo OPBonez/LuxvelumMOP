@@ -15,6 +15,7 @@
 #include "zone_fog.h"
 #include "../install_paths.h"
 #include "../log.h"
+#include "../noise_volume.h"
 
 extern "C" __declspec(dllexport) int __cdecl mop_loader_anchor()
 {
@@ -95,6 +96,10 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     mop::ZoneFogSettings fog;
     fog.enabled = GetPrivateProfileIntA("Luxvelum", "ZoneFog", 1, iniPath.c_str()) != 0;
     fog.glowCompensation = GetPrivateProfileIntA("Luxvelum", "GlowCompensation", 1, iniPath.c_str()) != 0;
+    fog.banks = GetPrivateProfileIntA("Luxvelum", "ClassicNoise", 0, iniPath.c_str()) != 0;
+    fog.patchAmount = ProfileFloat(iniPath, "NoiseAmount", fog.patchAmount);
+    fog.patchScale = ProfileFloat(iniPath, "NoiseScale", fog.patchScale);
+    fog.patchWind = ProfileFloat(iniPath, "NoiseWindSpeed", fog.patchWind);
     fog.density = ProfileFloat(iniPath, "Density", fog.density);
     fog.haze = ProfileFloat(iniPath, "Haze", fog.haze);
     fog.groundFog = ProfileFloat(iniPath, "GroundFog", fog.groundFog);
@@ -116,6 +121,7 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
+    PrepareAuthoredNoise();
     return 0;
 }
 

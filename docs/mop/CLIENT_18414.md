@@ -532,6 +532,29 @@ In Elwynn it gives .75 at 16:00 and 1.00 at midnight, as 3.3.5a does.
 degrees below the sun. Both have the same bearing. The fog now takes the drawn body, as the 3.3.5a build does, and the
 light only when the sky cannot be read.
 
+## Drifting fog
+
+Two kinds, both from the 3.3.5a build and with its volumes: banks where the fog data carries noise, and small patches
+in every other layer (`NoiseAmount`). The 3.3.5a build jitters its samples and averages them over frames. This port has
+no such history, so each step samples the mip level whose texel covers half the step, for the patches as well.
+
+Calculated on 30 December 2026 from the volumes and the curve, 60 directions per distance, against a march of 192
+steps, for the owner's settings in Elwynn. Values are of 255 on the screen:
+
+| Fog | Distance | Spread of the pattern | Error at 16 steps | Error at 32 steps |
+|---|---|---|---|---|
+| clear, patches of 3 yards | 120 yd | .47 | .30 | .21 |
+| storm, banks | 120 yd | 6.2 | 2.4 | .9 |
+| storm, banks | 350 yd | 6.1 | 4.2 | 2.1 |
+
+So the patches cannot be seen at these settings, and the banks can. The march takes 32 steps where a layer has banks
+and 16 elsewhere. Of 211 lights on the two old continents 14 have banks in clear weather, ten of them at the
+coordinates of the Plaguelands, and 85 in storms.
+
+A program that drew the shader into a picture offline was removed from the disk within seconds of being built, most
+likely by the antivirus. It was not rebuilt, and is not part of the project. The shader has therefore not been seen
+at work outside the game.
+
 ## Stage 3 reconnaissance — the frame inputs
 
 The fog needs more than geometry, and the two kinds of input come from different places.

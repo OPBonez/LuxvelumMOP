@@ -1,10 +1,12 @@
 #include "world_fog_pass.h"
 
 #include "depth_selection.h"
+#include "fog_constants.h"
 #include "fog_timer.h"
 #include "frame_inputs.h"
 #include "ground_level.h"
 #include "input_watch.h"
+#include "noise_textures.h"
 #include "pipeline_state.h"
 #include "scene_copy.h"
 #include "world_state.h"
@@ -27,28 +29,18 @@ constexpr unsigned kFallbackFrames = 60;
 constexpr float kLongestStep = 0.25f;
 constexpr unsigned kTallyFrames = 1800;
 constexpr float kColourSettleSeconds = 0.5f;
-
-struct FogConstants
-{
-    float right[4];
-    float up[4];
-    float forward[4];
-    float camera[4];
-    float projection[4];
-    float light[4];
-    float colour[4];
-    float screen[4];
-    float layers[4];
-    float ground[4];
-    float march[4];
-    ZoneLayer zoneLayers[kMostZoneLayers];
-};
+constexpr float kEvenSteps = 16.0f;
+constexpr float kBankSteps = 32.0f;
+constexpr UINT kFogResources = 4;
+static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resources in these slots are put back");
 
 WorldFogSettings g_settings;
 bool g_shown = true;
 bool g_keyHeld = false;
 bool g_zoneShown = true;
 bool g_zoneKeyHeld = false;
+bool g_stormShown = false;
+bool g_stormKeyHeld = false;
 bool g_failed = false;
 bool g_drawn = false;
 bool g_reportedScene = false;
@@ -72,6 +64,10 @@ ID3D11Texture2D* g_sceneCopy = nullptr;
 ID3D11ShaderResourceView* g_sceneCopyView = nullptr;
 bool g_reportedNoCopy = false;
 ID3D11Buffer* g_constants = nullptr;
+ID3D11Buffer* g_noiseConstants = nullptr;
+NoiseTextures g_noise;
+bool g_noiseReady = false;
+bool g_noiseTried = false;
 
 template <typename T>
 void SafeRelease(T*& object)
@@ -94,6 +90,9 @@ void ReleaseResources()
     ReleaseFogTimer();
     ReleaseSceneTexture();
     SafeRelease(g_replaceState);
+    ReleaseNoiseTextures(g_noise);
+    g_noiseReady = false;
+    SafeRelease(g_noiseConstants);
     SafeRelease(g_constants);
     SafeRelease(g_blendState);
     SafeRelease(g_rasteriserState);
@@ -127,6 +126,8 @@ bool CreateResources(ID3D11Device* device)
     constants.Usage = D3D11_USAGE_DYNAMIC;
     constants.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    D3D11_BUFFER_DESC noise = constants;
+    noise.ByteWidth = sizeof(NoiseConstants);
 
     return SUCCEEDED(device->CreateVertexShader(g_mp_fullscreen_vs, sizeof(g_mp_fullscreen_vs), nullptr,
                                                 &g_vertexShader)) &&
@@ -136,7 +137,8 @@ bool CreateResources(ID3D11Device* device)
            SUCCEEDED(device->CreateDepthStencilState(&depth, &g_depthState)) &&
            SUCCEEDED(device->CreateRasterizerState(&rasteriser, &g_rasteriserState)) &&
            SUCCEEDED(device->CreateBlendState(&blend, &g_blendState)) &&
-           SUCCEEDED(device->CreateBuffer(&constants, nullptr, &g_constants));
+           SUCCEEDED(device->CreateBuffer(&constants, nullptr, &g_constants)) &&
+           SUCCEEDED(device->CreateBuffer(&noise, nullptr, &g_noiseConstants));
 }
 
 bool EnsureResources(ID3D11DeviceContext* context)
@@ -151,6 +153,7 @@ bool EnsureResources(ID3D11DeviceContext* context)
     {
         ReleaseResources();
         g_resourceDevice = device;
+        g_noiseTried = false;
         g_failed = false;
     }
     if (!g_failed && !g_vertexShader && !CreateResources(device))
@@ -158,6 +161,12 @@ bool EnsureResources(ID3D11DeviceContext* context)
         g_failed = true;
         ReleaseResources();
         VF_LOG_ERROR("mop: the fog could not create its Direct3D resources");
+    }
+    else if (!g_failed && !g_noiseReady && !g_noiseTried)
+    {
+        g_noiseTried = true;
+        g_noiseReady = CreateNoiseTextures(device, g_noise);
+        VF_LOG_INFO("mop: the drifting fog's textures %s", g_noiseReady ? "are ready" : "could NOT be made");
     }
     device->Release();
     return !g_failed;
@@ -234,6 +243,27 @@ bool CopyScene(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     return g_sceneCopyView != nullptr;
 }
 
+double SecondsNow()
+{
+    LARGE_INTEGER ticks = {};
+    LARGE_INTEGER perSecond = {};
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&perSecond);
+    return static_cast<double>(ticks.QuadPart) / static_cast<double>(perSecond.QuadPart);
+}
+
+bool Upload(ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data, size_t size)
+{
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    {
+        return false;
+    }
+    std::memcpy(mapped.pData, data, size);
+    context->Unmap(buffer, 0);
+    return true;
+}
+
 float SecondsSinceLastDraw()
 {
     const ULONGLONG now = GetTickCount64();
@@ -285,6 +315,12 @@ FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned he
     return constants;
 }
 
+bool AnyBanks(const ZoneFog& zone)
+{
+    return std::any_of(zone.banks, zone.banks + zone.layerCount,
+                       [](const LayerBanks& banks) { return banks.presence > 0.0f; });
+}
+
 void WatchInputs(const FogConstants& constants, bool authored)
 {
     WatchValue("zone fog used", authored ? 1.0f : 0.0f, 0.5f);
@@ -320,6 +356,11 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F9, g_stormKeyHeld))
+    {
+        g_stormShown = !g_stormShown;
+        VF_LOG_INFO("mop: %s with Ctrl+F9", g_stormShown ? "storm fog shown as a test" : "the game's own weather again");
+    }
     if (PressedWithControl(window, VK_F10, g_zoneKeyHeld))
     {
         g_zoneShown = !g_zoneShown;
@@ -381,24 +422,35 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     {
         std::memcpy(frame.lightDirection, sky.toBody, sizeof(frame.lightDirection));
     }
+    if (g_stormShown)
+    {
+        sky.storm = 1.0f;
+    }
     FogConstants constants = ConstantsFor(frame, width, height);
+    ZoneFogMoment moment;
+    moment.sky = skyKnown ? &sky : nullptr;
+    moment.clientFogColour = g_colour;
+    moment.farClip = constants.ground[1];
+    moment.seconds = SecondsNow();
+    moment.glowFollows = GlowStepFollows();
+    moment.noiseReady = g_noiseReady;
     ZoneFog zone = {};
     const bool authored =
-        g_zoneShown &&
-        ResolveZoneFog(frame, skyKnown ? &sky : nullptr, GlowStepFollows(), g_colour, constants.ground[1], zone) &&
-        CopyScene(context, scene);
+        g_zoneShown && ResolveZoneFog(frame, moment, zone) && CopyScene(context, scene);
     constants.march[0] = static_cast<float>(zone.layerCount);
     constants.march[1] = zone.maxDistance;
     constants.march[2] = zone.glow;
+    constants.march[3] = AnyBanks(zone) ? kBankSteps : kEvenSteps;
     std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));
     WatchInputs(constants, authored);
-    D3D11_MAPPED_SUBRESOURCE mapped = {};
-    if (FAILED(context->Map(g_constants, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    NoiseConstants noise = {};
+    std::memcpy(noise.patches, zone.patches, sizeof(noise.patches));
+    std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));
+    if (!Upload(context, g_constants, &constants, sizeof(constants)) ||
+        !Upload(context, g_noiseConstants, &noise, sizeof(noise)))
     {
         return;
     }
-    std::memcpy(mapped.pData, &constants, sizeof(constants));
-    context->Unmap(g_constants, 0);
 
     PipelineState state;
     SavePipelineState(context, state);
@@ -406,8 +458,10 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     viewport.Width = static_cast<FLOAT>(width);
     viewport.Height = static_cast<FLOAT>(height);
     viewport.MaxDepth = 1.0f;
-    ID3D11ShaderResourceView* resources[2] = {depth->view, authored ? g_sceneCopyView : nullptr};
-    ID3D11ShaderResourceView* const noResources[2] = {nullptr, nullptr};
+    ID3D11ShaderResourceView* resources[kFogResources] = {depth->view, authored ? g_sceneCopyView : nullptr,
+                                                          g_noise.patches, g_noise.banks};
+    ID3D11ShaderResourceView* const noResources[kFogResources] = {};
+    ID3D11Buffer* const buffers[2] = {g_constants, g_noiseConstants};
 
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
@@ -422,12 +476,13 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     context->GSSetShader(nullptr, nullptr, 0);
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
-    context->PSSetConstantBuffers(0, 1, &g_constants);
-    context->PSSetShaderResources(0, 2, resources);
+    context->PSSetConstantBuffers(0, 2, buffers);
+    context->PSSetShaderResources(0, kFogResources, resources);
+    context->PSSetSamplers(0, 1, &g_noise.wrap);
     BeginFogTimer(context);
     context->Draw(3, 0);
     EndFogTimer(context);
-    context->PSSetShaderResources(0, 2, noResources);
+    context->PSSetShaderResources(0, kFogResources, noResources);
     RestorePipelineState(context, state);
 }
 

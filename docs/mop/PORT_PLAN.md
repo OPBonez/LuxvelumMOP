@@ -101,7 +101,10 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Storm fog, and the glow around the drawn sun and moon instead of the shading light
 - [x] The match with the client's direct light, and the allowance for its glow
 - [ ] **Test:** the fog thickens with rain, and the glow surrounds the sun without burning out
-- [ ] Indoors, under water, drifting noise
+- [x] Drifting banks and patches, `mp_fog_noise` and `noise_textures`
+- [ ] **Test:** storm fog drifts in banks, without flicker and without a pattern that follows the camera. Ctrl+F9
+      shows the storm fog in any weather
+- [ ] Indoors, under water
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`

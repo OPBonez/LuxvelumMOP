@@ -32,7 +32,7 @@ function(mop_shader name source profile)
         OUTPUT ${out}
         COMMAND "${FXC}" /nologo /O3 /T ${profile} /E main /Vn g_${name} ${ARGN}
                 /Fh ${out} ${SHADER_DIR}/${source}
-        DEPENDS ${SHADER_DIR}/${source} ${SHADER_DIR}/mp_fog_frame.hlsli
+        DEPENDS ${SHADER_DIR}/${source} ${SHADER_DIR}/mp_fog_frame.hlsli ${SHADER_DIR}/mp_fog_noise.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -69,8 +69,10 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/fog_timer.cpp
     ${REPO_ROOT}/src/mop/input_watch.cpp
+    ${REPO_ROOT}/src/mop/noise_textures.cpp
     ${REPO_ROOT}/src/fog_data.cpp
     ${REPO_ROOT}/src/zone_halo.cpp
+    ${REPO_ROOT}/src/noise_volume.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)
 

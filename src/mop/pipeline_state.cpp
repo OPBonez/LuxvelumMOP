@@ -29,7 +29,7 @@ void SavePipelineState(ID3D11DeviceContext* context, PipelineState& state)
     context->HSGetShader(&state.hullShader, nullptr, nullptr);
     context->DSGetShader(&state.domainShader, nullptr, nullptr);
     context->VSGetConstantBuffers(0, 1, state.vertexConstants);
-    context->PSGetConstantBuffers(0, 1, state.pixelConstants);
+    context->PSGetConstantBuffers(0, kSavedPixelConstantSlots, state.pixelConstants);
     context->PSGetShaderResources(0, kSavedShaderResourceSlots, state.pixelResources);
     context->PSGetSamplers(0, 1, state.pixelSamplers);
     context->IAGetInputLayout(&state.inputLayout);
@@ -52,7 +52,7 @@ void RestorePipelineState(ID3D11DeviceContext* context, PipelineState& state)
     context->HSSetShader(state.hullShader, nullptr, 0);
     context->DSSetShader(state.domainShader, nullptr, 0);
     context->VSSetConstantBuffers(0, 1, state.vertexConstants);
-    context->PSSetConstantBuffers(0, 1, state.pixelConstants);
+    context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, state.pixelConstants);
     context->PSSetShaderResources(0, kSavedShaderResourceSlots, state.pixelResources);
     context->PSSetSamplers(0, 1, state.pixelSamplers);
     context->IASetInputLayout(state.inputLayout);
@@ -74,7 +74,10 @@ void RestorePipelineState(ID3D11DeviceContext* context, PipelineState& state)
     SafeRelease(state.hullShader);
     SafeRelease(state.domainShader);
     SafeRelease(state.vertexConstants[0]);
-    SafeRelease(state.pixelConstants[0]);
+    for (auto& buffer : state.pixelConstants)
+    {
+        SafeRelease(buffer);
+    }
     for (auto& view : state.pixelResources)
     {
         SafeRelease(view);
