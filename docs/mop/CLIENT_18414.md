@@ -451,8 +451,9 @@ The layer conversion in `zone_fog.cpp` was recomputed in Python from `fogdata.bi
 The owner's Elwynn reference pictures were taken in that storm. In clear weather the same place is about half as
 thick, .08 at 100 yards, and warmer. The pass follows the weather since the sky below was found.
 
-Also missing against 3.3.5a: the match of the sun's scattering to the client's own direct light (.75 in Mulgore,
-1.00 in Elwynn), the thinner fog indoors, underwater fog, and the allowance for the client's glow.
+The match of the sun's scattering to the client's own direct light (.75 in Mulgore, 1.00 in Elwynn on 3.3.5a) and the
+allowance for the client's glow were added later, see the sky below. Still missing: the thinner fog indoors and
+underwater fog.
 
 ### The first zone fog flickered
 
@@ -485,6 +486,9 @@ path.
 | `0x10` | time of day, 0 to 1 | what the sun's path is evaluated at in `0xCACD50` |
 | `0x18` | centre of the sky | added to the sun and the moon in `0xCACD50` |
 | `0x58` | storm, 0 to .25 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
+| `0x1B0` | ambient light, `0xAARRGGBB` | first colour of the blended light, filled by `0xCB1DB0` from the light data's `0x10` |
+| `0x1B4` | direct light, `0xAARRGGBB` | second colour of the blended light, from the light data's `0x0C` |
+| `0x208` | glow, 0 to 1 | returned by `0xCA8860`, whose only caller hands it to the glow effect |
 | `0x6B8` | the drawn sun, world position | written in `0xCACD50` |
 | `0x6E0` | the drawn moon, world position | written in `0xCACD50` |
 
@@ -497,6 +501,14 @@ above only adds rain. `0xCAF09A` multiplies the stored value by 4 (`0xE9F0F4`) a
 blends its own lights. The first build with the storm took .25 as a quarter, so in Elwynn rain the fog stayed warm:
 the log read `storm 0.25` with the second layer at density .001746, against .003000 in the 3.3.5a storm. The fog now
 scales it as the client does.
+
+**The sun burnt out to white without two allowances of the 3.3.5a build.** In clear weather at 15:48 the glow lay on
+the drawn sun as a white disc about 500 pixels wide in a 2392 pixel picture. Two parts of the original had been left
+out: the sun's scattering is scaled by how bright the client's direct light is against the fog data's own, and fogged
+pixels are darkened by what the client's glow adds to them afterwards. The glow is fed as in 3.3.5a: `0x7B1795` reads
+it, turns it into a byte, and `0xD04380` stores it as the alpha of the last pass beside the blur's share in the three
+colours. That the shader still computes `lerp(screen, blur, share) + glow * blur^2` is taken from 3.3.5a and was not
+read from the MoP shader. The allowance applies only where the glow step follows the fog.
 
 **The shading light is not the sun.** The sun's path, evaluated from the client's own tables, puts it 42 degrees up at
 15:14, when the light at offset 16 of the frame buffer stood at 28. The first zone fog glowed around that light, 14

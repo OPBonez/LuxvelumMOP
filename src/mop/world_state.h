@@ -16,6 +16,8 @@ struct SkyState
     float dayFraction = 0.0f;
     float storm = 0.0f;
     float toBody[3] = {};
+    float directLight[3] = {};
+    float glow = 0.0f;
     bool night = false;
 };
 

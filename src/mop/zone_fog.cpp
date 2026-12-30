@@ -32,6 +32,7 @@ constexpr float kClearSkyReferenceUpward = 0.005f;
 constexpr float kMostClearSky = 0.9999f;
 constexpr float kLeastHueLuminance = 1.0e-4f;
 constexpr float kNoiseCurveMean = 0.5f;
+constexpr float kLeastDirectLuminance = 1.0e-3f;
 constexpr float kLuminanceWeights[3] = {0.2126f, 0.7152f, 0.0722f};
 constexpr int kOutlandMap = 530;
 constexpr int kNorthrendMap = 571;
@@ -144,6 +145,20 @@ void TakeClientHue(const float* clientFog, float share, float* emissive)
     Mix(emissive, wanted, share);
 }
 
+float DirectLightMatch(const AuthoredFog& authored, const SkyState* sky)
+{
+    if (!sky || !authored.hasClassicDirectLight)
+    {
+        return 1.0f;
+    }
+    float classic[3];
+    float client[3];
+    LinearLight(authored.classicDirectLight, 1.0f, classic);
+    LinearLight(sky->directLight, 1.0f, client);
+    const float wanted = Luminance(classic);
+    return wanted < kLeastDirectLuminance ? 1.0f : std::clamp(Luminance(client) / wanted, 0.0f, 1.0f);
+}
+
 ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, float scatter, bool night,
                     float lightAboveHorizon, float referenceHeight, const float* clientFog, float skyShare)
 {
@@ -244,6 +259,11 @@ void Report(const WorldState& world, const SkyState* sky, const FrameInputs& inp
     {
         VF_LOG_INFO("mop:   sky: storm %.2f, %s drawn at %.3f %.3f %.3f", sky->storm, sky->night ? "moon" : "sun",
                     sky->toBody[0], sky->toBody[1], sky->toBody[2]);
+        VF_LOG_INFO("mop:   direct light %.2f %.2f %.2f against %.2f %.2f %.2f in the fog data, match %.2f; client glow "
+                    "%.2f, allowed for %.2f",
+                    sky->directLight[0], sky->directLight[1], sky->directLight[2], authored.classicDirectLight[0],
+                    authored.classicDirectLight[1], authored.classicDirectLight[2], DirectLightMatch(authored, sky),
+                    sky->glow, fog.glow);
     }
     else
     {
@@ -286,8 +306,8 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
     VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
 }
 
-bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, const float* clientFogColour, float farClip,
-                    ZoneFog& fog)
+bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, bool glowFollows, const float* clientFogColour,
+                    float farClip, ZoneFog& fog)
 {
     fog = {};
     WorldState world;
@@ -308,10 +328,12 @@ bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, const float*
     const ZoneHalo halo =
         GlobalZoneHalo().Advance(world.zoneId, "", static_cast<double>(GetTickCount64()) / 1000.0);
     fog.maxDistance = std::max(kMaxDistance, farClip);
+    fog.glow = sky && glowFollows && g_settings.glowCompensation ? sky->glow : 0.0f;
     if (found)
     {
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
-        const float scatter = night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun;
+        const float scatter = (night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun) *
+                              DirectLightMatch(authored, sky);
         const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, inputs.lightDirection[2]);
         const float reference =
             std::min(inputs.camera[2], inputs.camera[2] + inputs.view[2][2]) - kReferenceBelowCamera;

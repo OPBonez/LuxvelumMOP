@@ -46,6 +46,10 @@ GUARDS = [
     ("the storm is read back at 0x58", 0x00CAF09A, bytes.fromhex("F30F104358")),
     ("the storm is scaled by 4", STORM_SCALE_RVA, bytes.fromhex("00008040")),
     ("the storm stops at a quarter", MOST_STORM_RVA, bytes.fromhex("0000803E")),
+    ("the blended light is kept at 0x1B0", 0x00CAE2AC, bytes.fromhex("4C8DAFB0010000")),
+    ("the direct light is read from the light data", 0x00CB1E30, bytes.fromhex("458B420C")),
+    ("the direct light is the blend's second colour", 0x00CB1EE8, bytes.fromhex("44894304")),
+    ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
 RIP_TARGETS = [

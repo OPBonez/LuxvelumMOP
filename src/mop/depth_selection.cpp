@@ -564,7 +564,7 @@ void TallyLandmark()
         return;
     }
     ++g_worldFrames;
-    const bool found = g_landmarkSeen && g_landmarkFrame == g_frame;
+    const bool found = GlowStepFollows();
     if (found)
     {
         ++g_landmarkFrames;
@@ -715,6 +715,11 @@ void ExpectBackBuffer(IDXGISwapChain* swapChain)
 bool SceneDepthIsClearedEarly()
 {
     return g_chosen >= 0 || LandmarkIsRecent();
+}
+
+bool GlowStepFollows()
+{
+    return g_landmarkSeen && g_landmarkFrame == g_frame;
 }
 
 void AllowDepthSnapshot(bool allowed)

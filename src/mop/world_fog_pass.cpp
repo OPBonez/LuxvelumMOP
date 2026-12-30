@@ -304,6 +304,7 @@ void WatchInputs(const FogConstants& constants, bool authored)
     WatchValue("thickness", last.density * 1000.0f, 0.02f);
     WatchValue("own colour", last.emissive[1], 0.01f);
     WatchValue("sunlit colour", last.diffuse[0], 0.05f);
+    WatchValue("glow allowance", constants.march[2], 0.02f);
     WatchValue("fog top", last.upperHeight - constants.camera[2], 0.1f);
     FinishWatchedFrame();
 }
@@ -383,10 +384,12 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     FogConstants constants = ConstantsFor(frame, width, height);
     ZoneFog zone = {};
     const bool authored =
-        g_zoneShown && ResolveZoneFog(frame, skyKnown ? &sky : nullptr, g_colour, constants.ground[1], zone) &&
+        g_zoneShown &&
+        ResolveZoneFog(frame, skyKnown ? &sky : nullptr, GlowStepFollows(), g_colour, constants.ground[1], zone) &&
         CopyScene(context, scene);
     constants.march[0] = static_cast<float>(zone.layerCount);
     constants.march[1] = zone.maxDistance;
+    constants.march[2] = zone.glow;
     std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));
     WatchInputs(constants, authored);
     D3D11_MAPPED_SUBRESOURCE mapped = {};

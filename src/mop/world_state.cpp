@@ -27,6 +27,8 @@ struct RawSky
     float centre[3];
     float sun[3];
     float moon[3];
+    uint32_t directLight;
+    float glow;
 };
 
 int g_minuteOfDay = -1;
@@ -52,6 +54,8 @@ bool CopySky(RawSky& raw)
         std::memcpy(raw.centre, sky + kSkyCentre, sizeof(raw.centre));
         std::memcpy(raw.sun, sky + kSkySun, sizeof(raw.sun));
         std::memcpy(raw.moon, sky + kSkyMoon, sizeof(raw.moon));
+        std::memcpy(&raw.directLight, sky + kSkyDirectLight, sizeof(raw.directLight));
+        std::memcpy(&raw.glow, sky + kSkyGlow, sizeof(raw.glow));
         return true;
     }
     __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER
@@ -114,7 +118,9 @@ bool ReadSkyState(SkyState& sky)
     for (int axis = 0; axis < 3; ++axis)
     {
         sky.toBody[axis] = away[axis] / distance;
+        sky.directLight[axis] = static_cast<float>((raw.directLight >> (16 - 8 * axis)) & 0xFF) / 255.0f;
     }
+    sky.glow = std::isfinite(raw.glow) ? std::clamp(raw.glow, 0.0f, 1.0f) : 0.0f;
     return true;
 }
 }

@@ -52,6 +52,11 @@ float MaxDistance()
     return march.y;
 }
 
+float ClientGlow()
+{
+    return march.z;
+}
+
 float Phase(float g, float cosine)
 {
     float ratio = (1.0 - g) / sqrt(max(1.0 + g * g - 2.0 * g * cosine, 1.0e-6));
@@ -106,6 +111,11 @@ float3 RollOffHighlights(float3 colour, float3 knee)
     return colour <= knee ? colour : knee + span * (1.0 - exp(-(colour - knee) / span));
 }
 
+float3 BeforeClientGlow(float3 onScreen, float glow)
+{
+    return 2.0 * onScreen / (1.0 + sqrt(1.0 + 4.0 * glow * onScreen));
+}
+
 float4 main(Vertex vertex) : SV_Target
 {
     float2 pixel = vertex.uv * screen.xy;
@@ -137,5 +147,6 @@ float4 main(Vertex vertex) : SV_Target
     float3 scene = pow(abs(SceneBeforeFog.Load(texel).rgb), 2.2);
     float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));
     float3 colour = pow(max(lit, 0.0), 1.0 / 2.2);
+    colour = lerp(colour, BeforeClientGlow(colour, ClientGlow()), fog.a);
     return float4(colour + Dither(pixel) / 255.0, 1.0);
 }

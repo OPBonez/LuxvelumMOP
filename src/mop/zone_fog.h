@@ -12,6 +12,7 @@ constexpr int kMostZoneLayers = 3;
 struct ZoneFogSettings
 {
     bool enabled = true;
+    bool glowCompensation = true;
     float density = 1.0f;
     float haze = 1.0f;
     float groundFog = 0.6f;
@@ -52,10 +53,11 @@ struct ZoneFog
     ZoneLayer layers[kMostZoneLayers];
     int layerCount;
     float maxDistance;
+    float glow;
 };
 
 void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPath, const std::string& shippedZones,
                       const std::string& ownZones);
-bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, const float* clientFogColour, float farClip,
-                    ZoneFog& fog);
+bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, bool glowFollows, const float* clientFogColour,
+                    float farClip, ZoneFog& fog);
 }

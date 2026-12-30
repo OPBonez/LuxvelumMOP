@@ -26,6 +26,7 @@ using SceneFinishedFn = void (*)(ID3D11DeviceContext* context, ID3D11RenderTarge
 void OnSceneFinished(SceneFinishedFn handler);
 void ExpectBackBuffer(IDXGISwapChain* swapChain);
 bool SceneDepthIsClearedEarly();
+bool GlowStepFollows();
 void ExpectSnapshotSize(unsigned width, unsigned height);
 void SuspendDepthSelection(bool suspended);
 void FinishDepthFrame(ID3D11DeviceContext* context);

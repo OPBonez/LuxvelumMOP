@@ -99,7 +99,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] **Test:** the zone fog in Mulgore and Elwynn. Its look was judged correct, and a white
       cone at certain angles is fixed and confirmed
 - [x] Storm fog, and the glow around the drawn sun and moon instead of the shading light
-- [ ] **Test:** the fog thickens with rain, and the glow surrounds the sun
+- [x] The match with the client's direct light, and the allowance for its glow
+- [ ] **Test:** the fog thickens with rain, and the glow surrounds the sun without burning out
 - [ ] Indoors, under water, drifting noise
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all

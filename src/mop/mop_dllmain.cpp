@@ -94,6 +94,7 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
 {
     mop::ZoneFogSettings fog;
     fog.enabled = GetPrivateProfileIntA("Luxvelum", "ZoneFog", 1, iniPath.c_str()) != 0;
+    fog.glowCompensation = GetPrivateProfileIntA("Luxvelum", "GlowCompensation", 1, iniPath.c_str()) != 0;
     fog.density = ProfileFloat(iniPath, "Density", fog.density);
     fog.haze = ProfileFloat(iniPath, "Haze", fog.haze);
     fog.groundFog = ProfileFloat(iniPath, "GroundFog", fog.groundFog);
