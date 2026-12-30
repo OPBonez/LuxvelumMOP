@@ -4,6 +4,7 @@
 #include "depth_access.h"
 #include "depth_selection.h"
 #include "frame_inputs.h"
+#include "world_fog_pass.h"
 #include "world_grid_pass.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
@@ -101,7 +102,13 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
 
     FinishDepthFrame(g_target.context);
     SuspendDepthSelection(true);
-    if (WorldGridEnabled())
+    if (WorldFogEnabled())
+    {
+        FinishFogFrame(g_target.context, swapChain, g_target.window);
+        ExpectBackBuffer(swapChain);
+        OnSceneFinished(&DrawWorldFog);
+    }
+    else if (WorldGridEnabled())
     {
         DrawWorldGrid(g_target);
     }

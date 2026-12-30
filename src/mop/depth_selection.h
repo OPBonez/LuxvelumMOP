@@ -21,6 +21,11 @@ struct SceneDepthChoice
 
 void InstallDepthSelection(ID3D11DeviceContext* context);
 void AllowDepthSnapshot(bool allowed);
+using SceneFinishedFn = void (*)(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene);
+
+void OnSceneFinished(SceneFinishedFn handler);
+void ExpectBackBuffer(IDXGISwapChain* swapChain);
+bool SceneDepthIsClearedEarly();
 void ExpectSnapshotSize(unsigned width, unsigned height);
 void SuspendDepthSelection(bool suspended);
 void FinishDepthFrame(ID3D11DeviceContext* context);

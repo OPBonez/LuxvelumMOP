@@ -1,6 +1,7 @@
 #include "depth_selection.h"
 
 #include "frame_inputs.h"
+#include "ground_level.h"
 #include "vtable_hook.h"
 #include "../log.h"
 
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 namespace mop
 {
@@ -23,6 +25,8 @@ constexpr unsigned kProbeReportLimit = 24;
 constexpr float kLeastCoverage = 0.02f;
 constexpr float kKeptCoverage = 0.95f;
 constexpr unsigned kMaxDepthRanges = 12;
+constexpr unsigned kFrameMapLimit = 6;
+constexpr unsigned kGroundColumnStep = 16;
 constexpr float kMeasuredWorldFarthest = 0.94f;
 constexpr float kLeastWorldSpan = 0.5f;
 constexpr float kSameDepth = 1.0e-5f;
@@ -38,6 +42,17 @@ enum class ProbeState
     Recording,
     Waiting
 };
+
+SceneFinishedFn g_sceneFinished = nullptr;
+ID3D11Resource* g_backBuffer = nullptr;
+bool g_copiedThisFrame = false;
+bool g_finishedThisFrame = false;
+FrameInputs g_probeInputs;
+std::vector<ID3D11Resource*> g_mapTargets;
+std::string g_frameMap;
+std::string g_reportedMap;
+unsigned g_mapReports = 0;
+unsigned g_mapSteps = 0;
 
 struct RangeSighting
 {
@@ -206,6 +221,7 @@ void TakeSnapshot(ID3D11DeviceContext* context, ID3D11Texture2D* source)
     {
         context->CopyResource(g_snapshot, source);
         g_snapshotFilled = true;
+        g_copiedThisFrame = true;
         LatchFrameInputs();
     }
 }
@@ -373,6 +389,110 @@ void ReportProbe(const float* coverage)
     }
 }
 
+float TexelDepth(const D3D11_MAPPED_SUBRESOURCE& mapped, unsigned line, unsigned column)
+{
+    const auto* row = static_cast<const unsigned char*>(mapped.pData) + static_cast<size_t>(line) * mapped.RowPitch;
+    if (g_probeShape.Format == DXGI_FORMAT_R24G8_TYPELESS)
+    {
+        return static_cast<float>(reinterpret_cast<const unsigned*>(row)[column] & 0x00FFFFFFu) / 16777215.0f;
+    }
+    return reinterpret_cast<const float*>(row)[column];
+}
+
+void MeasureGround(const D3D11_MAPPED_SUBRESOURCE& mapped, unsigned record)
+{
+    if (!g_probeInputs.valid)
+    {
+        return;
+    }
+    BeginGroundSample(g_probeInputs, g_worldRange);
+    for (unsigned row = 0; row < kProbeRows; ++row)
+    {
+        const float down = (2.0f * static_cast<float>(row) + 1.0f) / (2.0f * static_cast<float>(kProbeRows));
+        for (unsigned column = 0; column < g_probeShape.Width; column += kGroundColumnStep)
+        {
+            const float across = (static_cast<float>(column) + 0.5f) / static_cast<float>(g_probeShape.Width);
+            AddGroundTexel(TexelDepth(mapped, record * kProbeRows + row, column), across, down);
+        }
+    }
+    EndGroundSample();
+}
+
+ID3D11Resource* ResourceOf(ID3D11RenderTargetView* view)
+{
+    ID3D11Resource* resource = nullptr;
+    if (view)
+    {
+        view->GetResource(&resource);
+        if (resource)
+        {
+            resource->Release();
+        }
+    }
+    return resource;
+}
+
+void MapFrameStep(ID3D11RenderTargetView* view, ID3D11DepthStencilView* depth)
+{
+    ID3D11Resource* resource = ResourceOf(view);
+    char step[64];
+    if (!resource)
+    {
+        snprintf(step, sizeof(step), " none");
+    }
+    else
+    {
+        size_t index = 0;
+        while (index < g_mapTargets.size() && g_mapTargets[index] != resource)
+        {
+            ++index;
+        }
+        if (index == g_mapTargets.size())
+        {
+            g_mapTargets.push_back(resource);
+        }
+        D3D11_TEXTURE2D_DESC shape = {};
+        D3D11_RESOURCE_DIMENSION dimension = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+        resource->GetType(&dimension);
+        if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D)
+        {
+            static_cast<ID3D11Texture2D*>(resource)->GetDesc(&shape);
+        }
+        if (resource == g_backBuffer)
+        {
+            snprintf(step, sizeof(step), " SCREEN");
+        }
+        else
+        {
+            snprintf(step, sizeof(step), " t%u:%ux%u:f%d", static_cast<unsigned>(index), shape.Width, shape.Height,
+                     static_cast<int>(shape.Format));
+        }
+    }
+    g_frameMap += step;
+    g_frameMap += g_bound ? "+scene" : (depth ? "+other" : "");
+    if (g_copiedThisFrame)
+    {
+        g_frameMap += "*";
+    }
+    ++g_mapSteps;
+}
+
+void ReportFrameMap()
+{
+    if (g_mapReports >= kFrameMapLimit || g_mapSteps < 8 || g_frameMap == g_reportedMap)
+    {
+        return;
+    }
+    ++g_mapReports;
+    g_reportedMap = g_frameMap;
+    VF_LOG_INFO("mop: frame map, %u target changes, + depth bound, * after the depth copy", g_mapSteps);
+    constexpr size_t kLine = 700;
+    for (size_t start = 0; start < g_frameMap.size(); start += kLine)
+    {
+        VF_LOG_INFO("mop:  %s", g_frameMap.substr(start, kLine).c_str());
+    }
+}
+
 void ReadProbe(ID3D11DeviceContext* context)
 {
     D3D11_MAPPED_SUBRESOURCE mapped = {};
@@ -394,9 +514,8 @@ void ReadProbe(ID3D11DeviceContext* context)
         coverage[record] = CoverageOf(mapped, record);
         most = coverage[record] > most ? coverage[record] : most;
     }
-    context->Unmap(g_probeStaging, 0);
-
     g_chosen = kNoBoundary;
+    unsigned chosenRecord = 0;
     if (most >= kLeastCoverage)
     {
         for (unsigned record = 0; record < g_probeRecorded; ++record)
@@ -405,9 +524,12 @@ void ReadProbe(ID3D11DeviceContext* context)
             {
                 const bool present = g_probeAtPresent && record + 1 == g_probeRecorded;
                 g_chosen = present ? kAtPresent : static_cast<int>(record);
+                chosenRecord = record;
             }
         }
+        MeasureGround(mapped, chosenRecord);
     }
+    context->Unmap(g_probeStaging, 0);
     ReportProbe(coverage);
 }
 
@@ -444,6 +566,19 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
         g_lastScene->AddRef();
     }
     g_realSetRenderTargets(context, count, targets, depth);
+
+    ID3D11RenderTargetView* first = count > 0 && targets ? targets[0] : nullptr;
+    if (g_probe == ProbeState::Recording)
+    {
+        MapFrameStep(first, depth);
+    }
+    if (g_sceneFinished && first && g_copiedThisFrame && !g_finishedThisFrame && ResourceOf(first) == g_backBuffer)
+    {
+        g_finishedThisFrame = true;
+        g_suspended = true;
+        g_sceneFinished(context, first);
+        g_suspended = false;
+    }
 }
 }
 
@@ -462,6 +597,27 @@ void InstallDepthSelection(ID3D11DeviceContext* context)
     }
     g_realSetRenderTargets = reinterpret_cast<SetRenderTargetsFn>(targets);
     VF_LOG_INFO("mop: OMSetRenderTargets hooked; scene depth is copied where it is measured to hold the scene");
+}
+
+void OnSceneFinished(SceneFinishedFn handler)
+{
+    g_sceneFinished = handler;
+}
+
+void ExpectBackBuffer(IDXGISwapChain* swapChain)
+{
+    ID3D11Texture2D* buffer = nullptr;
+    g_backBuffer = nullptr;
+    if (swapChain && SUCCEEDED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&buffer))))
+    {
+        g_backBuffer = buffer;
+        buffer->Release();
+    }
+}
+
+bool SceneDepthIsClearedEarly()
+{
+    return g_chosen >= 0;
 }
 
 void AllowDepthSnapshot(bool allowed)
@@ -503,6 +659,9 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
     if (g_probe == ProbeState::Recording)
     {
         ChooseWorldRange();
+        ReportFrameMap();
+        const FrameInputs* inputs = InputsForSceneDepth();
+        g_probeInputs = inputs ? *inputs : FrameInputs();
         g_probeBoundaries = g_boundary;
         g_probe = g_probeRecorded > 0 ? ProbeState::Waiting : ProbeState::Idle;
     }
@@ -514,6 +673,8 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
     const unsigned finishedBoundaries = g_boundary;
     ++g_frame;
     g_boundary = 0;
+    g_copiedThisFrame = false;
+    g_finishedThisFrame = false;
 
     const unsigned sinceProbe = g_frame - g_probeFrame;
     const bool frameChanged = finishedBoundaries != g_probeBoundaries && sinceProbe >= kProbeCooldown;
@@ -524,6 +685,9 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
         g_probeRecorded = 0;
         g_probeAtPresent = false;
         g_rangeCount = 0;
+        g_frameMap.clear();
+        g_mapTargets.clear();
+        g_mapSteps = 0;
     }
 
     void* original = reinterpret_cast<void*>(g_realSetRenderTargets);

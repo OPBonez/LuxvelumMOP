@@ -84,11 +84,14 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Camera position, view and projection matrices, from the client's frame buffer
 - [ ] Map id, day fraction, far clip
 - [ ] Zone fog colour and distance, light direction: read from the same buffer, not yet confirmed in the game
-- [ ] **Test:** the world grid stays pinned to the ground while the player and camera move
+- [x] **Tested in the game, 30 December 2026:** the world grid stays pinned to the ground while the player and
+      camera move, and leaves the distant mountains alone
 - [ ] **Test:** logged values that track the game — sun angle against game time, fog colour against zone
 
 ### Stage 4 — the fog itself
 
+- [ ] A first fog, `world_fog_pass`: two height layers in the client's own fog colour, solved in closed form and
+      drawn before the interface. It proves the placement; the authored fog replaces its look
 - [ ] Port `fog_data`, `fog_model` and `zone_halo` — portable C++, little changed
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all

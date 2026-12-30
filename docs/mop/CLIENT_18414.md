@@ -314,6 +314,14 @@ maps to distance is not established.
 `mop::SampleDepthRange` reads the viewport on probe frames and takes the range the client uses most. 0.94 stands in
 until one has been seen.
 
+In the game the viewport was read as 0 to 0.94, confirming the measurement.
+
+## The time of day can be read from the light
+
+The light's elevation follows a table that runs from 20 degrees at 06:00 to 37 degrees at 12:00. Read as a straight
+line, it gave the server's clock to 2.7 minutes at 09:06 and 4.9 minutes at 09:47. Only the morning has been
+checked. An elevation occurs twice a day, so its direction of change must decide which.
+
 ## The client writes matrices in both conventions
 
 Some buffers hold the projection with its unit term at `m[14]` and its near-plane term at `m[11]`, with translation

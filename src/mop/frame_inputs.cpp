@@ -124,7 +124,7 @@ void Report()
 
     const FrameInputs& in = g_latched;
     VF_LOG_INFO("mop: inputs, camera %.2f %.2f %.2f, forward %.3f %.3f %.3f, %u write(s) and %u camera(s) this frame, "
-                "%u frame(s) without inputs",
+                "%u copy(s) with inputs from an earlier frame",
                 in.camera[0], in.camera[1], in.camera[2], in.view[0][2], in.view[1][2], in.view[2][2], g_matches,
                 g_variants, g_missedLatches);
     VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f", in.lightDirection[0], in.lightDirection[1],
@@ -167,7 +167,7 @@ void OfferFrameBuffer(const unsigned char* mapped)
 void LatchFrameInputs()
 {
     g_latched = g_current;
-    if (!g_latched.valid)
+    if (g_matches == 0)
     {
         ++g_missedLatches;
     }
@@ -176,7 +176,6 @@ void LatchFrameInputs()
 void FinishInputFrame()
 {
     Report();
-    g_current.valid = false;
     g_matches = 0;
     g_variants = 0;
 }

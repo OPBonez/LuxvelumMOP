@@ -10,6 +10,7 @@
 #include "depth_selection.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
+#include "world_fog_pass.h"
 #include "world_grid_pass.h"
 #include "../install_paths.h"
 #include "../log.h"
@@ -75,6 +76,19 @@ mop::StageOneSettings ReadSettings(const std::string& iniPath)
     return settings;
 }
 
+mop::WorldFogSettings ReadFogSettings(const std::string& iniPath)
+{
+    mop::WorldFogSettings fog;
+    fog.enabled = GetPrivateProfileIntA("Luxvelum", "Enable", 1, iniPath.c_str()) != 0 &&
+                  GetPrivateProfileIntA("Luxvelum", "WorldFog", 0, iniPath.c_str()) != 0;
+    fog.mist = ProfileFloat(iniPath, "FogMist", fog.mist);
+    fog.mistHeight = ProfileFloat(iniPath, "FogMistHeight", fog.mistHeight);
+    fog.haze = ProfileFloat(iniPath, "FogHaze", fog.haze);
+    fog.hazeHeight = ProfileFloat(iniPath, "FogHazeHeight", fog.hazeHeight);
+    fog.lightGlow = ProfileFloat(iniPath, "FogLightGlow", fog.lightGlow);
+    return fog;
+}
+
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
@@ -99,6 +113,11 @@ void StartLuxvelum()
     const bool worldGrid =
         depthAccess && GetPrivateProfileIntA("Luxvelum", "StageThreeWorldGrid", 0, paths.ini.c_str()) != 0;
     mop::EnableWorldGrid(worldGrid);
+    mop::WorldFogSettings fog = ReadFogSettings(paths.ini);
+    fog.enabled = fog.enabled && depthAccess;
+    mop::ConfigureWorldFog(fog);
+    VF_LOG_INFO("mop: fog %s, mist %.4f over %.0f yards, haze %.4f over %.0f yards, light glow %.2f",
+                fog.enabled ? "on" : "off", fog.mist, fog.mistHeight, fog.haze, fog.hazeHeight, fog.lightGlow);
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",
                 paths.ini.c_str(), settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1],
