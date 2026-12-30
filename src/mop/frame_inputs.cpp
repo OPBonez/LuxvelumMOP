@@ -78,6 +78,8 @@ float g_clientAgreement = 0.0f;
 unsigned g_clientCompared = 0;
 unsigned g_clientAgreed = 0;
 unsigned g_clientStoodIn = 0;
+unsigned g_clientOverruled = 0;
+unsigned g_mirroredWrites = 0;
 bool g_clientUsed = false;
 bool g_lightKnown = false;
 float g_light[3] = {};
@@ -192,19 +194,6 @@ ProjectionFind FindProjection(const unsigned char* data, float projection[4][4])
     return result;
 }
 
-const CameraSighting* MostUsedSighting()
-{
-    const CameraSighting* best = nullptr;
-    for (unsigned index = 0; index < g_sightingCount; ++index)
-    {
-        if (!best || g_sightings[index].writes > best->writes)
-        {
-            best = &g_sightings[index];
-        }
-    }
-    return best;
-}
-
 bool ClientCamera(CameraSighting& sighting)
 {
     float look[3];
@@ -230,7 +219,8 @@ bool ClientCamera(CameraSighting& sighting)
     return true;
 }
 
-bool SameViewpoint(const CameraSighting& sighting, const FrameInputs& inputs, float place, float turn)
+template <typename Viewpoint>
+bool SameViewpoint(const CameraSighting& sighting, const Viewpoint& inputs, float place, float turn)
 {
     for (int row = 0; row < 3; ++row)
     {
@@ -247,6 +237,24 @@ bool SameViewpoint(const CameraSighting& sighting, const FrameInputs& inputs, fl
         }
     }
     return true;
+}
+
+const CameraSighting* MostUsedSighting(const CameraSighting* wanted)
+{
+    const CameraSighting* best = nullptr;
+    for (unsigned index = 0; index < g_sightingCount; ++index)
+    {
+        const CameraSighting& sighting = g_sightings[index];
+        if (wanted && !SameViewpoint(*wanted, sighting, kAgreeingPosition, kAgreeingView))
+        {
+            continue;
+        }
+        if (!best || sighting.writes > best->writes)
+        {
+            best = &sighting;
+        }
+    }
+    return best;
 }
 
 void CompareSources(const CameraSighting& sighting)
@@ -291,17 +299,22 @@ FrameInputs InputsFrom(const CameraSighting& sighting)
     return inputs;
 }
 
-void CompareClientCamera(const FrameInputs& captured)
+const CameraSighting* SightingOfTheWorld(bool& refuted)
 {
+    refuted = false;
+    const CameraSighting* mostUsed = MostUsedSighting(nullptr);
     CameraSighting client;
-    if (!ClientCamera(client))
+    if (!mostUsed || !ClientCamera(client))
     {
-        return;
+        return mostUsed;
     }
-    const bool agrees = SameViewpoint(client, captured, kAgreeingPosition, kAgreeingView);
+    const CameraSighting* agreeing = MostUsedSighting(&client);
     ++g_clientCompared;
-    g_clientAgreed += agrees ? 1 : 0;
-    g_clientAgreement += ((agrees ? 1.0f : 0.0f) - g_clientAgreement) * kAgreementShare;
+    g_clientAgreed += agreeing ? 1 : 0;
+    g_clientOverruled += agreeing && agreeing != mostUsed ? 1 : 0;
+    g_clientAgreement += ((agreeing ? 1.0f : 0.0f) - g_clientAgreement) * kAgreementShare;
+    refuted = !agreeing;
+    return agreeing ? agreeing : mostUsed;
 }
 
 bool TakeClientCamera()
@@ -389,10 +402,11 @@ void Report()
                 "the frame buffer differed in %u and was a frame behind in %u; fog colour moved %u time(s)",
                 g_previous.writes, g_sightingCount, g_borrowedFrames, g_comparedFrames, g_differingFrames,
                 g_laggingFrames, g_colourMoves);
-    VF_LOG_INFO("mop:   the game's own camera agreed in %u of %u frame(s), and stood in for %u without another",
-                g_clientAgreed, g_clientCompared, g_clientStoodIn);
-    VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f, %u write(s) refused as no light direction", in.lightDirection[0], in.lightDirection[1],
-                in.lightDirection[2],
+    VF_LOG_INFO("mop:   the game's own camera agreed in %u of %u frame(s), and stood in for %u without another; "
+                "it overruled a camera written more often in %u, and %u write(s) held a mirrored camera",
+                g_clientAgreed, g_clientCompared, g_clientStoodIn, g_clientOverruled, g_mirroredWrites);
+    VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f, %u write(s) refused as no light direction",
+                in.lightDirection[0], in.lightDirection[1], in.lightDirection[2],
                 std::asin(std::fmax(-1.0f, std::fmin(1.0f, in.lightDirection[2]))) * kDegrees, g_refusedLights);
     VF_LOG_INFO("mop:   far fog %.7f %.4f %.3f colour %.3f %.3f %.3f, near fog %.7f %.4f %.3f colour %.3f %.3f %.3f",
                 in.farFog[0], in.farFog[1], in.farFog[2], in.farFogColour[0], in.farFogColour[1], in.farFogColour[2],
@@ -458,6 +472,11 @@ void OfferCameraBuffer(const unsigned char* mapped)
     {
         return;
     }
+    if (!TurnsWorldLeftHanded(rows))
+    {
+        ++g_mirroredWrites;
+        return;
+    }
     unsigned char data[kProjectionSearchEnd];
     std::memcpy(data, mapped, sizeof(data));
     const ProjectionFind found = FindProjection(data, sighting.projection);
@@ -484,7 +503,12 @@ void OfferCameraBuffer(const unsigned char* mapped)
 
 void LatchFrameInputs()
 {
-    const CameraSighting* sighting = MostUsedSighting();
+    bool refuted = false;
+    const CameraSighting* sighting = SightingOfTheWorld(refuted);
+    if (refuted && TakeClientCamera())
+    {
+        return;
+    }
     if (!sighting)
     {
         if (g_matches == 0 && TakeClientCamera())
@@ -508,7 +532,6 @@ void LatchFrameInputs()
     }
     WatchSources(*sighting);
     g_latched = InputsFrom(*sighting);
-    CompareClientCamera(g_latched);
     g_previous = *sighting;
 }
 

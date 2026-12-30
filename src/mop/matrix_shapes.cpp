@@ -199,6 +199,13 @@ bool IsIdentityRotation(const float rows[12])
            std::fabs(rows[10] - 1.0f) < kUnitTolerance;
 }
 
+bool TurnsWorldLeftHanded(const float rows[12])
+{
+    return rows[0] * (rows[5] * rows[10] - rows[6] * rows[9]) - rows[1] * (rows[4] * rows[10] - rows[6] * rows[8]) +
+               rows[2] * (rows[4] * rows[9] - rows[5] * rows[8]) <
+           0.0f;
+}
+
 bool CameraFromColumnView(const float rows[12], float outPosition[3])
 {
     if (!HasRotationRows(rows))

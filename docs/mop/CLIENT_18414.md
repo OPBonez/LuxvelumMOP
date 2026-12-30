@@ -426,6 +426,22 @@ the idea that it lags by one frame is wrong, and where its odd camera comes from
 never moved, so its smoothing played no part. The frame buffer was missing in 923 of 4736 frames around the tents, and
 the fog was drawn in all of them.
 
+### The camera written most often is not always the world's
+
+On the Wandering Isle, looking up from a rock with few objects in view, the fog lost the sun's glow and the shafts at
+some angles (30 December 2026, screenshots at 22:27:07 and 22:27:27 from one spot). The log showed the fog's camera at
+`-612.59 124.27 -194.59` looking along `-0.704 -0.637 -0.313`, with the character still at `1475 3459 184`. Only 8
+writes to the 1024 byte buffer held three cameras in those frames, and that one had the most. Its position plus the
+real one always gave `862.9 3583.7 -11.0` and its direction was the opposite of the real one, so it is the view seen
+from a space mirrored through a point. Which object it belongs to is not established. The game's own camera, which had
+agreed in 18209 of 18209 frames before, disagreed in about 11900 of the next 22000.
+
+Two rules now guard the choice. A view whose rotation has a positive determinant is dropped: the client's world views
+all turn a right-handed world left-handed. And among the cameras left, the ones that agree with the game's own come
+first; if none does, the game's own is used as long as it has agreed lately, and after about five frames of
+disagreement the camera written most often again. A test with the logged numbers, run on both versions of the code,
+chose the real camera in 0 of 300 frames before and in 300 of 300 after. Not yet seen in the game.
+
 ## The map, the zone and the clock
 
 Four integers in the client's data, found through its Lua functions. In the game on 30 December 2026 the map read 1
@@ -758,7 +774,10 @@ half a yard below the feet, as in the 3.3.5a build, so the ground within it got 
 did. A pixel now counts as the character only above a cone from the feet: .1 yd plus .6 yd for each yard away, fading
 in over .3 yd. Calculated for a plane through the feet, no ground is left out up to 30 degrees, 3% of the disc at 35,
 15% at 40 and 28% at 50. On the body the cover starts at .2 to .4 yd above the feet. The ground near the feet also
-blocks the sky for the shafts again, as any other ground does. Not yet seen in the game.
+blocks the sky for the shafts again, as any other ground does. The owner confirmed the shadow gone the same evening.
+
+The shafts also fade out as the sun leaves the screen, from .6 beyond its middle to 1.6 in units of half a screen,
+as in the 3.3.5a build: with the sun 31 degrees up and a level camera there are none.
 
 The zone fog's shader is built with and without the shafts, as with the lamps: 190 instructions that no pixel needs
 while the sun is down.
