@@ -1019,7 +1019,12 @@ in Gilneas without lamps, the frame's mean goes from 35 to 21 in clear weather a
 .21 in Stormwind, and the lamps in it took the frame's red from 11 to 59. `data/zones.ini` now gives the city, zone 4755,
 a density of .30, which leaves the rest of Gilneas alone, as it was thin already and found right. `CataclysmLocalLights` went
 from 1 to .7, a lamp gain of 1 as on the old continents, since the lamps would otherwise have won back in the thinner fog what it
-no longer hides. Calculated for the user's view: .20 hidden at 50 yards, and the mean red from 44 to 35. Not yet seen in the game.
+no longer hides. Calculated for the user's view: .20 hidden at 50 yards, and the mean red from 44 to 35.
+
+Seen the same night at 23:52: the user found everything right. The log has .20 hidden at 50 yards and a lamp gain of 1.00, and no
+frame without fog or jump in the fog. The storm fog was not shown in that run. The city's thickness only fades in with the zone's
+number, so for a moment after loading the fog is still the thick one. Eight lamps cost about .9 ms there, 2.3 to 2.4 ms against
+1.4 to 1.5 with Ctrl+F8, more than the .25 measured in Goldshire; the reason is not known.
 
 **The tables.** `Light.dbc` has the 3.3.5a layout and units. `LightData.dbc` replaces the two band tables: one row per
 light params and time, with 18 colours and three numbers. Compared at the times both clients share, its colours 0 to 7
