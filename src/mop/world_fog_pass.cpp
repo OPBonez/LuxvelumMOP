@@ -29,6 +29,7 @@ constexpr unsigned kFallbackFrames = 60;
 constexpr float kLongestStep = 0.25f;
 constexpr unsigned kTallyFrames = 1800;
 constexpr float kColourSettleSeconds = 0.5f;
+constexpr float kIndoorSettleSeconds = 0.35f;
 constexpr float kEvenSteps = 16.0f;
 constexpr float kBankSteps = 32.0f;
 constexpr UINT kFogResources = 4;
@@ -69,6 +70,7 @@ NoiseTextures g_noise;
 bool g_noiseReady = false;
 bool g_noiseTried = false;
 float g_deepestIndoors = 0.0f;
+float g_indoors = 0.0f;
 
 template <typename T>
 void SafeRelease(T*& object)
@@ -283,9 +285,8 @@ void SettleColour(const float* wanted, float seconds)
     }
 }
 
-FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned height)
+FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned height, float seconds)
 {
-    const float seconds = SecondsSinceLastDraw();
     SettleColour(inputs.nearFogColour, seconds);
     FogConstants constants = {};
     for (int axis = 0; axis < 3; ++axis)
@@ -345,6 +346,12 @@ void WatchInputs(const FogConstants& constants, bool authored, float indoors)
     WatchValue("glow allowance", constants.march[2], 0.02f);
     WatchValue("fog top", last.upperHeight - constants.camera[2], 0.1f);
     FinishWatchedFrame();
+}
+
+float SettleIndoors(float wanted, float seconds)
+{
+    g_indoors += (wanted - g_indoors) * (1.0f - std::exp(-seconds / kIndoorSettleSeconds));
+    return g_indoors;
 }
 
 void NoteIndoors(float indoors)
@@ -456,7 +463,9 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     }
     sky.indoors = InteriorAware() ? sky.indoors : 0.0f;
     NoteIndoors(sky.indoors);
-    FogConstants constants = ConstantsFor(frame, width, height);
+    const float seconds = SecondsSinceLastDraw();
+    sky.indoors = SettleIndoors(sky.indoors, seconds);
+    FogConstants constants = ConstantsFor(frame, width, height, seconds);
     constants.light[3] *= 1.0f - sky.indoors;
     constants.layers[0] *= IndoorDensityScale(sky.indoors);
     constants.layers[2] *= IndoorDensityScale(sky.indoors);

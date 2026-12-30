@@ -484,7 +484,8 @@ path.
 | Offset | Holds | Evidence |
 |---|---|---|
 | `0x10` | time of day, 0 to 1 | what the sun's path is evaluated at in `0xCACD50` |
-| `0x18` | centre of the sky | added to the sun and the moon in `0xCACD50` |
+| `0x18` | centre of the sky, the camera's position | added to the sun and the moon in `0xCACD50` |
+| `0x30` | the camera's look direction | `0xCABF94`, from `0x1AA8` of the scene object |
 | `0x58` | storm, 0 to .25 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
 | `0xE4` | indoor blend, 0 outdoors to 1 well inside | `0xCAC568`: the value at `0x1AC` times .04, held to 0..1 |
 | `0x174` | set in a building | `0xCAEF90`, from the camera fog query's result |
@@ -548,7 +549,21 @@ the blend is full 25 yards inside, and the client mixes its own fog towards the 
 The fog follows the 3.3.5a rule on that blend: density times `1 + (InteriorDensity - 1) * blend`, and the sun's
 scattering times `1 - blend`. The simple fog, which draws in places without fog data, follows it as well. In a small house
 the blend stays below 1, so more than `InteriorDensity` of the fog remains. The rule goes by the camera, so a view out
-of a door is thinned too, as on 3.3.5a. Not yet seen in the game.
+of a door is thinned too, as on 3.3.5a.
+
+**First run, 30 December 2026.** In the Goldshire inn the blend reached .42, so .64 of the fog was to remain. The user
+saw a very slight jump at times on the way in. The log showed two causes. The blend itself changed by more than .05
+within one frame ten times, as it does when the camera passes a wall or changes room; it is now eased over .35 seconds.
+And deep inside neither the 512 nor the 1024 byte buffer was written, so after 60 frames on an old camera the fog went
+out: from 17:56:47 on, 1800 of 1800 frames were refused for want of a camera. The screenshot of the inn was taken in
+that state and shows no fog.
+
+**The game's own camera.** `0x9E0CE0` takes the camera's position and the point it looks at, and keeps the position at
+`0x1A90` and the normalised direction between them at `0x1AA8`. `0x9D1280` calls it and then `0x9D0D90`, which hands
+both to the sky object, `0x18` and `0x30`, in the same frame. `mop::LatchFrameInputs` builds a view from them, without
+roll, when a frame carries no other camera, and keeps the last known projection. It does so only while that camera
+agrees with the captured one in the frames that have both, to .05 yards and .005 in the view, and while the byte
+`IsPlayerInWorld` reads, `0x14A2076`, is set. The log counts both. Not yet seen in the game.
 
 ## Drifting fog
 
@@ -583,8 +598,9 @@ these hold:
 - the layer adds more than 1/32768 of light in that step
 
 Calculated for eight kinds of view in Elwynn and Mulgore, 60 directions each: from 128 to 60 samples a pixel in storm
-fog, from 32 to 18 in clear weather, and no colour changes by more than .24 of 255. The saving in milliseconds has not
-been measured.
+fog, from 32 to 18 in clear weather, and no colour changes by more than .24 of 255. In the
+game it then took 3.2 to 3.8 ms in storm fog. Clear weather read 1.4 to 2.3 ms, depending on the view, so no saving is
+shown there.
 
 ## Stage 3 reconnaissance — the frame inputs
 

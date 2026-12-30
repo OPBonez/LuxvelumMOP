@@ -21,12 +21,14 @@ constexpr uintptr_t kDeviceSetFormatRva = 0x00120520;
 
 constexpr uintptr_t kGameMinuteRva = 0x0135F010;
 constexpr uintptr_t kGameHourRva = 0x0135F014;
+constexpr uintptr_t kInWorldRva = 0x014A2076;
 constexpr uintptr_t kZoneIdRva = 0x014A214C;
 constexpr uintptr_t kMapIdRva = 0x014A21E0;
 
 constexpr uintptr_t kSkyRva = 0x0164C0D8;
 constexpr uintptr_t kSkyDayFraction = 0x10;
 constexpr uintptr_t kSkyCentre = 0x18;
+constexpr uintptr_t kSkyLookDirection = 0x30;
 constexpr uintptr_t kSkyStorm = 0x58;
 constexpr uintptr_t kSkyIndoorBlend = 0xE4;
 constexpr uintptr_t kSkyInBuilding = 0x174;

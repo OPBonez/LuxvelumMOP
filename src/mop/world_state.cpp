@@ -19,6 +19,7 @@ constexpr float kSunShows = 0.2222222f;
 constexpr float kSunHides = 0.8194445f;
 constexpr float kLeastBodyDistance = 0.01f;
 constexpr float kStormScale = 4.0f;
+constexpr float kUnitDirection = 1.0e-3f;
 
 struct RawSky
 {
@@ -73,6 +74,27 @@ bool CopySky(RawSky& raw)
     }
 }
 
+bool CopyCamera(float position[3], float direction[3])
+{
+    __try
+    {
+        const auto* const* holder = *g_clientImage.At<const unsigned char* const* const volatile>(kSkyRva);
+        const unsigned char* sky = holder ? *holder : nullptr;
+        if (!sky || *g_clientImage.At<const volatile unsigned char>(kInWorldRva) == 0)
+        {
+            return false;
+        }
+        std::memcpy(position, sky + kSkyCentre, 3 * sizeof(float));
+        std::memcpy(direction, sky + kSkyLookDirection, 3 * sizeof(float));
+        return true;
+    }
+    __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER
+                                                               : EXCEPTION_CONTINUE_SEARCH)
+    {
+        return false;
+    }
+}
+
 float PackedChannel(uint32_t packed, int channel)
 {
     return static_cast<float>((packed >> (16 - 8 * channel)) & 0xFF) / 255.0f;
@@ -108,6 +130,17 @@ bool ReadWorldState(WorldState& state)
     const int minuteOfDay = state.hour * kMinutesPerHour + state.minute;
     state.dayFraction = (static_cast<float>(minuteOfDay) + ShareOfMinute(minuteOfDay)) / kMinutesPerDay;
     return true;
+}
+
+bool ReadClientCamera(float position[3], float direction[3])
+{
+    if (!g_clientImage.attached() || !CopyCamera(position, direction))
+    {
+        return false;
+    }
+    const float length =
+        direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2];
+    return std::isfinite(position[0] + position[1] + position[2]) && std::fabs(length - 1.0f) < kUnitDirection;
 }
 
 bool ReadSkyState(SkyState& sky)

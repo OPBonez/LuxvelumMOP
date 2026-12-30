@@ -24,6 +24,7 @@ ZONE_ID_RVA = 0x014A214C
 AREA_ID_RVA = 0x014A2150
 MAP_ID_RVA = 0x014A21E0
 SKY_RVA = 0x0164C0D8
+IN_WORLD_RVA = 0x014A2076
 SUN_SHOWS_RVA = 0x00EB8D08
 SUN_HIDES_RVA = 0x01046A40
 STORM_SCALE_RVA = 0x00E9F0F4
@@ -52,6 +53,10 @@ GUARDS = [
     ("the direct light is the blend's second colour", 0x00CB1EE8, bytes.fromhex("44894304")),
     ("the ambient light is read from the light data", 0x00CB1EEC, bytes.fromhex("458B4210")),
     ("the ambient light is the blend's first colour", 0x00CB1FAB, bytes.fromhex("448903")),
+    ("the camera position is handed to the sky", 0x009D0DF5, bytes.fromhex("4881C2901A0000")),
+    ("the look direction is handed to the sky", 0x009D0DDD, bytes.fromhex("4C8D82A81A0000")),
+    ("the look direction is kept at 0x30", 0x00CABF94, bytes.fromhex("894130")),
+    ("the look direction starts from the point looked at", 0x009E0E72, bytes.fromhex("F3410F5C0424")),
     ("the building and its fog are handed to the sky at 0x174", 0x00CAEF90, bytes.fromhex("889174010000")),
     ("the room is handed to the sky at 0x1A8", 0x00CAF00D, bytes.fromhex("448889A8010000")),
     ("the indoor blend is kept at 0xE4", 0x00CAC568, bytes.fromhex("F30F119BE4000000")),
@@ -68,6 +73,7 @@ RIP_TARGETS = [
     ("device creation pointer", 0x0011EEC3, 6, CREATE_DEVICE_POINTER_RVA),
     ("the server clock is written", 0x0038578C, 7, GAME_MINUTE_RVA),
     ("the map id is written", 0x007C06EC, 6, MAP_ID_RVA),
+    ("the in-world flag is read", 0x007BE054, 7, IN_WORLD_RVA),
     ("the zone id is written", 0x007CCF5A, 6, ZONE_ID_RVA),
     ("the area id is written", 0x007CCF60, 6, AREA_ID_RVA),
     ("the zone id is returned", 0x007CCF0F, 6, ZONE_ID_RVA),

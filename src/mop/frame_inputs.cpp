@@ -2,6 +2,7 @@
 
 #include "input_watch.h"
 #include "matrix_shapes.h"
+#include "world_state.h"
 #include "../log.h"
 
 #include <windows.h>
@@ -39,6 +40,11 @@ constexpr float kSameColour = 0.006f;
 constexpr float kSameLens = 1.0e-3f;
 constexpr float kSameLight = 0.996f;
 constexpr unsigned kConfirmingWrites = 30;
+constexpr float kLeastLevelLook = 1.0e-3f;
+constexpr float kAgreeingPosition = 0.05f;
+constexpr float kAgreeingView = 5.0e-3f;
+constexpr float kAgreementShare = 0.05f;
+constexpr float kTrustedAgreement = 0.8f;
 constexpr float kUnknownFogColour[4] = {0.45f, 0.52f, 0.56f, 1.0f};
 
 struct CameraSighting
@@ -68,6 +74,11 @@ unsigned g_comparedFrames = 0;
 unsigned g_differingFrames = 0;
 unsigned g_laggingFrames = 0;
 unsigned g_colourMoves = 0;
+float g_clientAgreement = 0.0f;
+unsigned g_clientCompared = 0;
+unsigned g_clientAgreed = 0;
+unsigned g_clientStoodIn = 0;
+bool g_clientUsed = false;
 bool g_lightKnown = false;
 float g_light[3] = {};
 float g_lightCandidate[3] = {};
@@ -194,17 +205,42 @@ const CameraSighting* MostUsedSighting()
     return best;
 }
 
-bool SameViewpoint(const CameraSighting& sighting, const FrameInputs& inputs)
+bool ClientCamera(CameraSighting& sighting)
+{
+    float look[3];
+    if (!ReadClientCamera(sighting.camera, look))
+    {
+        return false;
+    }
+    const float level = std::sqrt(look[0] * look[0] + look[1] * look[1]);
+    if (level < kLeastLevelLook)
+    {
+        return false;
+    }
+    const float right[3] = {look[1] / level, -look[0] / level, 0.0f};
+    const float up[3] = {right[1] * look[2], -right[0] * look[2], right[0] * look[1] - right[1] * look[0]};
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        sighting.view[axis][0] = right[axis];
+        sighting.view[axis][1] = up[axis];
+        sighting.view[axis][2] = look[axis];
+    }
+    sighting.view[3][3] = 1.0f;
+    std::memcpy(sighting.projection, g_known.projection, sizeof(sighting.projection));
+    return true;
+}
+
+bool SameViewpoint(const CameraSighting& sighting, const FrameInputs& inputs, float place, float turn)
 {
     for (int row = 0; row < 3; ++row)
     {
-        if (!Near(sighting.camera[row], inputs.camera[row], kSameCamera))
+        if (!Near(sighting.camera[row], inputs.camera[row], place))
         {
             return false;
         }
         for (int column = 0; column < 3; ++column)
         {
-            if (!Near(sighting.view[row][column], inputs.view[row][column], kSameView))
+            if (!Near(sighting.view[row][column], inputs.view[row][column], turn))
             {
                 return false;
             }
@@ -216,12 +252,12 @@ bool SameViewpoint(const CameraSighting& sighting, const FrameInputs& inputs)
 void CompareSources(const CameraSighting& sighting)
 {
     ++g_comparedFrames;
-    if (SameViewpoint(sighting, g_current))
+    if (SameViewpoint(sighting, g_current, kSameCamera, kSameView))
     {
         return;
     }
     ++g_differingFrames;
-    if (g_previous.writes > 0 && SameViewpoint(g_previous, g_current))
+    if (g_previous.writes > 0 && SameViewpoint(g_previous, g_current, kSameCamera, kSameView))
     {
         ++g_laggingFrames;
     }
@@ -253,6 +289,32 @@ FrameInputs InputsFrom(const CameraSighting& sighting)
     std::memcpy(inputs.camera, sighting.camera, sizeof(inputs.camera));
     inputs.valid = true;
     return inputs;
+}
+
+void CompareClientCamera(const FrameInputs& captured)
+{
+    CameraSighting client;
+    if (!ClientCamera(client))
+    {
+        return;
+    }
+    const bool agrees = SameViewpoint(client, captured, kAgreeingPosition, kAgreeingView);
+    ++g_clientCompared;
+    g_clientAgreed += agrees ? 1 : 0;
+    g_clientAgreement += ((agrees ? 1.0f : 0.0f) - g_clientAgreement) * kAgreementShare;
+}
+
+bool TakeClientCamera()
+{
+    CameraSighting client;
+    if (!g_known.valid || g_clientAgreement < kTrustedAgreement || !ClientCamera(client))
+    {
+        return false;
+    }
+    g_latched = InputsFrom(client);
+    g_clientUsed = true;
+    ++g_clientStoodIn;
+    return true;
 }
 
 float Dot(const float* left, const float* right)
@@ -327,6 +389,8 @@ void Report()
                 "the frame buffer differed in %u and was a frame behind in %u; fog colour moved %u time(s)",
                 g_previous.writes, g_sightingCount, g_borrowedFrames, g_comparedFrames, g_differingFrames,
                 g_laggingFrames, g_colourMoves);
+    VF_LOG_INFO("mop:   the game's own camera agreed in %u of %u frame(s), and stood in for %u without another",
+                g_clientAgreed, g_clientCompared, g_clientStoodIn);
     VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f, %u write(s) refused as no light direction", in.lightDirection[0], in.lightDirection[1],
                 in.lightDirection[2],
                 std::asin(std::fmax(-1.0f, std::fmin(1.0f, in.lightDirection[2]))) * kDegrees, g_refusedLights);
@@ -423,6 +487,10 @@ void LatchFrameInputs()
     const CameraSighting* sighting = MostUsedSighting();
     if (!sighting)
     {
+        if (g_matches == 0 && TakeClientCamera())
+        {
+            return;
+        }
         g_latched = g_current;
         if (g_matches == 0)
         {
@@ -440,19 +508,21 @@ void LatchFrameInputs()
     }
     WatchSources(*sighting);
     g_latched = InputsFrom(*sighting);
+    CompareClientCamera(g_latched);
     g_previous = *sighting;
 }
 
 void FinishInputFrame()
 {
     Report();
-    g_framesSinceMatch = g_matches > 0 || g_sightingCount > 0 ? 0 : g_framesSinceMatch + 1;
+    g_framesSinceMatch = g_matches > 0 || g_sightingCount > 0 || g_clientUsed ? 0 : g_framesSinceMatch + 1;
     if (g_framesSinceMatch > kLongestStale)
     {
         g_current.valid = false;
         g_latched.valid = false;
     }
     g_matches = 0;
+    g_clientUsed = false;
     g_sightingCount = 0;
     g_variants = 0;
 }
