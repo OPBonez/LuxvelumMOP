@@ -128,7 +128,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The shafts fade with the storm, as the client's own sun and moon do
 - [x] **Tested in the game, 30 December 2026:** no shafts in full rain; the cost stayed at 3.5 to 3.9 ms
 - [x] Open `Data\patch-N.mpq` for darker nights (`DarkerNights`)
-- [ ] **Test:** the darker nights load, the rain fog shows at night, and the moon and the lamps still look right
+- [x] **Tested in the game, 31 December 2026:** the darker nights load, and the rain fog shows at night
+- [ ] **Test:** the moon and the lamps in the darker nights, in clear weather
 - [ ] **Test:** the cost of fog and grading with no other game on the graphics card
 - [x] **Test:** the moon's shafts in Elwynn, and the character in front of the sun
 - [x] Things in front of the sun and moon hide their glow (`LightShadow`, Ctrl+F5)

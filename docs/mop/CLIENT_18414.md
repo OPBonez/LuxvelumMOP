@@ -1120,4 +1120,8 @@ together, linear luminance:
 | clear, 5.4.8 | .463 | .253 |
 | clear, 5.4.8 with this archive | .463 | .056 |
 
-No light of the 1207 changes its direct, ambient or fog colour between 06:30 and 19:10. Not yet seen in the game.
+No light of the 1207 changes its direct, ambient or fog colour between 06:30 and 19:10.
+
+**Seen in the game, 31 December 2026, 00:09 and 00:10, Elwynn's rain.** The log read 8416 rows. From the user's two
+pictures of nearly the same view, without and with the fog: open sky 23 24 25 and 38 43 53, the tower at the gate
+16 16 18 and 37 41 52, the road ten yards ahead 32 30 24 and 39 36 32. The fog took 3.3 to 4.3 ms.
