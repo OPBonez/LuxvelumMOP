@@ -96,8 +96,11 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
       30 December 2026:** steady at rest and in motion, behind and inside tents, and off the interface
 - [x] `fog_data` and `zone_halo` compile unchanged; `zone_fog` carries over the layer conversion of `fog_model`, and
       `mp_zone_fog` marches the layers and blends in linear light. Checked offline against the 3.3.5a log
-- [ ] **Test:** the zone fog in Mulgore and Elwynn. Its look was judged correct; a flicker is still open
-- [ ] Weather, indoors, under water, drifting noise
+- [ ] **Test:** the zone fog in Mulgore and Elwynn. Its look was judged correct, and a white
+      cone at certain angles is fixed and confirmed
+- [x] Storm fog, and the glow around the drawn sun and moon instead of the shading light
+- [ ] **Test:** the fog thickens with rain, and the glow surrounds the sun
+- [ ] Indoors, under water, drifting noise
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`

@@ -3,6 +3,8 @@
 #include "client_image_18414.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 
 namespace mop
 {
@@ -13,6 +15,18 @@ constexpr int kHoursPerDay = 24;
 constexpr int kMostMapId = 0xFFFF;
 constexpr float kMinutesPerDay = 1440.0f;
 constexpr float kMillisecondsPerMinute = 60000.0f;
+constexpr float kSunShows = 0.2222222f;
+constexpr float kSunHides = 0.8194445f;
+constexpr float kLeastBodyDistance = 0.01f;
+
+struct RawSky
+{
+    float dayFraction;
+    float storm;
+    float centre[3];
+    float sun[3];
+    float moon[3];
+};
 
 int g_minuteOfDay = -1;
 ULONGLONG g_minuteStarted = 0;
@@ -20,6 +34,30 @@ ULONGLONG g_minuteStarted = 0;
 int ClientInteger(uintptr_t rva)
 {
     return *g_clientImage.At<const volatile int>(rva);
+}
+
+bool CopySky(RawSky& raw)
+{
+    __try
+    {
+        const auto* const* holder = *g_clientImage.At<const unsigned char* const* const volatile>(kSkyRva);
+        const unsigned char* sky = holder ? *holder : nullptr;
+        if (!sky)
+        {
+            return false;
+        }
+        std::memcpy(&raw.dayFraction, sky + kSkyDayFraction, sizeof(raw.dayFraction));
+        std::memcpy(&raw.storm, sky + kSkyStorm, sizeof(raw.storm));
+        std::memcpy(raw.centre, sky + kSkyCentre, sizeof(raw.centre));
+        std::memcpy(raw.sun, sky + kSkySun, sizeof(raw.sun));
+        std::memcpy(raw.moon, sky + kSkyMoon, sizeof(raw.moon));
+        return true;
+    }
+    __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER
+                                                               : EXCEPTION_CONTINUE_SEARCH)
+    {
+        return false;
+    }
 }
 
 float ShareOfMinute(int minuteOfDay)
@@ -51,6 +89,31 @@ bool ReadWorldState(WorldState& state)
     }
     const int minuteOfDay = state.hour * kMinutesPerHour + state.minute;
     state.dayFraction = (static_cast<float>(minuteOfDay) + ShareOfMinute(minuteOfDay)) / kMinutesPerDay;
+    return true;
+}
+
+bool ReadSkyState(SkyState& sky)
+{
+    RawSky raw = {};
+    if (!g_clientImage.attached() || !CopySky(raw) || !std::isfinite(raw.storm) || !(raw.dayFraction >= 0.0f) ||
+        !(raw.dayFraction <= 1.0f))
+    {
+        return false;
+    }
+    sky.dayFraction = raw.dayFraction;
+    sky.storm = std::clamp(raw.storm, 0.0f, 1.0f);
+    sky.night = raw.dayFraction < kSunShows || raw.dayFraction > kSunHides;
+    const float* body = sky.night ? raw.moon : raw.sun;
+    const float away[3] = {body[0] - raw.centre[0], body[1] - raw.centre[1], body[2] - raw.centre[2]};
+    const float distance = std::sqrt(away[0] * away[0] + away[1] * away[1] + away[2] * away[2]);
+    if (!std::isfinite(distance) || distance < kLeastBodyDistance)
+    {
+        return false;
+    }
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        sky.toBody[axis] = away[axis] / distance;
+    }
     return true;
 }
 }

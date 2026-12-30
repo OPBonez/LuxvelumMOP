@@ -11,5 +11,14 @@ struct WorldState
     float dayFraction = 0.0f;
 };
 
+struct SkyState
+{
+    float dayFraction = 0.0f;
+    float storm = 0.0f;
+    float toBody[3] = {};
+    bool night = false;
+};
+
 bool ReadWorldState(WorldState& state);
+bool ReadSkyState(SkyState& sky);
 }

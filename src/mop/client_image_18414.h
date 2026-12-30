@@ -24,6 +24,13 @@ constexpr uintptr_t kGameHourRva = 0x0135F014;
 constexpr uintptr_t kZoneIdRva = 0x014A214C;
 constexpr uintptr_t kMapIdRva = 0x014A21E0;
 
+constexpr uintptr_t kSkyRva = 0x0164C0D8;
+constexpr uintptr_t kSkyDayFraction = 0x10;
+constexpr uintptr_t kSkyCentre = 0x18;
+constexpr uintptr_t kSkyStorm = 0x58;
+constexpr uintptr_t kSkySun = 0x6B8;
+constexpr uintptr_t kSkyMoon = 0x6E0;
+
 class ClientImage18414
 {
 public:

@@ -23,6 +23,9 @@ GAME_MINUTE_RVA = 0x0135F010
 ZONE_ID_RVA = 0x014A214C
 AREA_ID_RVA = 0x014A2150
 MAP_ID_RVA = 0x014A21E0
+SKY_RVA = 0x0164C0D8
+SUN_SHOWS_RVA = 0x00EB8D08
+SUN_HIDES_RVA = 0x01046A40
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -30,6 +33,14 @@ GUARDS = [
     ("IUnloadD3dLib prologue", UNLOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
     ("IUnloadD3dLib decrements the reference count", UNLOAD_D3D_LIB_RVA + 4, bytes.fromhex("FF0D")),
     ("device creation calls through the pointer", 0x0011EEC3, bytes.fromhex("FF15")),
+    ("the sky is reached through its holder", 0x00CA8200, bytes.fromhex("488B09")),
+    ("the storm is stored at 0x58", 0x00CAC040, bytes.fromhex("F30F114958")),
+    ("the time of day is read at 0x10", 0x00CAD0CB, bytes.fromhex("F30F105110")),
+    ("the sky centre is read at 0x18", 0x00CAD236, bytes.fromhex("F30F104318")),
+    ("the sun is stored at 0x6B8", 0x00CAD21E, bytes.fromhex("F30F11B3B8060000")),
+    ("the moon is stored at 0x6E0", 0x00CAD3D5, bytes.fromhex("F30F11B3E0060000")),
+    ("the hour the sun shows", SUN_SHOWS_RVA, bytes.fromhex("398E633E")),
+    ("the hour the sun hides", SUN_HIDES_RVA, bytes.fromhex("1DC7513F")),
 ]
 
 RIP_TARGETS = [
@@ -41,6 +52,8 @@ RIP_TARGETS = [
     ("the zone id is written", 0x007CCF5A, 6, ZONE_ID_RVA),
     ("the area id is written", 0x007CCF60, 6, AREA_ID_RVA),
     ("the zone id is returned", 0x007CCF0F, 6, ZONE_ID_RVA),
+    ("the sky holder is returned", 0x00CA81F0, 7, SKY_RVA),
+    ("the sky holder is cleared", 0x00CA93DE, 7, SKY_RVA),
 ]
 
 STRING_ANCHORS = [

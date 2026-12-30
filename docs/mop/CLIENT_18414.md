@@ -449,8 +449,7 @@ The layer conversion in `zone_fog.cpp` was recomputed in Python from `fogdata.bi
 - 16 march steps give the same opacity as 2,000, so the pass runs at full resolution without jitter or history
 
 The owner's Elwynn reference pictures were taken in that storm. In clear weather the same place is about half as
-thick, .08 at 100 yards, and warmer. The weather of the 5.4.8 client is not read yet, so the pass draws clear
-weather always.
+thick, .08 at 100 yards, and warmer. The pass follows the weather since the sky below was found.
 
 Also missing against 3.3.5a: the match of the sun's scattering to the client's own direct light (.75 in Mulgore,
 1.00 in Elwynn), the thinner fog indoors, underwater fog, and the allowance for the client's glow.
@@ -471,6 +470,31 @@ phase function's denominator below zero, where its guard returns a million times
 `KeepTrustedLight` now takes only vectors of length 1, and a direction more than 5 degrees from the known one only
 after 30 writes agree. The shader clamps the cosine as well. The far plane, suspected first, held still over
 52,680 watched frames, apart from one step on entering the world, so that change was taken back.
+
+The user reported both the white cone and the flicker gone in the build with that check.
+
+## The sky: storm, drawn sun and time of day
+
+`0x164C0D8` points to a holder whose first field is the `DayNight` object, `0x8B8` bytes. The client clears the pointer
+in `0xCA93C0` before it frees the holder. Found by static analysis from the string `Weather changed to %d, intensity %f`
+and from the sun's texture names; not yet read in a running client.
+
+| Offset | Holds | Evidence |
+|---|---|---|
+| `0x10` | time of day, 0 to 1 | what the sun's path is evaluated at in `0xCACD50` |
+| `0x18` | centre of the sky | added to the sun and the moon in `0xCACD50` |
+| `0x58` | storm, 0 to 1 | stored by `0xCAC040` for the weather's update at `0x9C0770`: its strength times a second blend |
+| `0x6B8` | the drawn sun, world position | written in `0xCACD50` |
+| `0x6E0` | the drawn moon, world position | written in `0xCACD50` |
+
+`0xCA9900` takes the sun between .2222 and .8194 of the day, 05:20 to 19:40, and the moon otherwise.
+
+The weather itself is at `0x28` of the world object at `0x1573150`: strength at 0, type at `0x20`.
+
+**The shading light is not the sun.** The sun's path, evaluated from the client's own tables, puts it 42 degrees up at
+15:14, when the light at offset 16 of the frame buffer stood at 28. The first zone fog glowed around that light, 14
+degrees below the sun. Both have the same bearing. The fog now takes the drawn body, as the 3.3.5a build does, and the
+light only when the sky cannot be read.
 
 ## Stage 3 reconnaissance — the frame inputs
 
@@ -521,7 +545,7 @@ against what the player is doing, not trusted because the disassembly looks righ
 
 ## Verifying these addresses
 
-`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, eight
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, thirteen byte guards, ten
 RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
 `Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
 against the owner's client before trusting a build, and after any client patch.
@@ -533,7 +557,7 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the world-render call site, the opaque M2 pass, the liquid surface pass and the screen-effects pass — the
   3.3.5a counterparts are `engine::kWorldRenderSite` and its neighbours
 - the camera and the frame's view and projection matrices
-- the weather, whether the camera is indoors or under water, and the client's own direct light colour
+- whether the camera is indoors or under water, and the client's own direct light colour
 - the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
 - `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs

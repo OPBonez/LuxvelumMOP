@@ -7,6 +7,7 @@
 #include "input_watch.h"
 #include "pipeline_state.h"
 #include "scene_copy.h"
+#include "world_state.h"
 #include "zone_fog.h"
 #include "../log.h"
 
@@ -372,10 +373,18 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         return;
     }
 
-    FogConstants constants = ConstantsFor(*inputs, width, height);
+    FrameInputs frame = *inputs;
+    SkyState sky;
+    const bool skyKnown = ReadSkyState(sky);
+    if (skyKnown)
+    {
+        std::memcpy(frame.lightDirection, sky.toBody, sizeof(frame.lightDirection));
+    }
+    FogConstants constants = ConstantsFor(frame, width, height);
     ZoneFog zone = {};
     const bool authored =
-        g_zoneShown && ResolveZoneFog(*inputs, g_colour, constants.ground[1], zone) && CopyScene(context, scene);
+        g_zoneShown && ResolveZoneFog(frame, skyKnown ? &sky : nullptr, g_colour, constants.ground[1], zone) &&
+        CopyScene(context, scene);
     constants.march[0] = static_cast<float>(zone.layerCount);
     constants.march[1] = zone.maxDistance;
     std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));

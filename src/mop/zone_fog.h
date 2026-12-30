@@ -1,6 +1,7 @@
 #pragma once
 
 #include "frame_inputs.h"
+#include "world_state.h"
 
 #include <string>
 
@@ -55,5 +56,6 @@ struct ZoneFog
 
 void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPath, const std::string& shippedZones,
                       const std::string& ownZones);
-bool ResolveZoneFog(const FrameInputs& inputs, const float* clientFogColour, float farClip, ZoneFog& fog);
+bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, const float* clientFogColour, float farClip,
+                    ZoneFog& fog);
 }

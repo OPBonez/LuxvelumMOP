@@ -1,6 +1,5 @@
 #include "zone_fog.h"
 
-#include "world_state.h"
 #include "../fog_data.h"
 #include "../log.h"
 #include "../zone_halo.h"
@@ -225,7 +224,7 @@ std::string LightNames(const AuthoredFog& authored)
     return names;
 }
 
-void Report(const WorldState& world, const FrameInputs& inputs, const Region& region, const AuthoredFog& authored,
+void Report(const WorldState& world, const SkyState* sky, const FrameInputs& inputs, const Region& region, const AuthoredFog& authored,
             const ZoneHalo& halo, bool found, const ZoneFog& fog)
 {
     const ULONGLONG now = GetTickCount64();
@@ -241,6 +240,15 @@ void Report(const WorldState& world, const FrameInputs& inputs, const Region& re
                 region.name, world.zoneId, inputs.camera[0], inputs.camera[1], inputs.camera[2], world.hour,
                 world.minute, world.dayFraction, found ? "zone fog" : "no zone fog here, the simple fog draws",
                 LightNames(authored).c_str());
+    if (sky)
+    {
+        VF_LOG_INFO("mop:   sky: storm %.2f, %s drawn at %.3f %.3f %.3f", sky->storm, sky->night ? "moon" : "sun",
+                    sky->toBody[0], sky->toBody[1], sky->toBody[2]);
+    }
+    else
+    {
+        VF_LOG_INFO("mop:   the sky could not be read, clear weather and the shading light stand in");
+    }
     if (!found)
     {
         return;
@@ -278,7 +286,8 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
     VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
 }
 
-bool ResolveZoneFog(const FrameInputs& inputs, const float* clientFogColour, float farClip, ZoneFog& fog)
+bool ResolveZoneFog(const FrameInputs& inputs, const SkyState* sky, const float* clientFogColour, float farClip,
+                    ZoneFog& fog)
 {
     fog = {};
     WorldState world;
@@ -286,16 +295,22 @@ bool ResolveZoneFog(const FrameInputs& inputs, const float* clientFogColour, flo
     {
         return false;
     }
+    LightParamsSelection selection;
+    if (sky)
+    {
+        world.dayFraction = sky->dayFraction;
+        selection.stormBlend = sky->storm;
+    }
     AuthoredFog authored = {};
-    const bool found = GlobalFogData().Resolve(world.mapId, inputs.camera, world.dayFraction, LightParamsSelection(),
-                                               authored);
+    const bool found =
+        GlobalFogData().Resolve(world.mapId, inputs.camera, world.dayFraction, selection, authored);
     const Region region = RegionAt(world.mapId, inputs.camera);
     const ZoneHalo halo =
         GlobalZoneHalo().Advance(world.zoneId, "", static_cast<double>(GetTickCount64()) / 1000.0);
     fog.maxDistance = std::max(kMaxDistance, farClip);
     if (found)
     {
-        const bool night = world.dayFraction < kSunRises || world.dayFraction > kSunSets;
+        const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
         const float scatter = night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun;
         const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, inputs.lightDirection[2]);
         const float reference =
@@ -313,7 +328,7 @@ bool ResolveZoneFog(const FrameInputs& inputs, const float* clientFogColour, flo
             }
         }
     }
-    Report(world, inputs, region, authored, halo, found, fog);
+    Report(world, sky, inputs, region, authored, halo, found, fog);
     return found;
 }
 }
