@@ -4,6 +4,7 @@
 #include "fog_timer.h"
 #include "frame_inputs.h"
 #include "ground_level.h"
+#include "input_watch.h"
 #include "pipeline_state.h"
 #include "scene_copy.h"
 #include "zone_fog.h"
@@ -45,6 +46,8 @@ struct FogConstants
 WorldFogSettings g_settings;
 bool g_shown = true;
 bool g_keyHeld = false;
+bool g_zoneShown = true;
+bool g_zoneKeyHeld = false;
 bool g_failed = false;
 bool g_drawn = false;
 bool g_reportedScene = false;
@@ -281,16 +284,50 @@ FogConstants ConstantsFor(const FrameInputs& inputs, unsigned width, unsigned he
     return constants;
 }
 
-void PollToggle(HWND window)
+void WatchInputs(const FogConstants& constants, bool authored)
+{
+    WatchValue("zone fog used", authored ? 1.0f : 0.0f, 0.5f);
+    WatchValue("layers", constants.march[0], 0.5f);
+    WatchValue("far distance", constants.ground[1], 1.0f);
+    WatchValue("depth range", constants.screen[3], 1.0e-4f);
+    WatchValue("light x", constants.light[0], 2.0e-3f);
+    WatchValue("light y", constants.light[1], 2.0e-3f);
+    WatchValue("light z", constants.light[2], 2.0e-3f);
+    WatchValue("camera x", constants.camera[0], 0.05f);
+    WatchValue("camera y", constants.camera[1], 0.05f);
+    WatchValue("camera z", constants.camera[2], 0.05f);
+    WatchValue("forward x", constants.forward[0], 5.0e-3f);
+    WatchValue("forward y", constants.forward[1], 5.0e-3f);
+    WatchValue("forward z", constants.forward[2], 5.0e-3f);
+    const ZoneLayer& last = constants.zoneLayers[std::max(static_cast<int>(constants.march[0]) - 1, 0)];
+    WatchValue("thickness", last.density * 1000.0f, 0.02f);
+    WatchValue("own colour", last.emissive[1], 0.01f);
+    WatchValue("sunlit colour", last.diffuse[0], 0.05f);
+    WatchValue("fog top", last.upperHeight - constants.camera[2], 0.1f);
+    FinishWatchedFrame();
+}
+
+bool PressedWithControl(HWND window, int key, bool& heldBefore)
 {
     const bool held = GetForegroundWindow() == window && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 &&
-                      (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
-    if (held && !g_keyHeld)
+                      (GetAsyncKeyState(key) & 0x8000) != 0;
+    const bool pressed = held && !heldBefore;
+    heldBefore = held;
+    return pressed;
+}
+
+void PollToggle(HWND window)
+{
+    if (PressedWithControl(window, VK_F10, g_zoneKeyHeld))
+    {
+        g_zoneShown = !g_zoneShown;
+        VF_LOG_INFO("mop: %s with Ctrl+F10", g_zoneShown ? "zone fog back on" : "the simple fog everywhere");
+    }
+    if (PressedWithControl(window, VK_F11, g_keyHeld))
     {
         g_shown = !g_shown;
         VF_LOG_INFO("mop: fog switched %s with Ctrl+F11", g_shown ? "on" : "off");
     }
-    g_keyHeld = held;
 }
 }
 
@@ -338,10 +375,11 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     FogConstants constants = ConstantsFor(*inputs, width, height);
     ZoneFog zone = {};
     const bool authored =
-        ResolveZoneFog(*inputs, g_colour, constants.ground[1], zone) && CopyScene(context, scene);
+        g_zoneShown && ResolveZoneFog(*inputs, g_colour, constants.ground[1], zone) && CopyScene(context, scene);
     constants.march[0] = static_cast<float>(zone.layerCount);
     constants.march[1] = zone.maxDistance;
     std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));
+    WatchInputs(constants, authored);
     D3D11_MAPPED_SUBRESOURCE mapped = {};
     if (FAILED(context->Map(g_constants, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
     {
@@ -396,6 +434,7 @@ void FinishFogFrame(ID3D11DeviceContext* context, IDXGISwapChain* swapChain, HWN
         const float milliseconds = TakeFogMilliseconds(measured);
         VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds,
                     measured);
+        ReportWatch();
         g_drawnFrames = 0;
         g_withoutDepth = 0;
         g_withoutInputs = 0;

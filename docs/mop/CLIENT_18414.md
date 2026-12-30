@@ -423,7 +423,9 @@ the fog was drawn in all of them.
 
 ## The map, the zone and the clock
 
-Four integers in the client's data, found through its Lua functions and not yet read in a running client:
+Four integers in the client's data, found through its Lua functions. In the game on 30 December 2026 the map read 1
+in Mulgore and 0 in Elwynn, the zone 12 in Elwynn, and the clock 14:41 when the player's own showed 14:41. The
+sub-area id is not read yet:
 
 | RVA | Holds | Evidence |
 |---|---|---|
@@ -452,6 +454,17 @@ weather always.
 
 Also missing against 3.3.5a: the match of the sun's scattering to the client's own direct light (.75 in Mulgore,
 1.00 in Elwynn), the thinner fog indoors, underwater fog, and the allowance for the client's glow.
+
+### The first zone fog flickered
+
+The user found its look correct and saw a flicker, whose place on the screen is not known yet. The pass took .94 to
+1.11 ms of the graphics card at 2384x1490. The log samples its inputs every few seconds and showed them steady, which
+says nothing about single frames. `input_watch.cpp` now compares every input over three drawn frames and logs those
+that leave and return. Ctrl+F10 swaps the zone fog for the simple one in the game.
+
+One weakness was closed on suspicion, not on evidence: the projection, and the far plane with it, came from the first
+write to the objects' buffer in each frame. It now comes from the frame buffer when both have the same lens. The watch
+logs both far planes, so the next run shows whether that was the cause.
 
 ## Stage 3 reconnaissance — the frame inputs
 

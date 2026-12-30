@@ -68,6 +68,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/world_state.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/fog_timer.cpp
+    ${REPO_ROOT}/src/mop/input_watch.cpp
     ${REPO_ROOT}/src/fog_data.cpp
     ${REPO_ROOT}/src/zone_halo.cpp
     ${REPO_ROOT}/src/log.cpp

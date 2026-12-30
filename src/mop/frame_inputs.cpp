@@ -1,5 +1,6 @@
 #include "frame_inputs.h"
 
+#include "input_watch.h"
 #include "matrix_shapes.h"
 #include "../log.h"
 
@@ -35,6 +36,7 @@ constexpr unsigned kMostSightings = 8;
 constexpr float kSameCamera = 0.01f;
 constexpr float kSameView = 1.0e-4f;
 constexpr float kSameColour = 0.006f;
+constexpr float kSameLens = 1.0e-3f;
 constexpr float kUnknownFogColour[4] = {0.45f, 0.52f, 0.56f, 1.0f};
 
 struct CameraSighting
@@ -218,6 +220,25 @@ void CompareSources(const CameraSighting& sighting)
     }
 }
 
+float FarPlane(const float projection[4][4])
+{
+    return projection[3][2] / (1.0f - projection[2][2]);
+}
+
+bool SameLens(const float left[4][4], const float right[4][4])
+{
+    return Near(left[0][0], right[0][0], kSameLens) && Near(left[1][1], right[1][1], kSameLens);
+}
+
+void WatchSources(const CameraSighting& sighting)
+{
+    WatchValue("objects' far plane", FarPlane(sighting.projection), 1.0f);
+    WatchValue("objects' lens", sighting.projection[1][1], kSameLens);
+    WatchValue("frame far plane", FarPlane(g_known.projection), 1.0f);
+    WatchValue("frame lens", g_known.projection[1][1], kSameLens);
+    WatchValue("cameras per frame", static_cast<float>(g_sightingCount), 0.5f);
+}
+
 FrameInputs InputsFrom(const CameraSighting& sighting)
 {
     FrameInputs inputs = g_known;
@@ -226,7 +247,10 @@ FrameInputs InputsFrom(const CameraSighting& sighting)
         std::memcpy(inputs.nearFogColour, kUnknownFogColour, sizeof(inputs.nearFogColour));
     }
     std::memcpy(inputs.view, sighting.view, sizeof(inputs.view));
-    std::memcpy(inputs.projection, sighting.projection, sizeof(inputs.projection));
+    if (!g_known.valid || !SameLens(g_known.projection, sighting.projection))
+    {
+        std::memcpy(inputs.projection, sighting.projection, sizeof(inputs.projection));
+    }
     std::memcpy(inputs.camera, sighting.camera, sizeof(inputs.camera));
     inputs.valid = true;
     return inputs;
@@ -379,6 +403,7 @@ void LatchFrameInputs()
     {
         CompareSources(*sighting);
     }
+    WatchSources(*sighting);
     g_latched = InputsFrom(*sighting);
     g_previous = *sighting;
 }

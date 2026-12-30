@@ -83,7 +83,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 - [x] Camera position, view and projection matrices, from the client's frame buffer
 - [x] Map id, zone id and server clock, found by static analysis; far clip from the projection
-- [ ] **Test:** the logged map, zone and clock against the game
+- [x] **Tested in the game, 30 December 2026:** the logged map, zone and clock match the game
 - [ ] Zone fog colour and distance, light direction: read from the same buffer, not yet confirmed in the game
 - [x] **Tested in the game, 30 December 2026:** the world grid stays pinned to the ground while the player and
       camera move, and leaves the distant mountains alone
@@ -96,7 +96,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
       30 December 2026:** steady at rest and in motion, behind and inside tents, and off the interface
 - [x] `fog_data` and `zone_halo` compile unchanged; `zone_fog` carries over the layer conversion of `fog_model`, and
       `mp_zone_fog` marches the layers and blends in linear light. Checked offline against the 3.3.5a log
-- [ ] **Test:** the zone fog in Mulgore and Elwynn, beside the 3.3.5a build
+- [ ] **Test:** the zone fog in Mulgore and Elwynn. Its look was judged correct; a flicker is still open
 - [ ] Weather, indoors, under water, drifting noise
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
