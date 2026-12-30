@@ -167,14 +167,14 @@ float3 BeforeClientGlow(float3 onScreen, float glow)
 
 float CoveredByTheCharacter(float2 pixel, float depth)
 {
-    float covered = OnTheOwnCharacter(pixel, depth) ? kCentreCoverage : 0.0;
+    float covered = ShareOfTheOwnCharacter(pixel, depth) * kCentreCoverage;
     [branch] if (KeepsTheCharacterApart() && all(pixel >= rayCharacterBox.xy) && all(pixel <= rayCharacterBox.zw))
     {
         static const float2 kNeighbours[4] = {{1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}};
         [unroll] for (int index = 0; index < 4; ++index)
         {
             float2 beside = clamp(pixel + kNeighbours[index], 0.5, screen.xy - 0.5);
-            covered += OnTheOwnCharacter(beside, DepthBuffer.Load(int3(int2(beside), 0))) ? kNeighbourCoverage : 0.0;
+            covered += ShareOfTheOwnCharacter(beside, DepthBuffer.Load(int3(int2(beside), 0))) * kNeighbourCoverage;
         }
     }
     return covered;

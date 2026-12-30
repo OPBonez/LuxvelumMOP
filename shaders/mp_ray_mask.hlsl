@@ -28,7 +28,7 @@ float2 SkyShare(float2 firstPixel, float2 pixelsPerTap)
             float2 pixel = min(firstPixel + float2(x, y) * pixelsPerTap, screen.xy - 0.5);
             float depth = DepthBuffer.Load(int3(int2(pixel), 0));
             bool sky = IsSky(depth);
-            share += float2(sky ? 1.0 : 0.0, sky || OnTheOwnCharacter(pixel, depth) ? 1.0 : 0.0);
+            share += sky ? 1.0 : float2(0.0, ShareOfTheOwnCharacter(pixel, depth));
         }
     }
     return share / (kDepthTaps * kDepthTaps);

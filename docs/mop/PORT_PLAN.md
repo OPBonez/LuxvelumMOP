@@ -124,7 +124,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 30 December 2026:** grading in Elwynn, the interface keeps its colours; some frames flickered
 - [x] **Tested in the game, 30 December 2026:** no flicker with the topology hook, 0 of 14,400 frames missed
 - [ ] **Test:** the cost of fog and grading with no other game on the graphics card
-- [ ] **Test:** shafts through the trees of Elwynn, their cost, and the character in front of the sun
+- [ ] **Test:** the moon's shafts through the trees of Elwynn, and the character in front of the sun or moon
+- [ ] **Test:** no round shadow under the character while the shafts are drawn
 - [x] Fog for Cataclysm's and Pandaria's maps and zones, from the 5.4.8 client's own light tables
       (`tools/mop/convert_new_lights.py`, `CataclysmDensity`, `PandariaDensity` and their sky and lamp settings)
 - [ ] **Test:** thickness and colour in the Wandering Isle, the Lost Isles, Gilneas and Pandaria

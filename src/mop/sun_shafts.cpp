@@ -24,6 +24,9 @@ constexpr float kLeastForward = 0.05f;
 constexpr float kCharacterReach = 3.0f;
 constexpr float kCharacterBelow = 0.5f;
 constexpr float kCharacterAbove = 5.0f;
+constexpr float kGroundAtTheFeet = 0.1f;
+constexpr float kGroundRise = 0.6f;
+constexpr float kGroundFade = 0.3f;
 constexpr float kFarthestCharacter = 100.0f;
 constexpr float kCameraClearance = 0.25f;
 constexpr float kLeastReach = 0.75f;
@@ -214,8 +217,10 @@ void KeepTheCharacterApart(const FrameInputs& inputs, unsigned width, unsigned h
         return;
     }
     constants.character[3] = reach * reach;
-    constants.characterHeights[0] = -kCharacterBelow;
+    constants.characterHeights[0] = kGroundAtTheFeet;
     constants.characterHeights[1] = kCharacterAbove;
+    constants.characterHeights[2] = kGroundRise;
+    constants.characterHeights[3] = 1.0f / kGroundFade;
     BoxTheCharacter(inputs, width, height, reach, constants);
 }
 

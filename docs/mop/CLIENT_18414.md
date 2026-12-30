@@ -748,8 +748,17 @@ Without a player the caller passes zeros; the character then counts as not found
 
 The client's own sun shafts (`sunShafts "2"` in the owner's `Config.wtf`) are left as they are and come on top.
 
-Not yet seen in the game: the look, the cost, and the outline of the character in front of the sun, where the 3.3.5a
-build had a mild fringe while it used the same source.
+First seen in the game on 30 December 2026 in the Wandering Isle (map 860, whose clock stands at 16:00, so the sun is
+always up there): the owner reported that the shafts work, with strengths of up to 3.2 in the log. The fog with shafts
+took 2.0 to 2.4 ms against 1.4 to 2.0 without. Not yet seen: the moon's shafts, and the outline of the character in
+front of the sun, where the 3.3.5a build had a mild fringe while it used the same source.
+
+The owner also saw a round shadow under the character. The region kept apart was an upright cylinder of 3 yards from
+half a yard below the feet, as in the 3.3.5a build, so the ground within it got no shafts while the ground around it
+did. A pixel now counts as the character only above a cone from the feet: .1 yd plus .6 yd for each yard away, fading
+in over .3 yd. Calculated for a plane through the feet, no ground is left out up to 30 degrees, 3% of the disc at 35,
+15% at 40 and 28% at 50. On the body the cover starts at .2 to .4 yd above the feet. The ground near the feet also
+blocks the sky for the shafts again, as any other ground does. Not yet seen in the game.
 
 The zone fog's shader is built with and without the shafts, as with the lamps: 190 instructions that no pixel needs
 while the sun is down.
@@ -882,6 +891,12 @@ the Vale of Eternal Blossoms is among them, and whether its sky shows a sun is s
 
 Lamps there stay dark unless a 3.3.5a model of the same name carries a light. The zones that Cataclysm changed on the old
 continents, such as Azshara and the Barrens, keep their Classic fog.
+
+First seen in the game on 30 December 2026. The zone fog came up on the Wandering Isle (map 860, light 4003525), in
+Kezan (map 648, light 3001914) and in Gilneas (map 654, lights 3001917, 3001930 and 3001945, blended at their borders),
+with the client's direct light matching the fog data. In Gilneas City at night (screenshots with the fog on and off)
+the opacity was .31 at 50 yards, .53 at 100 and .98 at 500, and the fog took 1.3 ms. The clocks of the Wandering Isle
+and of the client differ: the island's stands at .6667 (16:00).
 
 ## Stage 3 reconnaissance — the frame inputs
 
