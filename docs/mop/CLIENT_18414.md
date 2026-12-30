@@ -1088,3 +1088,36 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
 - `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs
+
+## Opening an archive of our own
+
+`Data\patch-N.mpq` holds a `DBFilesClient\LightData.dbc` with darker nights. The client does not open it by itself.
+
+- Update archives are found by `wow-update-base-*.mpq` (`0x9791`) and sorted newest first (`0x1EFD0`); builds above
+  18414 are dropped (`0x1EFEA`). With streaming on, `0x5390` then skips every archive the download manifest does not
+  list (`0x54A30`). Tried 30 December 2026: `wow-update-base-18414.MPQ` stood first in the list at `0x1182010`, yet the
+  client never held the file open, while it held `wow-update-base-18273.MPQ`.
+- `0x1C3F0` opens an archive: path, priority, flags from `0x118100C`, and where to put the handle. `rebuffed.dll` opens
+  `Data\rebuffed.mpq` through it with priority `0x200`; `light_archive` does the same with `0x201`.
+- The count at `0x1273528` is `0x80` while the archives load and their number afterwards (89 seen, `0x99E5`).
+- The light table's row count is at `0x135E798` (`0xCB1C15`) and still -1 at the login screen, so opening the archive
+  when Direct3D starts is early enough. The rows of a light lie together, sorted by time; `0xCB1BE0` walks them without
+  a limit and blends linearly over 2880 half-minutes.
+
+The log names the table's rows once in the world: 5686 is the client's own table, 8416 the darker one.
+`DarkerNights=0` leaves the archive closed. The archive is made from the client's own files and is not in this repository.
+
+**Why it matters for the rain fog.** The user could not see it at night in Elwynn, 30 December 2026, 23:54, though the
+log had it at full strength. The fog data darkens with the hour, but the client's rain light there, light parameters 578,
+is a single key, so rain at 23:00 is lit as at noon and the fog had the scene's own brightness. Direct and ambient light
+together, linear luminance:
+
+| Elwynn | Noon | 22:54 |
+|---|---|---|
+| rain, 5.4.8 and stock 3.3.5a | .207 | .207 |
+| rain, the user's 3.3.5a with its darker nights | .205 | .035 |
+| rain, 5.4.8 with this archive | .207 | .046 |
+| clear, 5.4.8 | .463 | .253 |
+| clear, 5.4.8 with this archive | .463 | .056 |
+
+No light of the 1207 changes its direct, ambient or fog colour between 06:30 and 19:10. Not yet seen in the game.

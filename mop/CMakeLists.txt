@@ -85,6 +85,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/world_lamps.cpp
     ${REPO_ROOT}/src/mop/lamp_data.cpp
     ${REPO_ROOT}/src/mop/lamp_table.cpp
+    ${REPO_ROOT}/src/mop/light_archive.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/sun_shafts.cpp
     ${REPO_ROOT}/src/mop/light_shadow.cpp

@@ -19,6 +19,11 @@ constexpr uintptr_t kLoadD3dLibRva = 0x0011D6F0;
 constexpr uintptr_t kCreateDeviceRva = 0x0011EDBD;
 constexpr uintptr_t kDeviceSetFormatRva = 0x00120520;
 
+constexpr uintptr_t kOpenArchiveRva = 0x0001C3F0;
+constexpr uintptr_t kArchiveFlagsRva = 0x0118100C;
+constexpr uintptr_t kArchiveCountRva = 0x01273528;
+constexpr uintptr_t kLightTableRowsRva = 0x0135E798;
+
 constexpr uintptr_t kGameMinuteRva = 0x0135F010;
 constexpr uintptr_t kGameHourRva = 0x0135F014;
 constexpr uintptr_t kInWorldRva = 0x014A2076;

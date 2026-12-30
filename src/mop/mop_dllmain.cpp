@@ -10,6 +10,7 @@
 #include "depth_selection.h"
 #include "depth_view_pass.h"
 #include "lamp_data.h"
+#include "light_archive.h"
 #include "stage_one_pass.h"
 #include "world_fog_pass.h"
 #include "world_grade.h"
@@ -197,6 +198,8 @@ void StartLuxvelum()
                 paths.ini.c_str(), settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1],
                 settings.tint[2], settings.tint[3], depthView ? "on" : "off");
     VF_LOG_INFO("mop: depth access %s, world grid %s", depthAccess ? "on" : "off", worldGrid ? "on" : "off");
+
+    mop::AllowLightArchive(GetPrivateProfileIntA("Luxvelum", "DarkerNights", 1, paths.ini.c_str()) != 0);
 
     HANDLE thread = CreateThread(nullptr, 0, &InstallThread, nullptr, 0, nullptr);
     if (thread)

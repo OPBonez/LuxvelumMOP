@@ -34,6 +34,10 @@ SUN_HIDES_RVA = 0x01046A40
 STORM_SCALE_RVA = 0x00E9F0F4
 INDOOR_SCALE_RVA = 0x00EAD524
 MOST_STORM_RVA = 0x00E92B14
+OPEN_ARCHIVE_RVA = 0x0001C3F0
+ARCHIVE_FLAGS_RVA = 0x0118100C
+ARCHIVE_COUNT_RVA = 0x01273528
+LIGHT_TABLE_ROWS_RVA = 0x0135E798
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -88,6 +92,7 @@ GUARDS = [
     ("a light's falloff is read at 0x58", 0x00171E8B, bytes.fromhex("418B4058")),
     ("the link before a light is kept at 0x68", 0x00171D22, bytes.fromhex("4C894368")),
     ("the next light is kept at 0x70", 0x00171D1E, bytes.fromhex("488D4B70")),
+    ("an archive is opened", OPEN_ARCHIVE_RVA, bytes.fromhex("48895C240848896C2410565741544881EC30040000")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -112,6 +117,10 @@ RIP_TARGETS = [
     ("the sky holder is cleared", 0x00CA93DE, 7, SKY_RVA),
     ("the storm scale is applied", 0x00CAF0A7, 8, STORM_SCALE_RVA),
     ("the indoor scale is applied", 0x00CAC544, 8, INDOOR_SCALE_RVA),
+    ("the archive flags are read", 0x00005568, 7, ARCHIVE_FLAGS_RVA),
+    ("an update archive is opened", 0x00005148, 5, OPEN_ARCHIVE_RVA),
+    ("the archive count is kept", 0x000099E5, 6, ARCHIVE_COUNT_RVA),
+    ("the light table's rows are counted", 0x00CB1C15, 6, LIGHT_TABLE_ROWS_RVA),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 

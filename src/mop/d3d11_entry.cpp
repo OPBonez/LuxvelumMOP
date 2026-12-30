@@ -3,6 +3,7 @@
 #include "client_image_18414.h"
 #include "depth_access.h"
 #include "dxgi_capture.h"
+#include "light_archive.h"
 #include "../log.h"
 
 namespace mop
@@ -65,6 +66,7 @@ HRESULT WINAPI CreateDeviceWrapper(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver
     }
 
     ++g_capture.creationCount;
+    OpenLightArchive();
 
     ID3D11Device* created = device ? *device : nullptr;
     if (!created)

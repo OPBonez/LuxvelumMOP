@@ -4,6 +4,7 @@
 #include "depth_access.h"
 #include "depth_selection.h"
 #include "frame_inputs.h"
+#include "light_archive.h"
 #include "scene_copy.h"
 #include "world_fog_pass.h"
 #include "world_grid_pass.h"
@@ -101,6 +102,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
         RecordSwapChain(swapChain, nullptr);
     }
     AdvanceConstantScan(g_target.context);
+    ReportLightTable();
 
     FinishDepthFrame(g_target.context);
     FinishSceneCopyFrame(g_target.context);
