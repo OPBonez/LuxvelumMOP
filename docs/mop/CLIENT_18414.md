@@ -754,6 +754,10 @@ build had a mild fringe while it used the same source.
 The zone fog's shader is built with and without the shafts, as with the lamps: 190 instructions that no pixel needs
 while the sun is down.
 
+Times from the evening of 30 December 2026 after 20:47 do not compare with earlier ones: the fog took 3.5 to 4.2 ms in
+clear weather and 8.5 in the storm test, with the same 422 instructions that took about 2 and 4.5 before. Another
+game had been started on the same graphics card at 20:47 and was still running.
+
 ## Colour grading and the start of the interface
 
 `ColorGrading` (0 to 1), `WorldBrightness`, `WorldContrast` and `WorldGamma`, with the 3.3.5a build's rules, order and
@@ -772,7 +776,8 @@ before they draw, with the targets and textures already bound.
 
 The first build hooked the four draw calls themselves. The user saw flickering when moving, 30 December 2026: of every
 1800 frames the glow's last draw was missed in 0 to 5, which left them ungraded, and in 2 to 9 no later draw was seen,
-so the grade ran at Present, over the interface. The runtime had swapped the draw slots in between, see above. If no draw follows, the grade runs at Present; if the glow's last draw is never seen, there is
+so the grade ran at Present, over the interface. The runtime had swapped the draw slots in between, see above.
+With the topology hook the next run found the interface in all of 14,400 frames, and the user saw no flicker. If no draw follows, the grade runs at Present; if the glow's last draw is never seen, there is
 none in that frame. The log lists these draws once and counts all three outcomes. With the client's glow
 off there is no landmark and no grade.
 
