@@ -321,7 +321,7 @@ def recoloured(packed, template_client, target_client):
 
 
 class FogData:
-    def __init__(self, data):
+    def __init__(self, data, kept_below=GENERATED_ID_BASE):
         magic, version = struct.unpack_from("<4sI", data)
         if magic != FILE_MAGIC or version not in INPUT_HEADER_FORMATS:
             raise SystemExit("the input is not a fogdata.bin of format %s"
@@ -337,13 +337,13 @@ class FogData:
             offset += size * count
         if offset != len(data):
             raise SystemExit("the input fogdata.bin has %d bytes, its header promises %d" % (len(data), offset))
-        lights, params, self.keys, self.layers, zone_lights, zone_points, self.curves = tables[:7]
-        self.lights = [light for light in lights if light[0] < GENERATED_ID_BASE]
-        self.params = {p[0]: p for p in params if p[0] < GENERATED_ID_BASE}
+        lights, params, self.keys, self.layers, zone_lights, zone_points, self.curves, self.band_probes = tables
+        self.lights = [light for light in lights if light[0] < kept_below]
+        self.params = {p[0]: p for p in params if p[0] < kept_below}
         self.zone_lights = []
         self.zone_points = []
         for zone in zone_lights:
-            if zone[0] < GENERATED_ID_BASE:
+            if zone[0] < kept_below:
                 self.zone_lights.append(zone[:5] + (len(self.zone_points), zone[6]))
                 self.zone_points.extend(zone_points[zone[5]:zone[5] + zone[6]])
 
@@ -380,7 +380,8 @@ def nearest_template(pool, signature):
 
 
 class Builder:
-    def __init__(self, fog, client):
+    def __init__(self, fog, client, id_base=GENERATED_ID_BASE):
+        self.id_base = id_base
         self.fog = fog
         self.client = client
         self.params = dict(fog.params)
@@ -403,7 +404,7 @@ class Builder:
 
     def add_light(self, light, template):
         start, end = light[5] / CLIENT_UNITS_PER_YARD, light[6] / CLIENT_UNITS_PER_YARD
-        self.lights.append((GENERATED_ID_BASE + light[0], light[1], *world_position(light), start, end,
+        self.lights.append((self.id_base + light[0], light[1], *world_position(light), start, end,
                             *self.slot_params(light, template)))
 
     def add_sun_keeping_copy(self, light, template, outlines):
@@ -432,7 +433,7 @@ class Builder:
             sun_flags = self.sun_flags(target_params, light[1], slot in sun_kept_in_slots, drops_sun)
             recipe = (classic_params, twin_params, target_params, glow_params, height_shift, sun_flags)
             if recipe not in self.generated:
-                self.generated[recipe] = GENERATED_ID_BASE + len(self.generated)
+                self.generated[recipe] = self.id_base + len(self.generated)
                 self.add_params(self.generated[recipe], *recipe)
             slots.append(self.generated[recipe])
         return slots

@@ -829,6 +829,60 @@ fog, from 32 to 18 in clear weather, and no colour changes by more than .24 of 2
 game it then took 3.2 to 3.8 ms in storm fog. Clear weather read 1.4 to 2.3 ms, depending on the view, and 1.9 to 2.0 in the run after it, so no saving is
 shown there.
 
+## Fog for the zones of Cataclysm and Pandaria
+
+`tools/mop/convert_new_lights.py` adds them to the 3.3.5a build's `data/fogdata.bin` and writes
+`data/fogdata-5.4.8.bin`, which is installed as `Data\Luxvelum\fogdata.bin`:
+
+```powershell
+python tools/mop/convert_new_lights.py data/fogdata.bin <Data folder of the 5.4.8 client> data/fogdata-5.4.8.bin
+```
+
+**The tables.** `Light.dbc` has the 3.3.5a layout and units. `LightData.dbc` replaces the two band tables: one row per
+light params and time, with 18 colours and three numbers. Compared at the times both clients share, its colours 0 to 7
+are the old bands 0 to 7, colour 8 is the old band 9 (the sun), colour 17 the old band 8, and the fog distance equals the
+old one in all 2365 cases. `ZoneLight.dbc` and `ZoneLightPoint.dbc` hold zone outlines in world yards, 80 in all.
+
+**Which light a map falls back on.** `0xCA8580` converts every light's place on loading, except those at 0, 0, 0; the
+falloff plays no part. `0xCAFCC0` lists a map's lights and puts the one at 0, 0, 0 first; with several, the last in the
+table wins, and with none the table's second row stands in. Almost every new map's fallback light has a falloff of a
+few yards left in it, which the 3.3.5a converter would take for a sphere, so this tool clears it.
+
+**What is added.** Every light on a map the file did not cover, and on the old continents the lights inside the outlines
+of Hyjal, Uldum, the Twilight Highlands and Gilneas and in Vashj'ir. The eight Classic lights in old Hyjal, and the
+Classic outline of one of them, make way. Everything else in the file stays byte for byte. Layers come from the Classic
+light most alike in the 5.4.8 client's own lighting, as `README.md` describes for Outland and Northrend. An outline whose
+light stands on another map gets a copy of it. New lights are numbered from 3000000 (Cataclysm) and 4000000 (Pandaria),
+and `RegionOf` in `zone_fog.cpp` takes the region's settings from these numbers by weight, so they fade in at a zone's
+border. On 30 December 2026: 712 lights on 102 maps, from 56 of 146 templates, 41 outlines.
+
+**Checked against the terrain, not yet in the game.** The blend was recomputed in Python at 40 random places per zone, at
+the ground height from the map files. Share of the scene hidden at noon in clear weather, median, at density 1:
+
+| Zone | 50 yd | 200 yd | 1000 yd |
+|---|---|---|---|
+| Elwynn Forest, for comparison | .05 | .20 | .73 |
+| Duskwood, for comparison | .16 | .59 | 1.00 |
+| The Wandering Isle | .04 | .14 | .56 |
+| The Jade Forest | .06 | .27 | .88 |
+| Valley of the Four Winds | .03 | .11 | .63 |
+| Krasarang Wilds | .16 | .57 | .99 |
+| Kun-Lai Summit | .10 | .38 | .98 |
+| Dread Wastes | .10 | .39 | .98 |
+| The Lost Isles | .04 | .16 | .62 |
+| Gilneas | .14 | .70 | 1.00 |
+| Deepholm | .08 | .32 | .98 |
+| Uldum | .02 | .08 | .43 |
+
+The thickest places, Gilneas City, the Vale of Eternal Blossoms at midnight and storms in Kun-Lai and the Valley of the
+Four Winds, are those where the client's own fog distance is shortest (56 to 139 yd). `CataclysmDensity` and
+`PandariaDensity` start at .7, the shipped value for Northrend, whose fog is derived in the same way. That value is a guess
+until it has been judged in the game. 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags;
+the Vale of Eternal Blossoms is among them, and whether its sky shows a sun is still to be seen.
+
+Lamps there stay dark unless a 3.3.5a model of the same name carries a light. The zones that Cataclysm changed on the old
+continents, such as Azshara and the Barrens, keep their Classic fog.
+
 ## Stage 3 reconnaissance — the frame inputs
 
 The fog needs more than geometry, and the two kinds of input come from different places.

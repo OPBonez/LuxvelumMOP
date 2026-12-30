@@ -37,10 +37,14 @@ struct ZoneFogSettings
     float outlandDensity = 0.15f;
     float northrendDensity = 0.15f;
     float startingZoneDensity = 1.0f;
+    float cataclysmDensity = 0.7f;
+    float pandariaDensity = 0.7f;
     float azerothSkyColour = 0.0f;
     float outlandSkyColour = 0.0f;
     float northrendSkyColour = 0.0f;
     float startingZoneSkyColour = 0.0f;
+    float cataclysmSkyColour = 1.0f;
+    float pandariaSkyColour = 1.0f;
     bool lamps = true;
     float lampIntensity = 1.0f;
     float lampPhase = 0.3f;
@@ -48,6 +52,8 @@ struct ZoneFogSettings
     float outlandLamps = 8.0f;
     float northrendLamps = 8.0f;
     float startingZoneLamps = 2.5f;
+    float cataclysmLamps = 4.0f;
+    float pandariaLamps = 4.0f;
     float shafts = 0.0f;
 };
 

@@ -39,6 +39,8 @@ constexpr float kLuminanceWeights[3] = {0.2126f, 0.7152f, 0.0722f};
 constexpr int kOutlandMap = 530;
 constexpr int kNorthrendMap = 571;
 constexpr float kOutlandLeastY = -2550.0f;
+constexpr uint32_t kFirstCataclysmLight = 3000000;
+constexpr uint32_t kFirstPandariaLight = 4000000;
 constexpr ULONGLONG kLogSpacingMs = 10000;
 constexpr int kOpacitySteps = 16;
 constexpr double kLongestDriftStep = 0.25;
@@ -113,6 +115,34 @@ Region RegionAt(int mapId, const float* camera)
                             g_settings.outlandLamps};
     }
     return {"Azeroth", g_settings.azerothDensity, g_settings.azerothSkyColour, g_settings.azerothLamps};
+}
+
+Region TowardsRegion(const Region& from, const Region& to, float share)
+{
+    const auto mixed = [share](float a, float b) { return a + (b - a) * share; };
+    return {share >= 0.5f ? to.name : from.name, mixed(from.density, to.density),
+            mixed(from.skyColour, to.skyColour), mixed(from.lamps, to.lamps)};
+}
+
+Region RegionOf(const AuthoredFog& authored, int mapId, const float* camera)
+{
+    float cataclysm = 0.0f;
+    float pandaria = 0.0f;
+    for (int index = 0; index < authored.lightCount; ++index)
+    {
+        const uint32_t light = authored.lightIds[index];
+        const float weight = authored.lightWeights[index];
+        cataclysm += light >= kFirstCataclysmLight && light < kFirstPandariaLight ? weight : 0.0f;
+        pandaria += light >= kFirstPandariaLight ? weight : 0.0f;
+    }
+    const Region base = RegionAt(mapId, camera);
+    if (pandaria > 0.0f)
+    {
+        return TowardsRegion(base, {"Pandaria", g_settings.pandariaDensity, g_settings.pandariaSkyColour,
+                                    g_settings.pandariaLamps}, std::min(pandaria, 1.0f));
+    }
+    return TowardsRegion(base, {"Cataclysm", g_settings.cataclysmDensity, g_settings.cataclysmSkyColour,
+                                g_settings.cataclysmLamps}, std::min(cataclysm, 1.0f));
 }
 
 float LayerSetting(int layer)
@@ -489,7 +519,7 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
     const bool found =
         GlobalFogData().Resolve(world.mapId, inputs.camera, world.dayFraction, selection, authored) &&
         (!inWater || authored.layerCount > 0);
-    const Region region = RegionAt(world.mapId, inputs.camera);
+    const Region region = RegionOf(authored, world.mapId, inputs.camera);
     const ZoneHalo halo =
         GlobalZoneHalo().Advance(world.zoneId, "", static_cast<double>(GetTickCount64()) / 1000.0);
     fog.maxDistance = std::max(kMaxDistance, moment.farClip);

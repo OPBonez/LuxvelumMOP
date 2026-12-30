@@ -119,10 +119,14 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     fog.outlandDensity = ProfileFloat(iniPath, "OutlandDensity", fog.outlandDensity);
     fog.northrendDensity = ProfileFloat(iniPath, "NorthrendDensity", fog.northrendDensity);
     fog.startingZoneDensity = ProfileFloat(iniPath, "TBCStartDensity", fog.startingZoneDensity);
+    fog.cataclysmDensity = ProfileFloat(iniPath, "CataclysmDensity", fog.cataclysmDensity);
+    fog.pandariaDensity = ProfileFloat(iniPath, "PandariaDensity", fog.pandariaDensity);
     fog.azerothSkyColour = ProfileFloat(iniPath, "AzerothSkyColor", fog.azerothSkyColour);
     fog.outlandSkyColour = ProfileFloat(iniPath, "OutlandSkyColor", fog.outlandSkyColour);
     fog.northrendSkyColour = ProfileFloat(iniPath, "NorthrendSkyColor", fog.northrendSkyColour);
     fog.startingZoneSkyColour = ProfileFloat(iniPath, "TBCStartSkyColor", fog.startingZoneSkyColour);
+    fog.cataclysmSkyColour = ProfileFloat(iniPath, "CataclysmSkyColor", fog.cataclysmSkyColour);
+    fog.pandariaSkyColour = ProfileFloat(iniPath, "PandariaSkyColor", fog.pandariaSkyColour);
     fog.lamps = GetPrivateProfileIntA("Luxvelum", "LocalLights", 1, iniPath.c_str()) != 0;
     fog.lampIntensity = ProfileFloat(iniPath, "LocalLightIntensity", fog.lampIntensity);
     fog.lampPhase = ProfileFloat(iniPath, "LocalLightPhase", fog.lampPhase);
@@ -130,6 +134,8 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     fog.outlandLamps = ProfileFloat(iniPath, "OutlandLocalLights", fog.outlandLamps);
     fog.northrendLamps = ProfileFloat(iniPath, "NorthrendLocalLights", fog.northrendLamps);
     fog.startingZoneLamps = ProfileFloat(iniPath, "TBCStartLocalLights", fog.startingZoneLamps);
+    fog.cataclysmLamps = ProfileFloat(iniPath, "CataclysmLocalLights", fog.cataclysmLamps);
+    fog.pandariaLamps = ProfileFloat(iniPath, "PandariaLocalLights", fog.pandariaLamps);
     fog.shafts = ProfileFloat(iniPath, "GodRays", fog.shafts);
     return fog;
 }
