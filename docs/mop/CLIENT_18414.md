@@ -646,7 +646,40 @@ Lamps do not glow under water or in the simple fog. Without a lamp in view the s
 
 **First run, 30 December 2026, around Goldshire.** The check on each address asked for a multiple of 8. It refused the
 table at the first lamp in five spells, and only one lamp was ever shown: one that moved, with a plausible place, colour and the usual
-falloff. The user saw no difference with Ctrl+F8. The check now asks for a multiple of 4; that build is not yet seen in the game.
+falloff. The user saw no difference with Ctrl+F8. The check now asks for a multiple of 4.
+
+**Second run, the same day, Goldshire and the Forsaken starting zone.** No address was refused, the table held no lamp in
+Goldshire, and the user again saw no difference. The key worked; there was nothing for it to switch.
+
+**The lamp models carry no light.** Read from the client's archives: 24 `LAMPPOST.M2`, `GENERALLANTERN01`, its `02` and
+`STORMWIND_STREETLAMP_02` stand around Goldshire, all without a light; only `STORMWINDGYPSYWAGON01` has one. The stock 3.3.5a lamp
+post has none either. The lamps that glow in the owner's 3.3.5a client get their lights from the models of its Project
+Reforged pack (`patch-D.mpq`, 224 lit models). Its lamp post is 1, .55, .2 at intensity 1.5, which is the
+2.1, .5637, .0609 in that client's log.
+
+So `tools/mop/build_lamps.py` writes `lampdata.bin` from both clients: every model and building the 5.4.8 map files place,
+with the point lights of the 3.3.5a model of the same name. A model with a point light of its own in 5.4.8 is left out, as the
+client's table has it. The file holds the place, the colour in gamma space and one flag; the falloff is 0, .7, .03 for
+all, as the 3.3.5a log shows. On 30 December 2026: 47687 lamps on 156 maps, in 30 seconds, without a problem. The archives'
+patches are checked against their MD5 sums. Models that only Cataclysm or Pandaria have get no light.
+
+The file is not in the repository (`.gitignore`), since its light values come from that pack. Build it with
+
+    python tools/mop/build_lamps.py <5.4.8 Data> <3.3.5a Data> data/lampdata.bin
+
+and put it in the client's `Data\Luxvelum`.
+
+A placed model turns by `Ry(b - 270) Rz(-a) Rx(c - 90)` for its three angles a, b, c. Checked on a screenshot with the camera
+from the log: of two lamps in view, the one 99 yards away falls on its lantern and the one 21 yards away about a foot
+beside it, with 1.5 seconds between the log's camera and the picture.
+
+**Rooms.** 3.3.5a drops the lights of rooms it does not draw; a fixed list does not, and they would glow through the walls.
+A lamp is marked as indoors if every building group that lists it lacks the bits `0x48`, the rule of the client's camera
+fog query (see Indoors): 22234 of them. Those shine only while the camera is in a room, so a lit room seen from the street does not glow.
+
+**How much to expect.** Calculated with the shader's formula for the lamp post 21 yards away, one yard beside it, red
+channel in steps of 255: on daylit grass +5 in Elwynn's clear fog and +32 in fog of .016 per yard; on a dark background
++14 and +55. In clear weather by day the glow can hardly be seen. This build is not yet seen in the game.
 
 ## Drifting fog
 

@@ -9,6 +9,7 @@
 #include "depth_access.h"
 #include "depth_selection.h"
 #include "depth_view_pass.h"
+#include "lamp_data.h"
 #include "stage_one_pass.h"
 #include "world_fog_pass.h"
 #include "world_grid_pass.h"
@@ -163,7 +164,12 @@ void StartLuxvelum()
                 fog.enabled ? "on" : "off", fog.mist, fog.mistHeight, fog.haze, fog.hazeHeight, fog.lightGlow);
     if (fog.enabled)
     {
-        mop::ConfigureZoneFog(ReadZoneFogSettings(paths.ini), paths.fogData, paths.shippedZoneHalo, paths.zoneHalo);
+        const mop::ZoneFogSettings zoneFog = ReadZoneFogSettings(paths.ini);
+        mop::ConfigureZoneFog(zoneFog, paths.fogData, paths.shippedZoneHalo, paths.zoneHalo);
+        if (zoneFog.enabled && zoneFog.lamps)
+        {
+            mop::LoadLampData(paths.lampData);
+        }
     }
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",

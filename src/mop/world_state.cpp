@@ -193,8 +193,8 @@ bool ReadSkyState(SkyState& sky)
         sky.directLight[axis] = PackedChannel(raw.directLight, axis);
         sky.ambientLight[axis] = PackedChannel(raw.ambientLight, axis);
     }
-    const bool indoors = raw.inBuilding && raw.inRoom && std::isfinite(raw.indoorBlend);
-    sky.indoors = indoors ? std::clamp(raw.indoorBlend, 0.0f, 1.0f) : 0.0f;
+    sky.inRoom = raw.inBuilding && raw.inRoom;
+    sky.indoors = sky.inRoom && std::isfinite(raw.indoorBlend) ? std::clamp(raw.indoorBlend, 0.0f, 1.0f) : 0.0f;
     sky.liquidType = raw.liquidType;
     sky.liquid = std::isfinite(raw.liquidAbove) ? LiquidOf(raw.liquidType) : CameraLiquid::None;
     sky.surfaceAbove = sky.liquid == CameraLiquid::None

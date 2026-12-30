@@ -21,6 +21,6 @@ struct LampConstants
 
 static_assert(sizeof(LampConstants) == (1 + 3 * kMaxLocalPointLights) * sizeof(float[4]), "matches mp_fog_lamps.hlsli");
 
-unsigned GatherLamps(const FrameInputs& inputs, double seconds, const LampScattering& scattering,
+unsigned GatherLamps(const FrameInputs& inputs, bool inRoom, double seconds, const LampScattering& scattering,
                      LampConstants& constants);
 }

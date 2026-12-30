@@ -12,6 +12,7 @@ struct InstallPaths
     std::string waterRegions;
     std::string zoneHalo;
     std::string shippedZoneHalo;
+    std::string lampData;
 };
 
 InstallPaths ClientInstallPaths(const std::string& clientFolder);

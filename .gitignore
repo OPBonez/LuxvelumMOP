@@ -1,4 +1,5 @@
 /build/
 /build-mop/
 *.log
+/data/lampdata.bin
 __pycache__/

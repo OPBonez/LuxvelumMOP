@@ -1,6 +1,7 @@
 #include "world_lamps.h"
 
 #include "client_image_18414.h"
+#include "lamp_data.h"
 #include "world_state.h"
 #include "../local_light_stabiliser.h"
 #include "../log.h"
@@ -23,6 +24,8 @@ constexpr uintptr_t kLampAlignment = 4;
 constexpr uintptr_t kMostAddress = 0x00007FFFFFFF0000ull;
 constexpr ULONGLONG kReportSpacingMs = 5000;
 constexpr unsigned kDescribedLamps = 3;
+constexpr float kPlacedLampRange = 300.0f;
+constexpr float kPlacedFalloff[3] = {0.0f, 0.7f, 0.03f};
 
 struct ClientLamp
 {
@@ -54,6 +57,9 @@ LocalLightStabiliser g_stabiliser;
 uint32_t g_frame = 0;
 unsigned g_tableLamps = 0;
 unsigned g_mostTableLamps = 0;
+unsigned g_placedNear = 0;
+unsigned g_placedLeftOut = 0;
+bool g_reportedRoom = false;
 uintptr_t g_refusedAddress = 0;
 unsigned g_reportedLamps = ~0u;
 LocalLightCapture g_reportedCapture = LocalLightCapture::Captured;
@@ -155,6 +161,35 @@ LocalLightCapture WalkLampsGuarded(const LocalLightCamera& camera, const PointLi
     }
 }
 
+void AddPlacedLamps(int mapId, bool inRoom, const LocalLightCamera& camera, const PointLightUpload& upload,
+                    LocalLightInputs& lamps)
+{
+    const PlacedLamps placed = LampsOfMap(mapId);
+    for (size_t index = 0; index < placed.count; ++index)
+    {
+        const PlacedLamp& lamp = placed.first[index];
+        const float x = lamp.position[0] - camera.position[0];
+        const float y = lamp.position[1] - camera.position[1];
+        const float z = lamp.position[2] - camera.position[2];
+        if (!(x * x + y * y + z * z < kPlacedLampRange * kPlacedLampRange))
+        {
+            continue;
+        }
+        if ((lamp.flags & kLampIndoors) != 0 && !inRoom)
+        {
+            ++g_placedLeftOut;
+            continue;
+        }
+        ++g_placedNear;
+        LocalPointLight found;
+        std::memcpy(found.position, lamp.position, sizeof(found.position));
+        std::memcpy(found.color, lamp.colour, sizeof(found.color));
+        std::memcpy(found.attenuation, kPlacedFalloff, sizeof(found.attenuation));
+        found.nativeId = index + 1;
+        engine::SelectLocalPointLightInView(lamps, found, camera, upload);
+    }
+}
+
 LocalLightCamera CameraOf(const FrameInputs& inputs)
 {
     LocalLightCamera camera;
@@ -180,10 +215,11 @@ float DistanceTo(const LocalPointLight& lamp, const float* camera)
     return std::sqrt(x * x + y * y + z * z);
 }
 
-void Report(const LocalLightInputs& lamps, const FrameInputs& inputs, const LampScattering& scattering)
+void Report(const LocalLightInputs& lamps, const FrameInputs& inputs, bool inRoom, const LampScattering& scattering)
 {
     const ULONGLONG now = GetTickCount64();
-    const bool changed = lamps.pointLightCount != g_reportedLamps || lamps.capture != g_reportedCapture;
+    const bool changed = lamps.pointLightCount != g_reportedLamps || lamps.capture != g_reportedCapture ||
+                         inRoom != g_reportedRoom;
     if (now < g_nextReport || !(changed || lamps.pointLightCount > 0))
     {
         return;
@@ -191,11 +227,14 @@ void Report(const LocalLightInputs& lamps, const FrameInputs& inputs, const Lamp
     g_nextReport = now + kReportSpacingMs;
     g_reportedLamps = lamps.pointLightCount;
     g_reportedCapture = lamps.capture;
+    g_reportedRoom = inRoom;
     VF_LOG_INFO("mop: lamps: %u glow in the fog of %u in view and %u in the game's table (at most %u), %u merged; %s; "
                 "intensity %.2f, reach x%.2f, gain %.2f, phase %.2f",
                 lamps.pointLightCount, lamps.candidateCount, g_tableLamps, g_mostTableLamps, lamps.mergedTwins,
                 engine::LocalLightCaptureName(lamps.capture), scattering.intensity, scattering.reach, scattering.gain,
                 scattering.phase);
+    VF_LOG_INFO("mop:   %u placed lamps within %.0f yd, %u more in rooms, the camera is %s", g_placedNear,
+                kPlacedLampRange, g_placedLeftOut, inRoom ? "in a room" : "outdoors");
     if (lamps.capture == LocalLightCapture::DamagedTable)
     {
         VF_LOG_ERROR("mop:   the lamp at %p was refused, after %u good ones", reinterpret_cast<void*>(g_refusedAddress),
@@ -213,7 +252,7 @@ void Report(const LocalLightInputs& lamps, const FrameInputs& inputs, const Lamp
 }
 }
 
-unsigned GatherLamps(const FrameInputs& inputs, double seconds, const LampScattering& scattering,
+unsigned GatherLamps(const FrameInputs& inputs, bool inRoom, double seconds, const LampScattering& scattering,
                      LampConstants& constants)
 {
     constants = {};
@@ -228,16 +267,20 @@ unsigned GatherLamps(const FrameInputs& inputs, double seconds, const LampScatte
     const LocalLightCamera camera = CameraOf(inputs);
     LocalLightInputs lamps;
     g_tableLamps = 0;
+    g_placedNear = 0;
+    g_placedLeftOut = 0;
     const LocalLightCapture capture = WalkLampsGuarded(camera, upload, lamps);
     if (!engine::CapturedLightsUsable(capture))
     {
         lamps = {};
     }
-    lamps.capture = capture;
+    lamps.capture = LocalLightCapture::Captured;
+    AddPlacedLamps(world.mapId, inRoom, camera, upload, lamps);
     g_mostTableLamps = std::max(g_mostTableLamps, g_tableLamps);
     engine::MergeTwinPointLights(lamps, camera.position, upload.reach);
     engine::KeepStrongestCandidates(lamps);
     g_stabiliser.Step(camera, world.mapId, ++g_frame, seconds, lamps);
+    lamps.capture = capture;
 
     constants.control[0] = static_cast<float>(lamps.pointLightCount);
     constants.control[1] = std::clamp(scattering.phase, -0.9f, 0.9f);
@@ -252,7 +295,7 @@ unsigned GatherLamps(const FrameInputs& inputs, double seconds, const LampScatte
         }
         constants.lamps[index][0][3] = lamp.cutoff;
     }
-    Report(lamps, inputs, scattering);
+    Report(lamps, inputs, inRoom, scattering);
     return lamps.pointLightCount;
 }
 }

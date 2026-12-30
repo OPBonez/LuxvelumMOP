@@ -558,7 +558,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));
     LampConstants lamps = {};
     const bool lampsLit =
-        authored && g_lampsShown && GatherLamps(frame, moment.seconds, zone.lamps, lamps) > 0;
+        authored && g_lampsShown && GatherLamps(frame, sky.inRoom, moment.seconds, zone.lamps, lamps) > 0;
     NoteLamps(lampsLit);
     if (!Upload(context, g_constants, &constants, sizeof(constants)) ||
         !Upload(context, g_noiseConstants, &noise, sizeof(noise)) ||

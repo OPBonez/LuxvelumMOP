@@ -15,6 +15,7 @@ constexpr const char* kWaterDataName = "waterdata.bin";
 constexpr const char* kWaterFlowName = "waterflow.bin";
 constexpr const char* kWaterRegionsName = "watertypes.bin";
 constexpr const char* kShippedZoneHaloName = "zones.ini";
+constexpr const char* kLampDataName = "lampdata.bin";
 
 bool IsFolder(const std::string& path)
 {
@@ -49,5 +50,5 @@ InstallPaths ClientInstallPaths(const std::string& clientFolder)
     return {FolderOrClientFolder(clientFolder, kLogFolder) + kLogName, settings + kIniName,
             DataFile(clientFolder, kFogDataName), DataFile(clientFolder, kWaterDataName),
             DataFile(clientFolder, kWaterFlowName), DataFile(clientFolder, kWaterRegionsName), settings + kZoneHaloName,
-            DataFile(clientFolder, kShippedZoneHaloName)};
+            DataFile(clientFolder, kShippedZoneHaloName), DataFile(clientFolder, kLampDataName)};
 }

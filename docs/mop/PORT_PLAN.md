@@ -115,6 +115,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 30 December 2026:** underwater fog in Elwynn has the calculated thickness and costs 1.3 ms
 - [x] **Tested in the game, 30 December 2026:** the user saw nothing wrong as the camera crossed the surface
 - [x] Lamps glow in the fog, from the client's own table of lights (`LocalLights` and its settings, Ctrl+F8)
+- [x] Lights for the lamps whose models have none, from the map files and a 3.3.5a client's models (`lampdata.bin`)
 - [ ] **Test:** lamps in Goldshire at dusk and at night: the glow sits on each lamp, does not jump, and its cost
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all

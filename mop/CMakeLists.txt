@@ -69,6 +69,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/scene_copy.cpp
     ${REPO_ROOT}/src/mop/world_state.cpp
     ${REPO_ROOT}/src/mop/world_lamps.cpp
+    ${REPO_ROOT}/src/mop/lamp_data.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/fog_timer.cpp
     ${REPO_ROOT}/src/mop/input_watch.cpp
