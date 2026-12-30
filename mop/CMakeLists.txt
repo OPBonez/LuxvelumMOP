@@ -33,7 +33,8 @@ function(mop_shader name source profile)
         COMMAND "${FXC}" /nologo /O3 /T ${profile} /E main /Vn g_${name} ${ARGN}
                 /Fh ${out} ${SHADER_DIR}/${source}
         DEPENDS ${SHADER_DIR}/${source} ${SHADER_DIR}/mp_fog_frame.hlsli ${SHADER_DIR}/mp_fog_noise.hlsli
-                ${SHADER_DIR}/mp_fog_lamps.hlsli
+                ${SHADER_DIR}/mp_fog_lamps.hlsli ${SHADER_DIR}/mp_ray_frame.hlsli
+                ${SHADER_DIR}/mp_ray_character.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -44,6 +45,9 @@ mop_shader(mp_stage_one mp_stage_one.hlsl ps_5_0)
 mop_shader(mp_world_fog mp_world_fog.hlsl ps_5_0)
 mop_shader(mp_zone_fog mp_zone_fog.hlsl ps_5_0 /DLAMPS=0)
 mop_shader(mp_zone_fog_lamps mp_zone_fog.hlsl ps_5_0 /DLAMPS=1)
+mop_shader(mp_ray_mask mp_ray_mask.hlsl ps_5_0)
+mop_shader(mp_ray_blur mp_ray_blur.hlsl ps_5_0)
+mop_shader(mp_ray_shafts mp_ray_shafts.hlsl ps_5_0)
 mop_shader(mp_world_grid mp_world_grid.hlsl ps_5_0)
 mop_shader(mp_depth_view mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=1)
 mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
@@ -72,6 +76,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/lamp_data.cpp
     ${REPO_ROOT}/src/mop/lamp_table.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
+    ${REPO_ROOT}/src/mop/sun_shafts.cpp
     ${REPO_ROOT}/src/mop/fog_timer.cpp
     ${REPO_ROOT}/src/mop/input_watch.cpp
     ${REPO_ROOT}/src/mop/noise_textures.cpp

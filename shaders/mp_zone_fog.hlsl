@@ -1,15 +1,19 @@
 #include "mp_fog_frame.hlsli"
 #include "mp_fog_noise.hlsli"
 #include "mp_fog_lamps.hlsli"
+#include "mp_ray_frame.hlsli"
+#include "mp_ray_character.hlsli"
 
 Texture2D<float4> SceneBeforeFog : register(t1);
+Texture2D<float4> ShaftPicture : register(t5);
 
-static const float kSkyLeastDepth = 0.99903;
 static const float kHorizonStart = 0.85;
 static const float kHighlightKnee = 0.8;
 static const float kLeastSurfaceRise = 0.02;
 static const bool kLampsShine = LAMPS;
 static const float kLeastNoisyLight = 1.0 / 32768.0;
+static const float kCentreCoverage = 0.5;
+static const float kNeighbourCoverage = 0.125;
 
 struct ZoneLayer
 {
@@ -161,13 +165,36 @@ float3 BeforeClientGlow(float3 onScreen, float glow)
     return 2.0 * onScreen / (1.0 + sqrt(1.0 + 4.0 * glow * onScreen));
 }
 
+float CoveredByTheCharacter(float2 pixel, float depth)
+{
+    float covered = OnTheOwnCharacter(pixel, depth) ? kCentreCoverage : 0.0;
+    [branch] if (KeepsTheCharacterApart() && all(pixel >= rayCharacterBox.xy) && all(pixel <= rayCharacterBox.zw))
+    {
+        static const float2 kNeighbours[4] = {{1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}};
+        [unroll] for (int index = 0; index < 4; ++index)
+        {
+            float2 beside = clamp(pixel + kNeighbours[index], 0.5, screen.xy - 0.5);
+            covered += OnTheOwnCharacter(beside, DepthBuffer.Load(int3(int2(beside), 0))) ? kNeighbourCoverage : 0.0;
+        }
+    }
+    return covered;
+}
+
+float3 AddShafts(float3 colour, float2 uv, float share, float glow)
+{
+    float3 shafts = ShaftPicture.SampleLevel(WrapSampler, uv, 0.0).rgb * rayColour.rgb * (ShaftStrength() * share);
+    float3 onScreen = colour * (1.0 + glow * colour);
+    onScreen += max(1.0 - onScreen, 0.0) * (1.0 - exp(-max(shafts, 0.0)));
+    return BeforeClientGlow(onScreen, glow);
+}
+
 float4 main(Vertex vertex) : SV_Target
 {
     float2 pixel = vertex.uv * screen.xy;
     int3 texel = int3(int2(pixel), 0);
     float depth = DepthBuffer.Load(texel);
     bool beyondFarClip = depth > screen.w;
-    bool sky = depth >= max(screen.w, kSkyLeastDepth);
+    bool sky = IsSky(depth);
 
     float3 ray = RayAtUnitDepth(vertex.uv);
     float rayLength = length(ray);
@@ -203,5 +230,9 @@ float4 main(Vertex vertex) : SV_Target
     float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));
     float3 colour = pow(max(lit, 0.0), 1.0 / 2.2);
     colour = lerp(colour, BeforeClientGlow(colour, ClientGlow()), fog.a);
+    [branch] if (ShaftStrength() > 0.0)
+    {
+        colour = AddShafts(colour, vertex.uv, 1.0 - CoveredByTheCharacter(pixel, depth), ClientGlow());
+    }
     return float4(colour + Dither(pixel) / 255.0, 1.0);
 }

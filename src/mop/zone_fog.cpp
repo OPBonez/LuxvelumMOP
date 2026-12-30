@@ -44,6 +44,11 @@ constexpr int kOpacitySteps = 16;
 constexpr double kLongestDriftStep = 0.25;
 constexpr float kPatchTexels = 32.0f;
 constexpr float kLeastPatchScale = 0.001f;
+constexpr float kShaftsBelowHorizon = -0.03f;
+constexpr float kShaftsFullHeight = 0.10f;
+constexpr float kMoonShafts = 0.35f;
+constexpr float kMostShafts = 8.0f;
+constexpr float kLeastHuePeak = 1.0e-4f;
 
 struct Region
 {
@@ -284,6 +289,33 @@ ZoneLayer LayerFrom(const AuthoredLayer& authored, float density, float scatter,
     return layer;
 }
 
+ShaftLight ShaftsFrom(const AuthoredFog& authored, const SkyState& sky, float height)
+{
+    ShaftLight light;
+    const float sunless = std::min(authored.sunless + (sky.night ? 0.0f : authored.sunlessByDay), 1.0f);
+    light.strength = std::clamp(g_settings.shafts, 0.0f, kMostShafts) *
+                     SmoothStep(kShaftsBelowHorizon, kShaftsFullHeight, height) *
+                     (sky.night ? kMoonShafts : 1.0f) * (1.0f - sunless) * (1.0f - sky.indoors);
+    const float* hue = sky.directLight;
+    float mostForward = -2.0f;
+    for (int index = 0; index < authored.layerCount; ++index)
+    {
+        const AuthoredLayer& layer = authored.layers[index];
+        const float peak = std::max(layer.diffuse[0], std::max(layer.diffuse[1], layer.diffuse[2]));
+        if (layer.g > mostForward && peak > kLeastHuePeak)
+        {
+            mostForward = layer.g;
+            hue = layer.diffuse;
+        }
+    }
+    const float peak = std::max(std::max(hue[0], std::max(hue[1], hue[2])), kLeastHuePeak);
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        light.colour[channel] = hue[channel] / peak;
+    }
+    return light;
+}
+
 ZoneLayer InWater(ZoneLayer layer)
 {
     layer.skyFalloff = 0.0f;
@@ -473,6 +505,10 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
         if (!inWater)
         {
             AdvanceDrift(authored, inputs.camera, moment.seconds);
+        }
+        if (sky && !inWater)
+        {
+            fog.shafts = ShaftsFrom(authored, *sky, inputs.lightDirection[2]);
         }
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
         const float indoors = sky ? sky->indoors : 0.0f;

@@ -37,4 +37,5 @@ struct SkyState
 bool ReadWorldState(WorldState& state);
 bool ReadSkyState(SkyState& sky);
 bool ReadClientCamera(float position[3], float direction[3]);
+bool ReadOwnCharacter(float position[3]);
 }

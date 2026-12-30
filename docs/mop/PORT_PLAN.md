@@ -119,6 +119,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Test:** lamps in Goldshire and its inn: the user saw the glow work, 30 December 2026
 - [x] Cut the lamps' cost: from 2 to 4 ms with eight in view to at most about .25
 - [ ] **Test:** lamps at night
+- [x] Light shafts from the sun and moon (`GodRays`, Ctrl+F7), with the own character kept apart
+- [ ] **Test:** shafts through the trees of Elwynn, their cost, and the character in front of the sun
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`
@@ -126,7 +128,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 ### Later stages
 
-Local lights, god rays, PBR water, grass wind, colour grading and the ImGui overlay — each only after the fog
+PBR water, grass wind, colour grading and the ImGui overlay — each only after the fog
 stands. Several may be dropped: the owner's client already runs MoP's own sun shafts (`sunShafts "2"`) and water
 (`waterDetail "3"`), which the 3.3.5a client did not have.
 

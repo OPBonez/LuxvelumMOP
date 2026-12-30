@@ -1,6 +1,7 @@
 #pragma once
 
 #include "frame_inputs.h"
+#include "sun_shafts.h"
 #include "world_lamps.h"
 #include "world_state.h"
 
@@ -46,6 +47,7 @@ struct ZoneFogSettings
     float outlandLamps = 8.0f;
     float northrendLamps = 8.0f;
     float startingZoneLamps = 2.5f;
+    float shafts = 0.0f;
 };
 
 struct ZoneLayer
@@ -85,6 +87,7 @@ struct ZoneFog
     float maxDistance;
     float glow;
     LampScattering lamps;
+    ShaftLight shafts;
 };
 
 struct ZoneFogMoment

@@ -717,6 +717,31 @@ Measured in the game the same evening, eight lamps, from quick presses of Ctrl+F
 So the lamps now cost about .25 ms in clear weather and nothing that can be told from the noise in storm fog. The table took
 1.1 ms to make, once. The user saw the same glow as before.
 
+## Light shafts
+
+`GodRays` (0 to 8, 0 = off, the default) and Ctrl+F7. The rules are the 3.3.5a build's: a quarter-size picture of the
+bright sky around the sun (`mp_ray_mask`), blurred away from the sun twice (`mp_ray_blur`), then only the share of
+open sky above the least one found along an arc on either side (`mp_ray_shafts`), so an open sky draws nothing. The
+fog's own shader adds the result last, before the dither, with the client's glow step taken into account. Strength
+falls with the sun's height, storm, sunless zones, indoors and the sun's distance from the screen; the moon has .35
+of the sun's. There are none under water. The colour is the hue of the zone's most forward-scattering fog layer.
+
+The source is the scene before the fog, with the player's character in it. The character's pixels are therefore
+found and kept apart, for which its position is needed:
+
+| RVA | What |
+|---|---|
+| `0x157C3C0` | own character's position, three floats, written every frame |
+| `0x9BB7B0` | the writer, at `0x9BB89E`, `0x9BB8A7` and `0x9BB8B8`, from its eighth argument (3.3.5a: `0x7831A0`) |
+| `0x7B1AB0` | the caller: takes the active player's object and asks its position at `0x7B1B61` (`call [rax+0x138]`) |
+
+Without a player the caller passes zeros; the character then counts as not found once it is over 100 yards away.
+
+The client's own sun shafts (`sunShafts "2"` in the owner's `Config.wtf`) are left as they are and come on top.
+
+Not yet seen in the game: the look, the cost, and the outline of the character in front of the sun, where the 3.3.5a
+build had a mild fringe while it used the same source.
+
 ## Drifting fog
 
 Two kinds, both from the 3.3.5a build and with its volumes: banks where the fog data carries noise, and small patches
@@ -803,7 +828,7 @@ against what the player is doing, not trusted because the disassembly looks righ
 
 ## Verifying these addresses
 
-`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, thirteen byte guards, ten
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 52 byte guards, 18
 RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
 `Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
 against the owner's client before trusting a build, and after any client patch.

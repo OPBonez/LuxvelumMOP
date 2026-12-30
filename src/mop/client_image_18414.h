@@ -26,6 +26,7 @@ constexpr uintptr_t kZoneIdRva = 0x014A214C;
 constexpr uintptr_t kMapIdRva = 0x014A21E0;
 
 constexpr uintptr_t kWorldRva = 0x01573150;
+constexpr uintptr_t kOwnCharacterRva = 0x0157C3C0;
 constexpr uintptr_t kWorldModelScene = 0x30;
 constexpr uintptr_t kSceneLampBuckets = 0x80;
 constexpr unsigned kSceneLampBucketCount = 1024;

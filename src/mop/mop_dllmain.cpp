@@ -129,6 +129,7 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     fog.outlandLamps = ProfileFloat(iniPath, "OutlandLocalLights", fog.outlandLamps);
     fog.northrendLamps = ProfileFloat(iniPath, "NorthrendLocalLights", fog.northrendLamps);
     fog.startingZoneLamps = ProfileFloat(iniPath, "TBCStartLocalLights", fog.startingZoneLamps);
+    fog.shafts = ProfileFloat(iniPath, "GodRays", fog.shafts);
     return fog;
 }
 

@@ -26,6 +26,7 @@ MAP_ID_RVA = 0x014A21E0
 SKY_RVA = 0x0164C0D8
 IN_WORLD_RVA = 0x014A2076
 WORLD_RVA = 0x01573150
+OWN_CHARACTER_RVA = 0x0157C3C0
 SUN_SHOWS_RVA = 0x00EB8D08
 SUN_HIDES_RVA = 0x01046A40
 STORM_SCALE_RVA = 0x00E9F0F4
@@ -71,6 +72,9 @@ GUARDS = [
     ("the indoor blend is full 25 yards inside", INDOOR_SCALE_RVA, bytes.fromhex("0AD7233D")),
     ("rooms open to the sky do not count", 0x009E3E32, bytes.fromhex("F6407848")),
     ("the world's model scene is returned from 0x30", 0x009B888C, bytes.fromhex("488B4030")),
+    ("the own character's position is asked of its object", 0x007B1B61, bytes.fromhex("FF9038010000")),
+    ("that position is the world's eighth argument", 0x007B1C8F, bytes.fromhex("48894C2438")),
+    ("the eighth argument is taken", 0x009BB867, bytes.fromhex("488B8C24B8000000")),
     ("a light's scene is its first field", 0x00171C33, bytes.fromhex("488B09")),
     ("a point light has type 1 at 0xC", 0x00171C3F, bytes.fromhex("837B0C01")),
     ("a light is on at 0x64", 0x00171C26, bytes.fromhex("83796400")),
@@ -95,6 +99,9 @@ RIP_TARGETS = [
     ("the area id is written", 0x007CCF60, 6, AREA_ID_RVA),
     ("the zone id is returned", 0x007CCF0F, 6, ZONE_ID_RVA),
     ("the world is read for its model scene", 0x009B8880, 7, WORLD_RVA),
+    ("the own character's position is kept, first number", 0x009BB89E, 6, OWN_CHARACTER_RVA),
+    ("the own character's position is kept, second number", 0x009BB8A7, 6, OWN_CHARACTER_RVA + 4),
+    ("the own character's position is kept, third number", 0x009BB8B8, 6, OWN_CHARACTER_RVA + 8),
     ("the sky holder is returned", 0x00CA81F0, 7, SKY_RVA),
     ("the sky holder is cleared", 0x00CA93DE, 7, SKY_RVA),
     ("the storm scale is applied", 0x00CAF0A7, 8, STORM_SCALE_RVA),

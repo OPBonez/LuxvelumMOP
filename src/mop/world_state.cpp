@@ -169,6 +169,20 @@ bool ReadClientCamera(float position[3], float direction[3])
     return std::isfinite(position[0] + position[1] + position[2]) && std::fabs(length - 1.0f) < kUnitDirection;
 }
 
+bool ReadOwnCharacter(float position[3])
+{
+    if (!g_clientImage.attached() || *g_clientImage.At<const volatile unsigned char>(kInWorldRva) == 0)
+    {
+        return false;
+    }
+    const auto* held = g_clientImage.At<const volatile float>(kOwnCharacterRva);
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        position[axis] = held[axis];
+    }
+    return std::isfinite(position[0] + position[1] + position[2]);
+}
+
 bool ReadSkyState(SkyState& sky)
 {
     RawSky raw = {};

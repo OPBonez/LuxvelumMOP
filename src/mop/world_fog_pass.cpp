@@ -9,6 +9,7 @@
 #include "noise_textures.h"
 #include "pipeline_state.h"
 #include "scene_copy.h"
+#include "sun_shafts.h"
 #include "world_lamps.h"
 #include "world_state.h"
 #include "zone_fog.h"
@@ -34,7 +35,8 @@ constexpr float kColourSettleSeconds = 0.5f;
 constexpr float kIndoorSettleSeconds = 0.35f;
 constexpr float kEvenSteps = 16.0f;
 constexpr float kBankSteps = 32.0f;
-constexpr UINT kFogResources = 5;
+constexpr UINT kFogResources = 6;
+constexpr UINT kShaftConstantSlot = 3;
 static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resources in these slots are put back");
 
 WorldFogSettings g_settings;
@@ -47,6 +49,9 @@ bool g_stormKeyHeld = false;
 bool g_lampsShown = true;
 bool g_lampKeyHeld = false;
 bool g_lampsLit = false;
+bool g_shaftsShown = true;
+bool g_shaftKeyHeld = false;
+bool g_shaftsLit = false;
 bool g_failed = false;
 bool g_drawn = false;
 bool g_reportedScene = false;
@@ -104,6 +109,7 @@ void ReleaseResources()
     ReleaseFogTimer();
     ReleaseSceneTexture();
     SafeRelease(g_replaceState);
+    ReleaseShafts();
     ReleaseLampTable(g_lampTable);
     ReleaseNoiseTextures(g_noise);
     g_noiseReady = false;
@@ -423,6 +429,16 @@ void NoteLamps(bool lit)
     }
 }
 
+void NoteShafts(bool lit)
+{
+    if (lit != g_shaftsLit)
+    {
+        ReportCost();
+        VF_LOG_INFO("mop: %s", lit ? "sun shafts are now drawn" : "no sun shafts are drawn any more");
+        g_shaftsLit = lit;
+    }
+}
+
 void NoteLiquid(const SkyState& sky)
 {
     const int type = sky.liquid == CameraLiquid::None ? 0 : sky.liquidType;
@@ -456,6 +472,11 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F7, g_shaftKeyHeld))
+    {
+        g_shaftsShown = !g_shaftsShown;
+        VF_LOG_INFO("mop: sun shafts switched %s with Ctrl+F7", g_shaftsShown ? "on" : "off");
+    }
     if (PressedWithControl(window, VK_F8, g_lampKeyHeld))
     {
         g_lampsShown = !g_lampsShown;
@@ -579,6 +600,10 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         authored && g_lampsShown && zone.lamps.intensity > 0.0f && LampTableReady(zone.lamps) &&
         GatherLamps(frame, sky.inRoom, moment.seconds, zone.lamps, g_lampTable, lamps) > 0;
     NoteLamps(lampsLit);
+    ShaftConstants shafts = {};
+    const bool shaftsLit = authored && g_shaftsShown && AimShafts(frame, zone.shafts, width, height, shafts) &&
+                           ShaftsReady(g_resourceDevice, width, height);
+    NoteShafts(shaftsLit);
     if (!Upload(context, g_constants, &constants, sizeof(constants)) ||
         !Upload(context, g_noiseConstants, &noise, sizeof(noise)) ||
         !Upload(context, g_lampConstants, &lamps, sizeof(lamps)))
@@ -592,29 +617,37 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     viewport.Width = static_cast<FLOAT>(width);
     viewport.Height = static_cast<FLOAT>(height);
     viewport.MaxDepth = 1.0f;
-    ID3D11ShaderResourceView* resources[kFogResources] = {depth->view, authored ? g_sceneCopyView : nullptr,
-                                                          g_noise.patches, g_noise.banks, g_lampTable.view};
     ID3D11ShaderResourceView* const noResources[kFogResources] = {};
-    ID3D11Buffer* const buffers[kSavedPixelConstantSlots] = {g_constants, g_noiseConstants, g_lampConstants};
+    ID3D11Buffer* buffers[kSavedPixelConstantSlots] = {g_constants, g_noiseConstants, g_lampConstants,
+                                                      shaftsLit ? ShaftConstantBuffer() : nullptr};
     ID3D11PixelShader* const zoneShader = lampsLit ? g_lampShader : g_zoneShader;
 
-    context->OMSetRenderTargets(1, &scene, nullptr);
-    context->RSSetViewports(1, &viewport);
     context->RSSetState(g_rasteriserState);
-    context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);
     context->OMSetDepthStencilState(g_depthState, 0);
     context->IASetInputLayout(nullptr);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->IASetIndexBuffer(nullptr, DXGI_FORMAT_UNKNOWN, 0);
     context->VSSetShader(g_vertexShader, nullptr, 0);
-    context->PSSetShader(authored ? zoneShader : g_simpleShader, nullptr, 0);
     context->GSSetShader(nullptr, nullptr, 0);
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
     context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
+    BeginFogTimer(context);
+    const bool shaftsDrawn = shaftsLit && DrawShafts(context, {depth->view, g_sceneCopyView}, shafts);
+    if (shaftsLit && !shaftsDrawn)
+    {
+        buffers[kShaftConstantSlot] = nullptr;
+        context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
+    }
+    ID3D11ShaderResourceView* const resources[kFogResources] = {
+        depth->view,      authored ? g_sceneCopyView : nullptr,       g_noise.patches, g_noise.banks,
+        g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr};
+    context->OMSetRenderTargets(1, &scene, nullptr);
+    context->RSSetViewports(1, &viewport);
+    context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);
+    context->PSSetShader(authored ? zoneShader : g_simpleShader, nullptr, 0);
     context->PSSetShaderResources(0, kFogResources, resources);
     context->PSSetSamplers(0, 1, &g_noise.wrap);
-    BeginFogTimer(context);
     context->Draw(3, 0);
     EndFogTimer(context);
     context->PSSetShaderResources(0, kFogResources, noResources);
