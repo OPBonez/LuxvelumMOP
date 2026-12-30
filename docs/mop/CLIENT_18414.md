@@ -704,7 +704,18 @@ the place it comes from on average, where the haze is read. The shader went from
 Calculated against 1500 sums on 1500 random views, 683 of them with a visible glow, in steps of 255: .03 in the middle case, .33 at the 95th
 percentile, 2.2 at worst; the six samples give .04, .45 and 2.75 on the same views. Across a lamp the glow falls
 without rings. The table has no fade at the edge of a lamp's reach, so the reach is cut to .875 of it. A lamp with
-another falloff glows with the usual one, and the log says so once. The cost is not yet measured in the game.
+another falloff glows with the usual one, and the log says so once.
+
+Measured in the game the same evening, eight lamps, from quick presses of Ctrl+F8 on one spot, in milliseconds:
+
+| Place | Without lamps | With eight | Cost before the table |
+|---|---|---|---|
+| Goldshire, clear | 1.6 to 2.0 | 2.0 to 2.2 | about 2.2 |
+| Goldshire, storm key | 4.2 to 4.9 | 4.3 to 4.9 | 2.5 to 3.5 |
+| the inn, storm key | 3.9 to 4.2 | 3.9 to 4.2 | about 4 |
+
+So the lamps now cost about .25 ms in clear weather and nothing that can be told from the noise in storm fog. The table took
+1.1 ms to make, once. The user saw the same glow as before.
 
 ## Drifting fog
 
