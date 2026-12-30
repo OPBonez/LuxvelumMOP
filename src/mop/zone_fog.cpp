@@ -23,6 +23,8 @@ constexpr int kHazeLayer = 0;
 constexpr int kFarLayer = 1;
 constexpr float kMostG = 0.99f;
 constexpr float kLeastLampDensity = 0.05f;
+constexpr float kDensestFullGlow = 0.0075f;
+constexpr float kLampClearance = 50.0f;
 constexpr float kMostNormalisedG = 0.95f;
 constexpr float kFourPi = 12.5663706f;
 constexpr float kSunRises = 0.2013889f;
@@ -391,6 +393,20 @@ float LevelOpacity(const ZoneFog& fog, float height, float distance)
     return 1.0f - std::exp(-opticalDepth);
 }
 
+float LampShareInThickFog(const ZoneFog& fog, float height)
+{
+    float perYard = 0.0f;
+    for (int index = 0; index < fog.layerCount; ++index)
+    {
+        const ZoneLayer& layer = fog.layers[index];
+        if (layer.start < kLampClearance)
+        {
+            perYard += layer.density * MeanDensity(fog.banks[index]) * HeightShare(layer, height);
+        }
+    }
+    return kDensestFullGlow / std::max(perYard, kDensestFullGlow);
+}
+
 LightParamsSelection SelectionFor(const SkyState* sky)
 {
     LightParamsSelection selection;
@@ -580,6 +596,7 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
             }
         }
     }
+    fog.lamps.gain *= LampShareInThickFog(fog, inputs.camera[2]);
     Report(world, sky, inputs, region, authored, halo, found, fog);
     return found;
 }

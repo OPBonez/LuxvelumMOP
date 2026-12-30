@@ -763,6 +763,23 @@ Measured in the game the same evening, eight lamps, from quick presses of Ctrl+F
 So the lamps now cost about .25 ms in clear weather and nothing that can be told from the noise in storm fog. The table took
 1.1 ms to make, once. The user saw the same glow as before.
 
+**Too bright in thick fog.** In Gilneas City, 31 December 2026, eight street lamps turned the whole view orange: the frame's
+mean went from 16 to 137 of 255 in storm fog, and from 14 to 88 without the storm. `CataclysmLocalLights` and `PandariaLocalLights` stood at 4,
+a guess from before any lamp glowed there, which over the density of .7 made a gain of 5.71; and the fog has .04 per yard at
+the camera in the storm and .015 without, against .0045 in Elwynn's rain and in Stormwind. A sum over that view gives 129, 80, 43 where
+the log read 137, 82, 50. Both settings are now 1. The gain is also scaled by .0075 over the fog's density per yard at
+the camera wherever that is thicker, so what looked right in the old world stays as it was. Calculated for the red
+channel:
+
+| View | Without lamps | Before | Now | Brightest spot now |
+|---|---|---|---|---|
+| Gilneas City, storm | 26 | 129 | 42 | 71 |
+| Gilneas City | 35 | 103 | 51 | 94 |
+| Stormwind, four directions | 13 | 31 to 37 | the same | 68 to 82 |
+
+Around most lamps of the newer zones the fog is as thin as in the old world, .001 to .002 per yard by night; the
+storm fog of Pandaria has .011 in the median and .026 at the 90th percentile.
+
 ## Light shafts
 
 `GodRays` (0 to 8, 0 = off, the default) and Ctrl+F7. The rules are the 3.3.5a build's: a quarter-size picture of the

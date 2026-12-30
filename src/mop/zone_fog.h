@@ -53,8 +53,8 @@ struct ZoneFogSettings
     float outlandLamps = 8.0f;
     float northrendLamps = 8.0f;
     float startingZoneLamps = 2.5f;
-    float cataclysmLamps = 4.0f;
-    float pandariaLamps = 4.0f;
+    float cataclysmLamps = 1.0f;
+    float pandariaLamps = 1.0f;
     float shafts = 0.0f;
 };
 
