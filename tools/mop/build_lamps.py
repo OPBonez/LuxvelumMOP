@@ -10,13 +10,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from model_glow import lamp_light
 from mpq_archive import MpqArchive, PatchedFiles
 
 DESCRIPTION = ("Write lampdata.bin: the lamps of every map of the 5.4.8 client, placed by its own map files, with the "
-               "lights that the models of a 3.3.5 client carry and those of the 5.4.8 client do not.")
+               "lights that the models of a 3.3.5 client carry and those of the 5.4.8 client do not. A lamp model "
+               "that 3.3.5 does not know is lit where its own flame or glow is.")
 FILE_MAGIC = b"LMP1"
 CLIENT_ARCHIVES = ("world", "world2", "model", "misc", "expansion1", "expansion2", "expansion3", "expansion4",
-                   "alternate", "art", "base-win")
+                   "alternate", "art", "base-win", "texture", "itemtexture")
 MAP_ORIGIN = 17066.666
 MAP_TILES = 64
 MODEL_MAGIC = b"MD20"
@@ -41,7 +43,7 @@ NOT_SCENERY = re.compile(r"(?i)^(creature|character|item|spells|interface)\\")
 
 files = None
 lit_models = None
-native_lights = {}
+chosen_lights = {}
 
 
 def track_mean(model, offset, channels):
@@ -140,14 +142,20 @@ def turned(quaternion, point):
             point[2] + 2 * (x * cross[1] - y * cross[0]))
 
 
+def missing_lights(name):
+    if name in lit_models and not lit_models[name] or NOT_SCENERY.match(name):
+        return []
+    model = files.read(name)
+    if point_lights(model):
+        return []
+    return lit_models[name] if name in lit_models else lamp_light(name, model, files.read)
+
+
 def lamps_of(name):
     name = model_name(name)
-    lights = lit_models.get(name)
-    if not lights:
-        return []
-    if name not in native_lights:
-        native_lights[name] = bool(point_lights(files.read(name)))
-    return [] if native_lights[name] else lights
+    if name not in chosen_lights:
+        chosen_lights[name] = missing_lights(name)
+    return chosen_lights[name]
 
 
 def doodads_by_room(name, groups):
@@ -324,8 +332,8 @@ def main():
             lit_models.update(found)
             if "models" in note and not note.endswith("of 0 models have lights") or "skipped" in note:
                 print(" ", note)
-    lit_models = {name: lights for name, lights in lit_models.items() if lights}
-    print("%d models of the 3.3.5a client have lights, %.1f s" % (len(lit_models), time.time() - started))
+    print("%d of %d models of the 3.3.5a client have lights, %.1f s"
+          % (sum(map(bool, lit_models.values())), len(lit_models), time.time() - started))
 
     numbers = {directory: number for number, directory in map_directories(locale_files(arguments.client))}
     if arguments.map:
@@ -355,11 +363,14 @@ def main():
     names = {number: directory for directory, number in numbers.items()}
     for number, lamps in sorted(maps.items(), key=lambda entry: -len(entry[1]))[:12]:
         print("  %-24s %6d lamps" % (names[number], len(lamps)))
-    models = Counter(lamp[3].split("\\")[-1] for lamps in maps.values() for lamp in lamps)
-    print("most used:", ", ".join("%s %d" % entry for entry in models.most_common(12)))
+    lamps_by_model = Counter(lamp[3] for lamps in maps.values() for lamp in lamps)
+    print("most used:", ", ".join("%s %d" % (name.split("\\")[-1], count)
+                                  for name, count in lamps_by_model.most_common(12)))
+    derived = sum(count for name, count in lamps_by_model.items() if name not in lit_models)
+    print("%d lamps lit by their own look, of %d models" % (derived, len(lamps_by_model.keys() - lit_models.keys())))
     indoors = sum(lamp[4] for lamps in maps.values() for lamp in lamps)
     print("%d lamps on %d maps, %d of them indoors, %d bytes, %d problems, %.1f s"
-          % (sum(models.values()), sum(map(bool, maps.values())), indoors, arguments.output.stat().st_size,
+          % (sum(lamps_by_model.values()), sum(map(bool, maps.values())), indoors, arguments.output.stat().st_size,
              len(problems), time.time() - started))
     for problem in problems[:10]:
         print("  problem:", problem)

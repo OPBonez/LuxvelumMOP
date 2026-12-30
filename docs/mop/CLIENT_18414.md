@@ -692,13 +692,28 @@ So `tools/mop/build_lamps.py` writes `lampdata.bin` from both clients: every mod
 with the point lights of the 3.3.5a model of the same name. A model with a point light of its own in 5.4.8 is left out, as the
 client's table has it. The file holds the place, the colour in gamma space and one flag; the falloff is 0, .7, .03 for
 all, as the 3.3.5a log shows. On 30 December 2026: 47687 lamps on 156 maps, in 30 seconds, without a problem. The archives'
-patches are checked against their MD5 sums. Models that only Cataclysm or Pandaria have get no light.
+patches are checked against their MD5 sums.
 
 The file is not in the repository (`.gitignore`), since its light values come from that pack. Build it with
 
     python tools/mop/build_lamps.py <5.4.8 Data> <3.3.5a Data> data/lampdata.bin
 
 and put it in the client's `Data\Luxvelum`.
+
+**Lamps that 3.3.5a does not know.** The 5.4.8 maps place 5750 models that no 3.3.5a archive holds. Those with a lamp's name
+and a flame or glow of their own get one light, worked out by `tools/mop/model_glow.py`:
+
+- place: the flame particles, else the glow particles, else the additive flame or glow surfaces, at their mean
+- strength and warm colour: the pack's usual values for a fire, a lamp post, a lantern or a candle
+- any other colour, such as the blue fires of the Mogu or the violet lamps of the Twilight's Hammer: that of the
+  particles' or surfaces' tint and texture, with no channel under .35 of the strongest
+
+Tried on the lamps that the 3.3.5a pack lights by hand, 127 models: the place is .11 yards off in the median and .36 at the 90th
+percentile; the strength is the same in the median; a colour channel is .15 off in the median, and blue or violet fires drawn
+with orange textures can come out orange. A lamp that is off, broken or without a glow stays dark, as do models that
+3.3.5a has without a light. On 31 December 2026: 26526 more lamps of 180 models, none of the 47687 before them changed,
+74213 on 188 maps, among them 4804 more on Pandaria's mainland, 1752 in the Eastern Kingdoms, 1061 in Kalimdor and 681 in
+Gilneas. The densest spot has no more lamps than before. Not yet seen in the game.
 
 A placed model turns by `Ry(b - 270) Rz(-a) Rx(c - 90)` for its three angles a, b, c. Checked on a screenshot with the camera
 from the log: of two lamps in view, the one 99 yards away falls on its lantern and the one 21 yards away about a foot
@@ -936,23 +951,23 @@ shown there.
 
 **Second cut, 30 December 2026.** With shafts and lamps the fog took 5.1 to 5.3 ms in Elwynn's rain. The march now
 
-- takes `3 * sqrt(distance)` steps, at least 16 and at most 28 where a layer has banks. The number is not rounded; the
+- takes `3 * sqrt(distance)` steps, at least 16 and at most 32 where a layer has banks. The number is not rounded; the
   last step is cut short instead, so no edge shows where it changes. Without banks it stays at 16
 - stops once less than 1/128 of the light behind the fog, times the brightest layer, comes through, and takes the fog
   as solid there
 - takes the mean of an octave of the banks once a step is longer than half its tile
 
 Calculated for the rain layer of Elwynn, density .0072 and tiles of 50 and 100 yards, 300 directions per distance,
-against 200 steps, in values of 255. Over nine kinds of view the steps fall from 32 to 22.8 and the samples from 62 to 28:
+against 200 steps, in values of 255. Over nine kinds of view the steps fall from 32 to 25.4 and the samples from 62 to 32:
 
 | Distance | Error before | Error now |
 |---|---|---|
-| 40 yd | .15 | .54 |
-| 80 yd | .68 | .80 |
-| 120 yd | 1.16 | 1.08 |
-| 250 yd | 1.94 | 2.10 |
-| 500 yd | 1.93 | 1.94 |
-| sky, low / middle / high | .08 / 1.47 / 3.34 | .21 / 1.04 / 3.63 |
+| 40 yd | .13 | .48 |
+| 80 yd | .55 | .78 |
+| 120 yd | 1.22 | 1.22 |
+| 250 yd | 2.29 | 2.29 |
+| 500 yd | 1.85 | 1.87 |
+| sky, low / middle / high | .09 / 1.39 / 3.44 | .22 / 1.11 / 3.04 |
 
 In the game it then took 3.5 to 3.8 ms in Elwynn's rain, 30 December 2026, 23:49, down from 5.1 to 5.3. The shafts were
 still drawn in that run, at strength 1.57, though the client draws no moon in a full storm; they now fade with it.
@@ -1015,7 +1030,7 @@ evening. The other zones of Cataclysm and the mainland of Pandaria have not been
 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags; the Vale of Eternal Blossoms is
 among them, and whether its sky shows a sun is still to be seen.
 
-Lamps there stay dark unless a 3.3.5a model of the same name carries a light. The zones that Cataclysm changed on the old
+Lamps there glow by their own look (see Lamps). The zones that Cataclysm changed on the old
 continents, such as Azshara and the Barrens, keep their Classic fog.
 
 First seen in the game on 30 December 2026. The zone fog came up on the Wandering Isle (map 860, light 4003525), in

@@ -119,6 +119,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Test:** lamps in Goldshire and its inn: the user saw the glow work, 30 December 2026
 - [x] Cut the lamps' cost: from 2 to 4 ms with eight in view to at most about .25
 - [x] **Tested in the game, 31 December 2026:** lamps at night, one of them glowing in the rain fog before a tree
+- [x] Lights for the lamps that only Cataclysm and Pandaria have, from the look of their models
+- [ ] **Test:** those lamps on the Wandering Isle, in Gilneas and by night on Pandaria's mainland
 - [x] Light shafts from the sun and moon (`GodRays`, Ctrl+F7), with the own character kept apart
 - [x] Colour grading of the 3D view between the glow and the interface (`ColorGrading`, `World` settings, Ctrl+F6)
 - [x] **Tested in the game, 30 December 2026:** grading in Elwynn, the interface keeps its colours; some frames flickered
