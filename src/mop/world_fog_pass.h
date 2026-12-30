@@ -7,11 +7,11 @@ namespace mop
 struct WorldFogSettings
 {
     bool enabled = false;
-    float mist = 0.004f;
+    float mist = 0.0015f;
     float mistHeight = 12.0f;
-    float haze = 0.0008f;
+    float haze = 0.0004f;
     float hazeHeight = 120.0f;
-    float lightGlow = 0.6f;
+    float lightGlow = 0.3f;
 };
 
 void ConfigureWorldFog(const WorldFogSettings& settings);

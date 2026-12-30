@@ -316,6 +316,17 @@ until one has been seen.
 
 In the game the viewport was read as 0 to 0.94, confirming the measurement.
 
+## Where the world ends and the interface begins
+
+Every world frame mapped in Mulgore ends the same way: the back buffer with the scene depth, then three passes on
+quarter-size targets (596x372 for a 2384x1490 screen), then the back buffer again. The quarter-size passes are
+taken to be the full-screen glow. A fog drawn at the return to the back buffer before them missed the lake and the
+fading trees, so those are drawn in the last span before the quarter-size step.
+
+The step to the first quarter-size target is therefore the landmark: the depth is copied and the fog drawn just
+before it. Counting target changes does not work, since a frame has 40 to 43 of them. With the glow switched off
+the landmark should be missing, and the pass falls back to counting.
+
 ## The time of day can be read from the light
 
 The light's elevation follows a table that runs from 20 degrees at 06:00 to 37 degrees at 12:00. Read as a straight

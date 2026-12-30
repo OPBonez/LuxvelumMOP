@@ -25,6 +25,7 @@ constexpr float kUnitTolerance = 2.0e-3f;
 constexpr float kAspectTolerance = 0.01f;
 constexpr ULONGLONG kReportSpacingMs = 5000;
 constexpr unsigned kReportLimit = 240;
+constexpr unsigned kLongestStale = 60;
 constexpr float kDegrees = 57.29578f;
 
 FrameInputs g_current;
@@ -34,6 +35,7 @@ unsigned g_matches = 0;
 unsigned g_variants = 0;
 unsigned g_reports = 0;
 unsigned g_missedLatches = 0;
+unsigned g_framesSinceMatch = 0;
 ULONGLONG g_nextReport = 0;
 
 float ReadFloat(const unsigned char* data, unsigned offset)
@@ -176,6 +178,12 @@ void LatchFrameInputs()
 void FinishInputFrame()
 {
     Report();
+    g_framesSinceMatch = g_matches > 0 ? 0 : g_framesSinceMatch + 1;
+    if (g_framesSinceMatch > kLongestStale)
+    {
+        g_current.valid = false;
+        g_latched.valid = false;
+    }
     g_matches = 0;
     g_variants = 0;
 }

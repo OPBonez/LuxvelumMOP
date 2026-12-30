@@ -25,7 +25,11 @@ constexpr unsigned kProbeReportLimit = 24;
 constexpr float kLeastCoverage = 0.02f;
 constexpr float kKeptCoverage = 0.95f;
 constexpr unsigned kMaxDepthRanges = 12;
-constexpr unsigned kFrameMapLimit = 6;
+constexpr unsigned kGlowDivisor = 4;
+constexpr unsigned kLandmarkMemory = 60;
+constexpr unsigned kWorldBoundaries = 6;
+constexpr unsigned kMissedMapLimit = 4;
+constexpr unsigned kTallyFrames = 1800;
 constexpr unsigned kGroundColumnStep = 16;
 constexpr float kMeasuredWorldFarthest = 0.94f;
 constexpr float kLeastWorldSpan = 0.5f;
@@ -50,8 +54,12 @@ bool g_finishedThisFrame = false;
 FrameInputs g_probeInputs;
 std::vector<ID3D11Resource*> g_mapTargets;
 std::string g_frameMap;
-std::string g_reportedMap;
-unsigned g_mapReports = 0;
+bool g_reportedMap = false;
+unsigned g_missedMaps = 0;
+bool g_landmarkSeen = false;
+unsigned g_landmarkFrame = 0;
+unsigned g_worldFrames = 0;
+unsigned g_landmarkFrames = 0;
 unsigned g_mapSteps = 0;
 
 struct RangeSighting
@@ -477,19 +485,95 @@ void MapFrameStep(ID3D11RenderTargetView* view, ID3D11DepthStencilView* depth)
     ++g_mapSteps;
 }
 
-void ReportFrameMap()
+bool LandmarkIsRecent()
 {
-    if (g_mapReports >= kFrameMapLimit || g_mapSteps < 8 || g_frameMap == g_reportedMap)
+    return g_landmarkSeen && g_frame - g_landmarkFrame <= kLandmarkMemory;
+}
+
+bool IsGlowTarget(ID3D11RenderTargetView* view)
+{
+    ID3D11Resource* resource = ResourceOf(view);
+    if (!resource || g_expectedWidth == 0)
+    {
+        return false;
+    }
+    D3D11_RESOURCE_DIMENSION dimension = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+    resource->GetType(&dimension);
+    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D)
+    {
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC shape = {};
+    static_cast<ID3D11Texture2D*>(resource)->GetDesc(&shape);
+    return shape.Width == g_expectedWidth / kGlowDivisor && shape.Height == g_expectedHeight / kGlowDivisor;
+}
+
+void FinishScene(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
+{
+    g_finishedThisFrame = true;
+    if (g_sceneFinished)
+    {
+        g_suspended = true;
+        g_sceneFinished(context, scene);
+        g_suspended = false;
+    }
+}
+
+void FinishSceneBeforeGlow(ID3D11DeviceContext* context, ID3D11RenderTargetView* next)
+{
+    if (g_finishedThisFrame || !g_bound || !IsGlowTarget(next))
     {
         return;
     }
-    ++g_mapReports;
-    g_reportedMap = g_frameMap;
-    VF_LOG_INFO("mop: frame map, %u target changes, + depth bound, * after the depth copy", g_mapSteps);
+    ID3D11RenderTargetView* scene = nullptr;
+    context->OMGetRenderTargets(1, &scene, nullptr);
+    if (scene && ResourceOf(scene) == g_backBuffer)
+    {
+        TakeSnapshot(context, g_bound);
+        g_landmarkSeen = true;
+        g_landmarkFrame = g_frame;
+        FinishScene(context, scene);
+    }
+    SafeRelease(scene);
+}
+
+void LogFrameMap(const char* label)
+{
+    VF_LOG_INFO("mop: %s, %u target changes, + depth bound, * after the depth copy", label, g_mapSteps);
     constexpr size_t kLine = 700;
     for (size_t start = 0; start < g_frameMap.size(); start += kLine)
     {
         VF_LOG_INFO("mop:  %s", g_frameMap.substr(start, kLine).c_str());
+    }
+}
+
+void TallyLandmark()
+{
+    if (g_boundary < kWorldBoundaries)
+    {
+        return;
+    }
+    ++g_worldFrames;
+    const bool found = g_landmarkSeen && g_landmarkFrame == g_frame;
+    if (found)
+    {
+        ++g_landmarkFrames;
+        if (!g_reportedMap)
+        {
+            g_reportedMap = true;
+            LogFrameMap("world frame with the glow step");
+        }
+    }
+    else if (g_reportedMap && g_missedMaps < kMissedMapLimit)
+    {
+        ++g_missedMaps;
+        LogFrameMap("world frame WITHOUT the glow step");
+    }
+    if (g_worldFrames >= kTallyFrames)
+    {
+        VF_LOG_INFO("mop: the glow step was found in %u of the last %u world frames", g_landmarkFrames, g_worldFrames);
+        g_worldFrames = 0;
+        g_landmarkFrames = 0;
     }
 }
 
@@ -542,6 +626,9 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
         return;
     }
 
+    ID3D11RenderTargetView* first = count > 0 && targets ? targets[0] : nullptr;
+    FinishSceneBeforeGlow(context, first);
+
     if (g_bound)
     {
         if (g_probe == ProbeState::Recording)
@@ -550,7 +637,7 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
             RecordProbe(context, g_bound);
         }
         const int boundary = static_cast<int>(g_boundary);
-        if (g_chosen >= 0 && (boundary == g_chosen || boundary == g_chosen - 1))
+        if (!LandmarkIsRecent() && g_chosen >= 0 && (boundary == g_chosen || boundary == g_chosen - 1))
         {
             TakeSnapshot(context, g_bound);
         }
@@ -567,17 +654,11 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
     }
     g_realSetRenderTargets(context, count, targets, depth);
 
-    ID3D11RenderTargetView* first = count > 0 && targets ? targets[0] : nullptr;
-    if (g_probe == ProbeState::Recording)
+    MapFrameStep(first, depth);
+    if (!LandmarkIsRecent() && !g_finishedThisFrame && first && g_copiedThisFrame &&
+        ResourceOf(first) == g_backBuffer)
     {
-        MapFrameStep(first, depth);
-    }
-    if (g_sceneFinished && first && g_copiedThisFrame && !g_finishedThisFrame && ResourceOf(first) == g_backBuffer)
-    {
-        g_finishedThisFrame = true;
-        g_suspended = true;
-        g_sceneFinished(context, first);
-        g_suspended = false;
+        FinishScene(context, first);
     }
 }
 }
@@ -617,7 +698,7 @@ void ExpectBackBuffer(IDXGISwapChain* swapChain)
 
 bool SceneDepthIsClearedEarly()
 {
-    return g_chosen >= 0;
+    return g_chosen >= 0 || LandmarkIsRecent();
 }
 
 void AllowDepthSnapshot(bool allowed)
@@ -650,7 +731,7 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
             g_probeAtPresent = g_probeRecorded < kMaxBoundaries;
             RecordProbe(context, g_lastScene);
         }
-        if (g_chosen == kAtPresent)
+        if (!LandmarkIsRecent() && g_chosen == kAtPresent)
         {
             TakeSnapshot(context, g_lastScene);
         }
@@ -659,7 +740,6 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
     if (g_probe == ProbeState::Recording)
     {
         ChooseWorldRange();
-        ReportFrameMap();
         const FrameInputs* inputs = InputsForSceneDepth();
         g_probeInputs = inputs ? *inputs : FrameInputs();
         g_probeBoundaries = g_boundary;
@@ -669,6 +749,11 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
     {
         ReadProbe(context);
     }
+
+    TallyLandmark();
+    g_frameMap.clear();
+    g_mapTargets.clear();
+    g_mapSteps = 0;
 
     const unsigned finishedBoundaries = g_boundary;
     ++g_frame;
@@ -685,9 +770,6 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
         g_probeRecorded = 0;
         g_probeAtPresent = false;
         g_rangeCount = 0;
-        g_frameMap.clear();
-        g_mapTargets.clear();
-        g_mapSteps = 0;
     }
 
     void* original = reinterpret_cast<void*>(g_realSetRenderTargets);
@@ -701,7 +783,7 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
 
 const SceneDepthChoice* ChooseSceneDepth(unsigned width, unsigned height)
 {
-    if (!g_allowed || g_chosen == kNoBoundary || !g_snapshotFilled || !g_snapshotView ||
+    if (!g_allowed || (g_chosen == kNoBoundary && !LandmarkIsRecent()) || !g_snapshotFilled || !g_snapshotView ||
         g_snapshotShape.Width != width || g_snapshotShape.Height != height)
     {
         return nullptr;
@@ -763,5 +845,6 @@ void ReleaseDepthSelection()
     g_probe = ProbeState::Idle;
     g_probeRecorded = 0;
     g_boundary = 0;
+    g_landmarkSeen = false;
 }
 }

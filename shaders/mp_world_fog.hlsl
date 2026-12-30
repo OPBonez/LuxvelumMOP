@@ -22,14 +22,20 @@ struct Vertex
 
 static const float3 kLightTint = float3(1.0, 0.92, 0.78);
 static const float kGlowSharpness = 6.0;
-static const float kHighestStart = 4.0;
+static const float kLevelRay = 0.05;
+
+float ColumnBelow(float level, float height)
+{
+    return level > 0.0 ? height * (1.0 - exp(-level / height)) : level;
+}
 
 float LayerDepth(float density, float height, float above, float rise, float travelled)
 {
-    float start = density * exp(-max(above, -kHighestStart * height) / height);
-    float climb = clamp(rise * travelled / height, -8.0, 60.0);
-    float share = abs(climb) < 1.0e-3 ? 1.0 - climb * 0.5 : (1.0 - exp(-climb)) / climb;
-    return start * travelled * share;
+    float climb = rise * travelled;
+    float share = abs(climb) < kLevelRay
+                      ? exp(-max(above + climb * 0.5, 0.0) / height)
+                      : (ColumnBelow(above + climb, height) - ColumnBelow(above, height)) / climb;
+    return density * travelled * share;
 }
 
 float Dither(float2 pixel)
