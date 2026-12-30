@@ -4,6 +4,7 @@
 #include "vtable_hook.h"
 #include "../log.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -21,6 +22,10 @@ constexpr unsigned kReadbackDelay = 3;
 constexpr unsigned kProbeReportLimit = 24;
 constexpr float kLeastCoverage = 0.02f;
 constexpr float kKeptCoverage = 0.95f;
+constexpr unsigned kMaxDepthRanges = 12;
+constexpr float kMeasuredWorldFarthest = 0.94f;
+constexpr float kLeastWorldSpan = 0.5f;
+constexpr float kSameDepth = 1.0e-5f;
 constexpr int kNoBoundary = -1;
 constexpr int kAtPresent = -2;
 
@@ -34,7 +39,17 @@ enum class ProbeState
     Waiting
 };
 
+struct RangeSighting
+{
+    DepthRange range;
+    unsigned count = 0;
+};
+
 SetRenderTargetsFn g_realSetRenderTargets = nullptr;
+RangeSighting g_ranges[kMaxDepthRanges];
+unsigned g_rangeCount = 0;
+DepthRange g_worldRange = {0.0f, kMeasuredWorldFarthest};
+bool g_worldRangeSeen = false;
 bool g_allowed = true;
 bool g_suspended = false;
 unsigned g_expectedWidth = 0;
@@ -282,6 +297,39 @@ float CoverageOf(const D3D11_MAPPED_SUBRESOURCE& mapped, unsigned record)
     return static_cast<float>(covered) / static_cast<float>(kProbeRows * g_probeShape.Width);
 }
 
+bool SameRange(const DepthRange& left, const DepthRange& right)
+{
+    return std::fabs(left.nearest - right.nearest) < kSameDepth &&
+           std::fabs(left.farthest - right.farthest) < kSameDepth;
+}
+
+void ChooseWorldRange()
+{
+    const RangeSighting* best = nullptr;
+    for (unsigned index = 0; index < g_rangeCount; ++index)
+    {
+        const RangeSighting& sighting = g_ranges[index];
+        const float span = sighting.range.farthest - sighting.range.nearest;
+        const bool partial = sighting.range.farthest < 1.0f - kSameDepth;
+        if (partial && span >= kLeastWorldSpan && (!best || sighting.count > best->count))
+        {
+            best = &sighting;
+        }
+    }
+    if (!best || (g_worldRangeSeen && SameRange(best->range, g_worldRange)))
+    {
+        return;
+    }
+    g_worldRange = best->range;
+    g_worldRangeSeen = true;
+    for (unsigned index = 0; index < g_rangeCount; ++index)
+    {
+        const RangeSighting& sighting = g_ranges[index];
+        VF_LOG_INFO("mop: depth range %.6f to %.6f, seen %u time(s)%s", sighting.range.nearest,
+                    sighting.range.farthest, sighting.count, &sighting == best ? ", taken as the world's" : "");
+    }
+}
+
 void ReportProbe(const float* coverage)
 {
     if (g_probeReports >= kProbeReportLimit ||
@@ -376,6 +424,7 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
     {
         if (g_probe == ProbeState::Recording)
         {
+            SampleDepthRange(context);
             RecordProbe(context, g_bound);
         }
         const int boundary = static_cast<int>(g_boundary);
@@ -453,6 +502,7 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
 
     if (g_probe == ProbeState::Recording)
     {
+        ChooseWorldRange();
         g_probeBoundaries = g_boundary;
         g_probe = g_probeRecorded > 0 ? ProbeState::Waiting : ProbeState::Idle;
     }
@@ -473,6 +523,7 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
         g_probeFrame = g_frame;
         g_probeRecorded = 0;
         g_probeAtPresent = false;
+        g_rangeCount = 0;
     }
 
     void* original = reinterpret_cast<void*>(g_realSetRenderTargets);
@@ -497,6 +548,42 @@ const SceneDepthChoice* ChooseSceneDepth(unsigned width, unsigned height)
     g_choice.sampleCount = g_snapshotShape.SampleDesc.Count;
     g_choice.fromSnapshot = true;
     return &g_choice;
+}
+
+void SampleDepthRange(ID3D11DeviceContext* context)
+{
+    if (g_suspended || !g_bound || g_probe != ProbeState::Recording)
+    {
+        return;
+    }
+    UINT count = 1;
+    D3D11_VIEWPORT viewport = {};
+    context->RSGetViewports(&count, &viewport);
+    if (count == 0 || viewport.Width != static_cast<float>(g_expectedWidth) ||
+        viewport.Height != static_cast<float>(g_expectedHeight))
+    {
+        return;
+    }
+    const DepthRange range = {viewport.MinDepth, viewport.MaxDepth};
+    for (unsigned index = 0; index < g_rangeCount; ++index)
+    {
+        if (SameRange(g_ranges[index].range, range))
+        {
+            ++g_ranges[index].count;
+            return;
+        }
+    }
+    if (g_rangeCount < kMaxDepthRanges)
+    {
+        g_ranges[g_rangeCount].range = range;
+        g_ranges[g_rangeCount].count = 1;
+        ++g_rangeCount;
+    }
+}
+
+DepthRange WorldDepthRange()
+{
+    return g_worldRange;
 }
 
 void ReleaseDepthSelection()

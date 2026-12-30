@@ -1,5 +1,6 @@
 #include "constant_scan.h"
 
+#include "depth_selection.h"
 #include "frame_inputs.h"
 #include "vtable_hook.h"
 #include "../log.h"
@@ -278,6 +279,7 @@ void STDMETHODCALLTYPE UnmapWrapper(ID3D11DeviceContext* context, ID3D11Resource
         }
     }
     g_realUnmap(context, resource, subresource);
+    SampleDepthRange(context);
 }
 
 void BeginWindow()

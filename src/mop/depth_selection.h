@@ -4,6 +4,12 @@
 
 namespace mop
 {
+struct DepthRange
+{
+    float nearest = 0.0f;
+    float farthest = 1.0f;
+};
+
 struct SceneDepthChoice
 {
     ID3D11ShaderResourceView* view = nullptr;
@@ -19,5 +25,7 @@ void ExpectSnapshotSize(unsigned width, unsigned height);
 void SuspendDepthSelection(bool suspended);
 void FinishDepthFrame(ID3D11DeviceContext* context);
 const SceneDepthChoice* ChooseSceneDepth(unsigned width, unsigned height);
+void SampleDepthRange(ID3D11DeviceContext* context);
+DepthRange WorldDepthRange();
 void ReleaseDepthSelection();
 }

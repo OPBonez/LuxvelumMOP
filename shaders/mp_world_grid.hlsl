@@ -53,8 +53,9 @@ float4 main(Vertex vertex) : SV_Target
     }
 
     float depth = DepthBuffer.Load(int3(int2(pixel), 0));
-    float distance = projection.w / min(depth - projection.z, -1.0e-7);
-    if (distance > kFadeEnd)
+    float worldDepth = (depth - screen.z) / (screen.w - screen.z);
+    float distance = projection.w / min(worldDepth - projection.z, -1.0e-7);
+    if (worldDepth > 1.0 || distance > kFadeEnd)
     {
         return float4(0.0, 0.0, 0.0, 0.0);
     }

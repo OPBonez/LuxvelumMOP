@@ -301,6 +301,19 @@ therefore gives an empty buffer in the world, and a full one at character select
 The extra change comes at the start of the frame, so the last useful index moves between 15 and 16. The copy is
 taken at both.
 
+## The world uses the first 94% of the depth range
+
+Unprojecting the depth buffer with the projection alone puts the whole near scene within a few yards. The buffer
+is divided by the viewport's depth range, as it was in 3.3.5a, where `renderer.cpp` allows for it.
+
+Measured from a screenshot in Camp Narache, along the line `y = -250`, whose distance is known at each pixel from
+the camera alone: with the near range ending at 0.94, the ground under the line is level to 0.08 yards over 31
+points; at 0.935 the spread is 0.78, and at 0.93 it is 6.0. Distant mountains lie beyond 0.94, and how their depth
+maps to distance is not established.
+
+`mop::SampleDepthRange` reads the viewport on probe frames and takes the range the client uses most. 0.94 stands in
+until one has been seen.
+
 ## The client writes matrices in both conventions
 
 Some buffers hold the projection with its unit term at `m[14]` and its near-plane term at `m[11]`, with translation
@@ -315,8 +328,8 @@ values from Northshire Abbey on 30 December 2026:
 
 | Offset | Content | Value | Standing |
 |---|---|---|---|
-| 0, 336 | near fog colour | `0.333 0.478 0.498` | inferred |
-| 16 | direction towards the light, world space | `0.6188 0.6188 0.4840` | cross-checked |
+| 0, 336 | near fog colour | `0.333 0.478 0.498` | matched the haze by eye in Mulgore |
+| 16 | direction towards the light, world space; not where the sun is drawn | `0.6188 0.6188 0.4840` | cross-checked |
 | 80 | view matrix, rotation only, row-vector | | cross-checked |
 | 144 | projection, near 0.2 | `1.22663 1.96261 1.00015 -0.200031` | cross-checked |
 | 208 | view times projection | | cross-checked |

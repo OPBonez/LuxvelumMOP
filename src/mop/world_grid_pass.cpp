@@ -127,6 +127,9 @@ GridConstants ConstantsFor(const FrameInputs& inputs, const RenderTarget& target
     constants.projection[3] = inputs.projection[3][2];
     constants.screen[0] = static_cast<float>(target.width);
     constants.screen[1] = static_cast<float>(target.height);
+    const DepthRange range = WorldDepthRange();
+    constants.screen[2] = range.nearest;
+    constants.screen[3] = range.farthest;
     return constants;
 }
 }
