@@ -4,11 +4,13 @@
 #include <string>
 
 #include "client_image_18414.h"
+#include "constant_scan.h"
 #include "d3d11_entry.h"
 #include "depth_access.h"
 #include "depth_selection.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
+#include "world_grid_pass.h"
 #include "../install_paths.h"
 #include "../log.h"
 
@@ -94,10 +96,14 @@ void StartLuxvelum()
     const bool depthView =
         depthAccess && GetPrivateProfileIntA("Luxvelum", "StageTwoDepthView", 0, paths.ini.c_str()) != 0;
     mop::EnableDepthView(depthView);
+    const bool worldGrid =
+        depthAccess && GetPrivateProfileIntA("Luxvelum", "StageThreeWorldGrid", 0, paths.ini.c_str()) != 0;
+    mop::EnableWorldGrid(worldGrid);
+    mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",
                 paths.ini.c_str(), settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1],
                 settings.tint[2], settings.tint[3], depthView ? "on" : "off");
-    VF_LOG_INFO("mop: depth access %s", depthAccess ? "on" : "off");
+    VF_LOG_INFO("mop: depth access %s, world grid %s", depthAccess ? "on" : "off", worldGrid ? "on" : "off");
 
     HANDLE thread = CreateThread(nullptr, 0, &InstallThread, nullptr, 0, nullptr);
     if (thread)

@@ -301,12 +301,40 @@ therefore gives an empty buffer in the world, and a full one at character select
 The extra change comes at the start of the frame, so the last useful index moves between 15 and 16. The copy is
 taken at both.
 
-## The client's matrices are column-vector
+## The client writes matrices in both conventions
 
-The projection holds its unit term at `m[14]` and its near-plane term at `m[11]`, so translation sits in the last
-column of the view matrix too. In the world the projection is `1.2266 1.9626 1.0002 -0.2000`: a vertical field of
+Some buffers hold the projection with its unit term at `m[14]` and its near-plane term at `m[11]`, with translation
+in the view's last column. The frame buffer below holds the transpose of that. In the world the projection is `1.2266 1.9626 1.0002 -0.2000`: a vertical field of
 view of 54.0 degrees and a near plane at 0.2. A camera position, `-8927.37 -122.11 89.12`, was found near
-Northshire Abbey. The buffer that carries the view matrix is not yet identified.
+Northshire Abbey.
+
+## The frame buffer: camera, light and fog in one place
+
+A 512 byte constant buffer, written about four times a frame, carries most of the fog's inputs. Offsets, with
+values from Northshire Abbey on 30 December 2026:
+
+| Offset | Content | Value | Standing |
+|---|---|---|---|
+| 0, 336 | near fog colour | `0.333 0.478 0.498` | inferred |
+| 16 | direction towards the light, world space | `0.6188 0.6188 0.4840` | cross-checked |
+| 80 | view matrix, rotation only, row-vector | | cross-checked |
+| 144 | projection, near 0.2 | `1.22663 1.96261 1.00015 -0.200031` | cross-checked |
+| 208 | view times projection | | cross-checked |
+| 272 | camera position | `-8869.91 -110.18 90.59` | cross-checked |
+| 288 | far fog: slope, offset, exponent | `-1/1300 1 8.5` | inferred |
+| 304 | far fog colour | `0.129 0.329 0.329` | inferred |
+| 320 | near fog: slope, offset, exponent | `-1/210 0.952 5` | inferred |
+| 352 | near and far plane, then two unknown | `0.2 1300 -5.318 5` | inferred |
+| 384 | viewport size and its reciprocal | `2384 1490` | matches the swap chain |
+
+Cross-checked means: the product at 208 equals 80 times 144 to 6e-6, the rotation is orthonormal to 1e-6, the
+camera agrees with views written elsewhere, and the light agrees to four decimals with a view-space copy in
+another buffer once the view is undone. Inferred means the numbers fit the reading and nothing more.
+
+The view is relative to the camera: it has no translation, and the camera's position travels beside it.
+
+`mop::OfferFrameBuffer` recognises the buffer by its contents, chiefly that product, so it does not depend on a
+resource pointer. The inputs are latched when the depth copy is taken, so both describe the same moment.
 
 ## Stage 3 reconnaissance — the frame inputs
 
@@ -318,8 +346,8 @@ without reading a single client global. Taking them from the client instead mean
 rebuilding matrices that must agree exactly with the depth buffer already captured, or the fog's depth
 reconstruction is wrong.
 
-**Semantic** — map id, day fraction, zone fog colour and distance, sun and moon direction, the light tables. None
-of this is on the GPU side. It can only come from the client's own memory, which is what the 148 addresses of the
+**Semantic** — map id, day fraction and the light tables are not known to be on the GPU side. Fog colour, fog
+distance and the light's direction are, in the frame buffer above. The rest can only come from the client's own memory, which is what the 148 addresses of the
 3.3.5a `engine.cpp` represent.
 
 ### Anchors found

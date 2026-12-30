@@ -1,5 +1,6 @@
 #include "depth_selection.h"
 
+#include "frame_inputs.h"
 #include "vtable_hook.h"
 #include "../log.h"
 
@@ -190,6 +191,7 @@ void TakeSnapshot(ID3D11DeviceContext* context, ID3D11Texture2D* source)
     {
         context->CopyResource(g_snapshot, source);
         g_snapshotFilled = true;
+        LatchFrameInputs();
     }
 }
 

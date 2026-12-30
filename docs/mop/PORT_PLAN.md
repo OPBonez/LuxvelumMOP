@@ -81,9 +81,10 @@ The one real unknown of the early stages, and the cheapest in the end. Under D3D
 
 Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addresses represent.
 
-- [ ] Camera position, target, view and projection matrices
+- [x] Camera position, view and projection matrices, from the client's frame buffer
 - [ ] Map id, day fraction, far clip
-- [ ] Zone fog colour and distance, sun and moon direction
+- [ ] Zone fog colour and distance, light direction: read from the same buffer, not yet confirmed in the game
+- [ ] **Test:** the world grid stays pinned to the ground while the player and camera move
 - [ ] **Test:** logged values that track the game — sun angle against game time, fog colour against zone
 
 ### Stage 4 — the fog itself

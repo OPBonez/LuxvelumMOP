@@ -3,6 +3,8 @@
 #include "constant_scan.h"
 #include "depth_access.h"
 #include "depth_selection.h"
+#include "frame_inputs.h"
+#include "world_grid_pass.h"
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "vtable_hook.h"
@@ -70,7 +72,9 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         }
         if (g_target.height > 0)
         {
-            SetConstantScanAspect(static_cast<float>(g_target.width) / static_cast<float>(g_target.height));
+            const float aspect = static_cast<float>(g_target.width) / static_cast<float>(g_target.height);
+            SetConstantScanAspect(aspect);
+            ExpectInputAspect(aspect);
         }
         InstallConstantScan(g_target.context);
         InstallDepthSelection(g_target.context);
@@ -89,6 +93,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
     if (swapChain != g_target.swapChain)
     {
         ReleaseStageOneTargets();
+        ReleaseWorldGridTargets();
         ReleaseDepthSelection();
         RecordSwapChain(swapChain, nullptr);
     }
@@ -96,11 +101,16 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
 
     FinishDepthFrame(g_target.context);
     SuspendDepthSelection(true);
-    if (swapChain == g_target.swapChain && !DrawDepthView(g_target))
+    if (WorldGridEnabled())
+    {
+        DrawWorldGrid(g_target);
+    }
+    else if (!DrawDepthView(g_target))
     {
         DrawStageOnePass(g_target);
     }
     SuspendDepthSelection(false);
+    FinishInputFrame();
     return g_realPresent(swapChain, syncInterval, flags);
 }
 
@@ -110,6 +120,7 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
     if (swapChain == g_target.swapChain)
     {
         ReleaseStageOneTargets();
+        ReleaseWorldGridTargets();
         ReleaseDepthViewResources();
         ReleaseDepthSelection();
         ForgetDepthSurfaces();
@@ -126,6 +137,12 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
             g_target.height = description.BufferDesc.Height;
             g_target.format = description.BufferDesc.Format;
             g_target.sampleCount = description.SampleDesc.Count;
+        }
+        if (g_target.height > 0)
+        {
+            const float aspect = static_cast<float>(g_target.width) / static_cast<float>(g_target.height);
+            SetConstantScanAspect(aspect);
+            ExpectInputAspect(aspect);
         }
         ExpectSceneDepthSize(g_target.width, g_target.height);
         ExpectSnapshotSize(g_target.width, g_target.height);

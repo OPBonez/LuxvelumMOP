@@ -1,5 +1,6 @@
 #include "constant_scan.h"
 
+#include "frame_inputs.h"
 #include "vtable_hook.h"
 #include "../log.h"
 
@@ -75,6 +76,7 @@ std::map<VoteKey, Vote> g_positions;
 std::map<SlotKey, Slot> g_slots;
 unsigned g_dumps = 0;
 FrameMatrices g_matrices;
+bool g_allowed = false;
 bool g_scanning = false;
 unsigned g_window = 0;
 unsigned g_windowFrames = 0;
@@ -243,10 +245,10 @@ HRESULT STDMETHODCALLTYPE MapWrapper(ID3D11DeviceContext* context, ID3D11Resourc
                                      D3D11_MAP type, UINT flags, D3D11_MAPPED_SUBRESOURCE* mapped)
 {
     const HRESULT hr = g_realMap(context, resource, subresource, type, flags, mapped);
-    if (g_scanning && SUCCEEDED(hr) && mapped && mapped->pData && subresource == 0)
+    if (SUCCEEDED(hr) && mapped && mapped->pData && subresource == 0 && type != D3D11_MAP_READ)
     {
         const UINT size = ConstantBufferSize(resource);
-        if (size > 0)
+        if (size == kFrameBufferBytes || (g_scanning && size > 0))
         {
             Mapping record;
             record.data = static_cast<const unsigned char*>(mapped->pData);
@@ -259,12 +261,19 @@ HRESULT STDMETHODCALLTYPE MapWrapper(ID3D11DeviceContext* context, ID3D11Resourc
 
 void STDMETHODCALLTYPE UnmapWrapper(ID3D11DeviceContext* context, ID3D11Resource* resource, UINT subresource)
 {
-    if (g_scanning && subresource == 0)
+    if (subresource == 0)
     {
         const auto found = g_mapped.find(resource);
         if (found != g_mapped.end())
         {
-            ScanBuffer(found->second.data, found->second.size);
+            if (found->second.size == kFrameBufferBytes)
+            {
+                OfferFrameBuffer(found->second.data);
+            }
+            if (g_scanning)
+            {
+                ScanBuffer(found->second.data, found->second.size);
+            }
             g_mapped.erase(found);
         }
     }
@@ -471,8 +480,12 @@ void InstallConstantScan(ID3D11DeviceContext* context)
 
     g_realMap = reinterpret_cast<MapFn>(map);
     g_realUnmap = reinterpret_cast<UnmapFn>(unmap);
-    VF_LOG_INFO("mop: Map and Unmap hooked; scanning %u frames of constant buffers every %u seconds", kWindowFrames,
-                static_cast<unsigned>(kWindowSpacingMs / 1000));
+    VF_LOG_INFO("mop: Map and Unmap hooked for the frame inputs, constant scan %s", g_allowed ? "on" : "off");
+}
+
+void AllowConstantScan(bool allowed)
+{
+    g_allowed = allowed;
 }
 
 void SetConstantScanAspect(float aspect)
@@ -497,7 +510,7 @@ void AdvanceConstantScan(ID3D11DeviceContext* context)
             g_nextWindow = now + kWindowSpacingMs;
         }
     }
-    else if (g_window < kWindowLimit && now >= g_nextWindow)
+    else if (g_allowed && g_window < kWindowLimit && now >= g_nextWindow)
     {
         BeginWindow();
     }

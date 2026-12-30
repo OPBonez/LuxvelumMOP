@@ -19,6 +19,7 @@ struct FrameMatrices
     unsigned frame = 0;
 };
 
+void AllowConstantScan(bool allowed);
 void InstallConstantScan(ID3D11DeviceContext* context);
 void SetConstantScanAspect(float aspect);
 void AdvanceConstantScan(ID3D11DeviceContext* context);

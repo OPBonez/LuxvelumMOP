@@ -40,6 +40,7 @@ endfunction()
 
 mop_shader(mp_fullscreen_vs mp_fullscreen_vs.hlsl vs_5_0)
 mop_shader(mp_stage_one mp_stage_one.hlsl ps_5_0)
+mop_shader(mp_world_grid mp_world_grid.hlsl ps_5_0)
 mop_shader(mp_depth_view mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=1)
 mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
 
@@ -57,6 +58,8 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/pipeline_state.cpp
     ${REPO_ROOT}/src/mop/matrix_shapes.cpp
     ${REPO_ROOT}/src/mop/constant_scan.cpp
+    ${REPO_ROOT}/src/mop/frame_inputs.cpp
+    ${REPO_ROOT}/src/mop/world_grid_pass.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)
 
