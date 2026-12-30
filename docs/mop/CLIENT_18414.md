@@ -679,7 +679,20 @@ fog query (see Indoors): 22234 of them. Those shine only while the camera is in 
 
 **How much to expect.** Calculated with the shader's formula for the lamp post 21 yards away, one yard beside it, red
 channel in steps of 255: on daylit grass +5 in Elwynn's clear fog and +32 in fog of .016 per yard; on a dark background
-+14 and +55. In clear weather by day the glow can hardly be seen. This build is not yet seen in the game.
++14 and +55. In clear weather by day the glow can hardly be seen.
+
+**Third run, the same day, Goldshire, its inn and the Forsaken starting zone.** The user saw the glow work. In all 47
+reports eight lamps glowed, of 14 to 24 in view; the client's own table gave at most two. In the inn the room's lamps
+joined, 43 to 45 within 300 yards against 28 to 31 outside. No capture was refused or held; three lamps gave way to
+stronger ones and faded out.
+
+The lamps cost much. Fog in milliseconds of the graphics card at 2384x1490, from the reports each press of Ctrl+F8 closes:
+
+| Place | Without lamps | With eight |
+|---|---|---|
+| Goldshire, clear | 1.7 to 1.9 | 4.0 |
+| Goldshire, storm key | 4.3 to 4.7 | 6.9 to 7.9 |
+| the inn, storm key | 4.5 to 4.8 | 8.0 to 8.6 |
 
 ## Drifting fog
 
