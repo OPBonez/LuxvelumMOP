@@ -39,6 +39,8 @@ constexpr float kLuminanceWeights[3] = {0.2126f, 0.7152f, 0.0722f};
 constexpr int kOutlandMap = 530;
 constexpr int kNorthrendMap = 571;
 constexpr float kOutlandLeastY = -2550.0f;
+constexpr int kGoblinMap = 648;
+constexpr float kKezanMostX = -4000.0f;
 constexpr uint32_t kFirstCataclysmLight = 3000000;
 constexpr uint32_t kFirstPandariaLight = 4000000;
 constexpr ULONGLONG kLogSpacingMs = 10000;
@@ -141,8 +143,10 @@ Region RegionOf(const AuthoredFog& authored, int mapId, const float* camera)
         return TowardsRegion(base, {"Pandaria", g_settings.pandariaDensity, g_settings.pandariaSkyColour,
                                     g_settings.pandariaLamps}, std::min(pandaria, 1.0f));
     }
-    return TowardsRegion(base, {"Cataclysm", g_settings.cataclysmDensity, g_settings.cataclysmSkyColour,
-                                g_settings.cataclysmLamps}, std::min(cataclysm, 1.0f));
+    const bool kezan = mapId == kGoblinMap && camera[0] < kKezanMostX;
+    return TowardsRegion(base, {kezan ? "Kezan" : "Cataclysm",
+                                kezan ? g_settings.kezanDensity : g_settings.cataclysmDensity,
+                                g_settings.cataclysmSkyColour, g_settings.cataclysmLamps}, std::min(cataclysm, 1.0f));
 }
 
 float LayerSetting(int layer)

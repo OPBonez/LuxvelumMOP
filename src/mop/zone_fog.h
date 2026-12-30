@@ -38,6 +38,7 @@ struct ZoneFogSettings
     float northrendDensity = 0.15f;
     float startingZoneDensity = 1.0f;
     float cataclysmDensity = 0.7f;
+    float kezanDensity = 1.4f;
     float pandariaDensity = 1.0f;
     float azerothSkyColour = 0.0f;
     float outlandSkyColour = 0.0f;

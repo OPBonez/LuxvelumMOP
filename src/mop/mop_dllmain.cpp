@@ -120,6 +120,7 @@ mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
     fog.northrendDensity = ProfileFloat(iniPath, "NorthrendDensity", fog.northrendDensity);
     fog.startingZoneDensity = ProfileFloat(iniPath, "TBCStartDensity", fog.startingZoneDensity);
     fog.cataclysmDensity = ProfileFloat(iniPath, "CataclysmDensity", fog.cataclysmDensity);
+    fog.kezanDensity = ProfileFloat(iniPath, "KezanDensity", fog.kezanDensity);
     fog.pandariaDensity = ProfileFloat(iniPath, "PandariaDensity", fog.pandariaDensity);
     fog.azerothSkyColour = ProfileFloat(iniPath, "AzerothSkyColor", fog.azerothSkyColour);
     fog.outlandSkyColour = ProfileFloat(iniPath, "OutlandSkyColor", fog.outlandSkyColour);

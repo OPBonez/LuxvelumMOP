@@ -909,8 +909,12 @@ The thickest places, Gilneas City, the Vale of Eternal Blossoms at midnight and 
 Four Winds, are those where the client's own fog distance is shortest (56 to 139 yd). `CataclysmDensity` and
 `PandariaDensity` started at .7, the shipped value for Northrend, whose fog is derived in the same way. At .7 the owner
 called the fog of the Wandering Isle a bit too thin (30 December 2026; opacity .04 at 100 yards and .22 at 500), so
-`PandariaDensity` is now 1, for .06 and .30 there. `CataclysmDensity` stays a guess at .7 until it has been judged. 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags;
-the Vale of Eternal Blossoms is among them, and whether its sky shows a sun is still to be seen.
+`PandariaDensity` is now 1, for .06 and .30 there. At .7 the owner called Gilneas fine and Kezan too thin (.11 at 100
+yards and .52 at 500 at 21:41), so `CataclysmDensity` stays at .7 and Kezan has `KezanDensity`, 1.4, calculated at .22
+and .80. Kezan shares map 648 with the Lost Isles; its areas lie at x -10650 to -6950 and theirs at -1050 to 4250, so
+`RegionOf` divides them at -4000. The other zones of Cataclysm have not been judged.
+
+185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags; the Vale of Eternal Blossoms is among them, and whether its sky shows a sun is still to be seen.
 
 Lamps there stay dark unless a 3.3.5a model of the same name carries a light. The zones that Cataclysm changed on the old
 continents, such as Azshara and the Barrens, keep their Classic fog.
