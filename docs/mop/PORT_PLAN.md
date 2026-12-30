@@ -129,8 +129,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Test:** the sun's glow and shafts stay while the camera turns under an open sky
 - [x] Fog for Cataclysm's and Pandaria's maps and zones, from the 5.4.8 client's own light tables
       (`tools/mop/convert_new_lights.py`, `CataclysmDensity`, `PandariaDensity` and their sky and lamp settings)
-- [x] **Test:** thickness in Gilneas City
-- [ ] **Test:** thickness in the Wandering Isle at 1 and in Kezan at 1.4, then the Lost Isles and Pandaria
+- [x] **Test:** thickness in Gilneas City (.7), the Wandering Isle (1) and Kezan (1.4)
+- [ ] **Test:** thickness in the Lost Isles and on Pandaria's mainland
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`
 - [ ] **Test:** distance haze and ground mist in Elwynn and in the Jade Forest, day and night
 
