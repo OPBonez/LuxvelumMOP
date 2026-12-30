@@ -19,6 +19,11 @@ constexpr uintptr_t kLoadD3dLibRva = 0x0011D6F0;
 constexpr uintptr_t kCreateDeviceRva = 0x0011EDBD;
 constexpr uintptr_t kDeviceSetFormatRva = 0x00120520;
 
+constexpr uintptr_t kGameMinuteRva = 0x0135F010;
+constexpr uintptr_t kGameHourRva = 0x0135F014;
+constexpr uintptr_t kZoneIdRva = 0x014A214C;
+constexpr uintptr_t kMapIdRva = 0x014A21E0;
+
 class ClientImage18414
 {
 public:

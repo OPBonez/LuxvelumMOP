@@ -19,6 +19,11 @@ DXGI_MODULE_RVA = 0x0129F610
 CREATE_DEVICE_POINTER_RVA = 0x0129F618
 CREATE_FACTORY_POINTER_RVA = 0x0129F620
 
+GAME_MINUTE_RVA = 0x0135F010
+ZONE_ID_RVA = 0x014A214C
+AREA_ID_RVA = 0x014A2150
+MAP_ID_RVA = 0x014A21E0
+
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
     ("ILoadD3dLib reads the reference count", LOAD_D3D_LIB_RVA + 4, bytes.fromhex("8B05")),
@@ -31,6 +36,11 @@ RIP_TARGETS = [
     ("ILoadD3dLib reference count", LOAD_D3D_LIB_RVA + 4, 6, REFERENCE_COUNT_RVA),
     ("IUnloadD3dLib reference count", UNLOAD_D3D_LIB_RVA + 4, 6, REFERENCE_COUNT_RVA),
     ("device creation pointer", 0x0011EEC3, 6, CREATE_DEVICE_POINTER_RVA),
+    ("the server clock is written", 0x0038578C, 7, GAME_MINUTE_RVA),
+    ("the map id is written", 0x007C06EC, 6, MAP_ID_RVA),
+    ("the zone id is written", 0x007CCF5A, 6, ZONE_ID_RVA),
+    ("the area id is written", 0x007CCF60, 6, AREA_ID_RVA),
+    ("the zone id is returned", 0x007CCF0F, 6, ZONE_ID_RVA),
 ]
 
 STRING_ANCHORS = [

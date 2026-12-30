@@ -421,6 +421,38 @@ the idea that it lags by one frame is wrong, and where its odd camera comes from
 never moved, so its smoothing played no part. The frame buffer was missing in 923 of 4736 frames around the tents, and
 the fog was drawn in all of them.
 
+## The map, the zone and the clock
+
+Four integers in the client's data, found through its Lua functions and not yet read in a running client:
+
+| RVA | Holds | Evidence |
+|---|---|---|
+| `0x14A21E0` | instance map id | `GetInstanceInfo` (`0x7C1300`) returns it as its eighth value; its only writer is `0x7C06EC` |
+| `0x14A214C` | zone id (`AreaTable`) | written by `0x7CCF5A`, returned bare by `0x7CCF00`; the fallback in `GetZonePVPInfo` |
+| `0x14A2150` | sub-area id (`AreaTable`) | written by `0x7CCF60` beside the zone; what `GetZonePVPInfo` (`0x7C2680`) tries first |
+| `0x135F014`, `0x135F010` | server hour and minute | `GetGameTime` (`0x755AE0`) pushes both; the structure is filled through `0x38578C` |
+
+`verify_offsets.py` checks the instructions that write them. `world_state.cpp` reads them once per drawn frame,
+refuses values outside their ranges, and runs the time on between two minutes so that the fog does not step.
+
+### The zone fog agrees with the 3.3.5a build
+
+The layer conversion in `zone_fog.cpp` was recomputed in Python from `fogdata.bin` and compared with the lines the
+3.3.5a build logged on the owner's settings, before the pass was built:
+
+- Mulgore, 09:47, light 201, clear: density .000120 and .000600, curves 3.55^3 and 3.00^1, diffuse and emissive
+  colours, heights and falloffs all agree to the log's rounding
+- Elwynn, 09:56, light 16849, storm: density .003000, curve .41^1; opacity at 10, 25, 50 and 100 yards .02 .04 .07
+  .14 against the logged .02 .04 .08 .15
+- 16 march steps give the same opacity as 2,000, so the pass runs at full resolution without jitter or history
+
+The owner's Elwynn reference pictures were taken in that storm. In clear weather the same place is about half as
+thick, .08 at 100 yards, and warmer. The weather of the 5.4.8 client is not read yet, so the pass draws clear
+weather always.
+
+Also missing against 3.3.5a: the match of the sun's scattering to the client's own direct light (.75 in Mulgore,
+1.00 in Elwynn), the thinner fog indoors, underwater fog, and the allowance for the client's glow.
+
 ## Stage 3 reconnaissance — the frame inputs
 
 The fog needs more than geometry, and the two kinds of input come from different places.
@@ -470,7 +502,7 @@ against what the player is doing, not trusted because the disassembly looks righ
 
 ## Verifying these addresses
 
-`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, three
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, five byte guards, eight
 RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
 `Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
 against the owner's client before trusting a build, and after any client patch.
@@ -482,7 +514,7 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the world-render call site, the opaque M2 pass, the liquid surface pass and the screen-effects pass — the
   3.3.5a counterparts are `engine::kWorldRenderSite` and its neighbours
 - the camera and the frame's view and projection matrices
-- the map id, the day fraction, the zone fog colour and distance, and the light table
+- the weather, whether the camera is indoors or under water, and the client's own direct light colour
 - the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
 - `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs

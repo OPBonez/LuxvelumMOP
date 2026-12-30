@@ -82,7 +82,8 @@ The one real unknown of the early stages, and the cheapest in the end. Under D3D
 Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addresses represent.
 
 - [x] Camera position, view and projection matrices, from the client's frame buffer
-- [ ] Map id, day fraction, far clip
+- [x] Map id, zone id and server clock, found by static analysis; far clip from the projection
+- [ ] **Test:** the logged map, zone and clock against the game
 - [ ] Zone fog colour and distance, light direction: read from the same buffer, not yet confirmed in the game
 - [x] **Tested in the game, 30 December 2026:** the world grid stays pinned to the ground while the player and
       camera move, and leaves the distant mountains alone
@@ -93,7 +94,10 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] A first fog, `world_fog_pass`: two height layers in the client's own fog colour, solved in closed form and
       drawn before the interface. It proves the placement; the authored fog replaces its look. **Tested in the game,
       30 December 2026:** steady at rest and in motion, behind and inside tents, and off the interface
-- [ ] Port `fog_data`, `fog_model` and `zone_halo` — portable C++, little changed
+- [x] `fog_data` and `zone_halo` compile unchanged; `zone_fog` carries over the layer conversion of `fog_model`, and
+      `mp_zone_fog` marches the layers and blends in linear light. Checked offline against the 3.3.5a log
+- [ ] **Test:** the zone fog in Mulgore and Elwynn, beside the 3.3.5a build
+- [ ] Weather, indoors, under water, drifting noise
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`

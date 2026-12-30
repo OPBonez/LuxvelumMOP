@@ -1,13 +1,17 @@
 #include "world_fog_pass.h"
 
 #include "depth_selection.h"
+#include "fog_timer.h"
 #include "frame_inputs.h"
 #include "ground_level.h"
 #include "pipeline_state.h"
+#include "scene_copy.h"
+#include "zone_fog.h"
 #include "../log.h"
 
 #include "shaders/mp_fullscreen_vs.h"
 #include "shaders/mp_world_fog.h"
+#include "shaders/mp_zone_fog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +38,8 @@ struct FogConstants
     float screen[4];
     float layers[4];
     float ground[4];
+    float march[4];
+    ZoneLayer zoneLayers[kMostZoneLayers];
 };
 
 WorldFogSettings g_settings;
@@ -52,10 +58,15 @@ unsigned g_withoutDepth = 0;
 unsigned g_withoutInputs = 0;
 ID3D11Device* g_resourceDevice = nullptr;
 ID3D11VertexShader* g_vertexShader = nullptr;
-ID3D11PixelShader* g_pixelShader = nullptr;
+ID3D11PixelShader* g_simpleShader = nullptr;
+ID3D11PixelShader* g_zoneShader = nullptr;
 ID3D11DepthStencilState* g_depthState = nullptr;
 ID3D11RasterizerState* g_rasteriserState = nullptr;
 ID3D11BlendState* g_blendState = nullptr;
+ID3D11BlendState* g_replaceState = nullptr;
+ID3D11Texture2D* g_sceneCopy = nullptr;
+ID3D11ShaderResourceView* g_sceneCopyView = nullptr;
+bool g_reportedNoCopy = false;
 ID3D11Buffer* g_constants = nullptr;
 
 template <typename T>
@@ -68,13 +79,23 @@ void SafeRelease(T*& object)
     }
 }
 
+void ReleaseSceneTexture()
+{
+    SafeRelease(g_sceneCopyView);
+    SafeRelease(g_sceneCopy);
+}
+
 void ReleaseResources()
 {
+    ReleaseFogTimer();
+    ReleaseSceneTexture();
+    SafeRelease(g_replaceState);
     SafeRelease(g_constants);
     SafeRelease(g_blendState);
     SafeRelease(g_rasteriserState);
     SafeRelease(g_depthState);
-    SafeRelease(g_pixelShader);
+    SafeRelease(g_zoneShader);
+    SafeRelease(g_simpleShader);
     SafeRelease(g_vertexShader);
 }
 
@@ -94,6 +115,9 @@ bool CreateResources(ID3D11Device* device)
     blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
     blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    D3D11_BLEND_DESC replace = {};
+    replace.RenderTarget[0].RenderTargetWriteMask =
+        D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
     D3D11_BUFFER_DESC constants = {};
     constants.ByteWidth = sizeof(FogConstants);
     constants.Usage = D3D11_USAGE_DYNAMIC;
@@ -102,7 +126,9 @@ bool CreateResources(ID3D11Device* device)
 
     return SUCCEEDED(device->CreateVertexShader(g_mp_fullscreen_vs, sizeof(g_mp_fullscreen_vs), nullptr,
                                                 &g_vertexShader)) &&
-           SUCCEEDED(device->CreatePixelShader(g_mp_world_fog, sizeof(g_mp_world_fog), nullptr, &g_pixelShader)) &&
+           SUCCEEDED(device->CreatePixelShader(g_mp_world_fog, sizeof(g_mp_world_fog), nullptr, &g_simpleShader)) &&
+           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog, sizeof(g_mp_zone_fog), nullptr, &g_zoneShader)) &&
+           SUCCEEDED(device->CreateBlendState(&replace, &g_replaceState)) &&
            SUCCEEDED(device->CreateDepthStencilState(&depth, &g_depthState)) &&
            SUCCEEDED(device->CreateRasterizerState(&rasteriser, &g_rasteriserState)) &&
            SUCCEEDED(device->CreateBlendState(&blend, &g_blendState)) &&
@@ -153,6 +179,55 @@ bool SceneSize(ID3D11RenderTargetView* scene, unsigned& width, unsigned& height)
     width = shape.Width;
     height = shape.Height;
     return shape.SampleDesc.Count == 1;
+}
+
+bool CopyScene(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
+{
+    ID3D11Resource* resource = nullptr;
+    scene->GetResource(&resource);
+    ID3D11Texture2D* picture = nullptr;
+    resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&picture));
+    resource->Release();
+    if (!picture)
+    {
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC shape = {};
+    picture->GetDesc(&shape);
+    D3D11_TEXTURE2D_DESC held = {};
+    if (g_sceneCopy)
+    {
+        g_sceneCopy->GetDesc(&held);
+    }
+    if (held.Width != shape.Width || held.Height != shape.Height || held.Format != shape.Format)
+    {
+        ReleaseSceneTexture();
+        shape.MipLevels = 1;
+        shape.ArraySize = 1;
+        shape.Usage = D3D11_USAGE_DEFAULT;
+        shape.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        shape.CPUAccessFlags = 0;
+        shape.MiscFlags = 0;
+        if (FAILED(g_resourceDevice->CreateTexture2D(&shape, nullptr, &g_sceneCopy)) ||
+            FAILED(g_resourceDevice->CreateShaderResourceView(g_sceneCopy, nullptr, &g_sceneCopyView)))
+        {
+            ReleaseSceneTexture();
+        }
+    }
+    if (g_sceneCopyView)
+    {
+        SuspendSceneCopy(true);
+        context->CopyResource(g_sceneCopy, picture);
+        SuspendSceneCopy(false);
+    }
+    else if (!g_reportedNoCopy)
+    {
+        g_reportedNoCopy = true;
+        VF_LOG_ERROR("mop: no copy of the scene could be made, format %d; the simple fog draws instead",
+                     static_cast<int>(shape.Format));
+    }
+    picture->Release();
+    return g_sceneCopyView != nullptr;
 }
 
 float SecondsSinceLastDraw()
@@ -260,7 +335,13 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         return;
     }
 
-    const FogConstants constants = ConstantsFor(*inputs, width, height);
+    FogConstants constants = ConstantsFor(*inputs, width, height);
+    ZoneFog zone = {};
+    const bool authored =
+        ResolveZoneFog(*inputs, g_colour, constants.ground[1], zone) && CopyScene(context, scene);
+    constants.march[0] = static_cast<float>(zone.layerCount);
+    constants.march[1] = zone.maxDistance;
+    std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));
     D3D11_MAPPED_SUBRESOURCE mapped = {};
     if (FAILED(context->Map(g_constants, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
     {
@@ -275,26 +356,28 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     viewport.Width = static_cast<FLOAT>(width);
     viewport.Height = static_cast<FLOAT>(height);
     viewport.MaxDepth = 1.0f;
-    ID3D11ShaderResourceView* depthView = depth->view;
-    ID3D11ShaderResourceView* const noResource[1] = {nullptr};
+    ID3D11ShaderResourceView* resources[2] = {depth->view, authored ? g_sceneCopyView : nullptr};
+    ID3D11ShaderResourceView* const noResources[2] = {nullptr, nullptr};
 
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
     context->RSSetState(g_rasteriserState);
-    context->OMSetBlendState(g_blendState, nullptr, 0xFFFFFFFF);
+    context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);
     context->OMSetDepthStencilState(g_depthState, 0);
     context->IASetInputLayout(nullptr);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->IASetIndexBuffer(nullptr, DXGI_FORMAT_UNKNOWN, 0);
     context->VSSetShader(g_vertexShader, nullptr, 0);
-    context->PSSetShader(g_pixelShader, nullptr, 0);
+    context->PSSetShader(authored ? g_zoneShader : g_simpleShader, nullptr, 0);
     context->GSSetShader(nullptr, nullptr, 0);
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
     context->PSSetConstantBuffers(0, 1, &g_constants);
-    context->PSSetShaderResources(0, 1, &depthView);
+    context->PSSetShaderResources(0, 2, resources);
+    BeginFogTimer(context);
     context->Draw(3, 0);
-    context->PSSetShaderResources(0, 1, noResource);
+    EndFogTimer(context);
+    context->PSSetShaderResources(0, 2, noResources);
     RestorePipelineState(context, state);
 }
 
@@ -309,6 +392,10 @@ void FinishFogFrame(ID3D11DeviceContext* context, IDXGISwapChain* swapChain, HWN
     {
         VF_LOG_INFO("mop: fog ready in %u frame(s), refused for want of depth in %u and of a camera in %u",
                     g_drawnFrames, g_withoutDepth, g_withoutInputs);
+        unsigned measured = 0;
+        const float milliseconds = TakeFogMilliseconds(measured);
+        VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds,
+                    measured);
         g_drawnFrames = 0;
         g_withoutDepth = 0;
         g_withoutInputs = 0;

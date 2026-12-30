@@ -12,6 +12,7 @@
 #include "stage_one_pass.h"
 #include "world_fog_pass.h"
 #include "world_grid_pass.h"
+#include "zone_fog.h"
 #include "../install_paths.h"
 #include "../log.h"
 
@@ -89,6 +90,28 @@ mop::WorldFogSettings ReadFogSettings(const std::string& iniPath)
     return fog;
 }
 
+mop::ZoneFogSettings ReadZoneFogSettings(const std::string& iniPath)
+{
+    mop::ZoneFogSettings fog;
+    fog.enabled = GetPrivateProfileIntA("Luxvelum", "ZoneFog", 1, iniPath.c_str()) != 0;
+    fog.density = ProfileFloat(iniPath, "Density", fog.density);
+    fog.haze = ProfileFloat(iniPath, "Haze", fog.haze);
+    fog.groundFog = ProfileFloat(iniPath, "GroundFog", fog.groundFog);
+    fog.farFog = ProfileFloat(iniPath, "FarFog", fog.farFog);
+    fog.ambient = ProfileFloat(iniPath, "Ambient", fog.ambient);
+    fog.sunScatter = ProfileFloat(iniPath, "SunScatter", fog.sunScatter);
+    fog.moonScatter = ProfileFloat(iniPath, "MoonScatter", fog.moonScatter);
+    fog.azerothDensity = ProfileFloat(iniPath, "AzerothDensity", fog.azerothDensity);
+    fog.outlandDensity = ProfileFloat(iniPath, "OutlandDensity", fog.outlandDensity);
+    fog.northrendDensity = ProfileFloat(iniPath, "NorthrendDensity", fog.northrendDensity);
+    fog.startingZoneDensity = ProfileFloat(iniPath, "TBCStartDensity", fog.startingZoneDensity);
+    fog.azerothSkyColour = ProfileFloat(iniPath, "AzerothSkyColor", fog.azerothSkyColour);
+    fog.outlandSkyColour = ProfileFloat(iniPath, "OutlandSkyColor", fog.outlandSkyColour);
+    fog.northrendSkyColour = ProfileFloat(iniPath, "NorthrendSkyColor", fog.northrendSkyColour);
+    fog.startingZoneSkyColour = ProfileFloat(iniPath, "TBCStartSkyColor", fog.startingZoneSkyColour);
+    return fog;
+}
+
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
@@ -118,6 +141,10 @@ void StartLuxvelum()
     mop::ConfigureWorldFog(fog);
     VF_LOG_INFO("mop: fog %s, mist %.4f over %.0f yards, haze %.4f over %.0f yards, light glow %.2f",
                 fog.enabled ? "on" : "off", fog.mist, fog.mistHeight, fog.haze, fog.hazeHeight, fog.lightGlow);
+    if (fog.enabled)
+    {
+        mop::ConfigureZoneFog(ReadZoneFogSettings(paths.ini), paths.fogData, paths.shippedZoneHalo, paths.zoneHalo);
+    }
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",
                 paths.ini.c_str(), settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1],

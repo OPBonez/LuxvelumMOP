@@ -1,0 +1,141 @@
+#include "mp_fog_frame.hlsli"
+
+Texture2D<float4> SceneBeforeFog : register(t1);
+
+static const int kSteps = 16;
+static const float kSkyLeastDepth = 0.99903;
+static const float kHorizonStart = 0.85;
+static const float kHighlightKnee = 0.8;
+
+struct ZoneLayer
+{
+    float start;
+    float density;
+    float g;
+    float skyFalloff;
+    float3 emissive;
+    float strength;
+    float3 diffuse;
+    float exponent;
+    float upperHeight;
+    float upperFalloff;
+    float lowerHeight;
+    float lowerFalloff;
+};
+
+ZoneLayer LoadLayer(int index)
+{
+    int first = index * kRegistersPerLayer;
+    ZoneLayer layer;
+    layer.start = zoneLayers[first].x;
+    layer.density = zoneLayers[first].y;
+    layer.g = zoneLayers[first].z;
+    layer.skyFalloff = zoneLayers[first].w;
+    layer.emissive = zoneLayers[first + 1].rgb;
+    layer.strength = zoneLayers[first + 1].w;
+    layer.diffuse = zoneLayers[first + 2].rgb;
+    layer.exponent = zoneLayers[first + 2].w;
+    layer.upperHeight = zoneLayers[first + 3].x;
+    layer.upperFalloff = zoneLayers[first + 3].y;
+    layer.lowerHeight = zoneLayers[first + 3].z;
+    layer.lowerFalloff = zoneLayers[first + 3].w;
+    return layer;
+}
+
+int LayerCount()
+{
+    return (int)march.x;
+}
+
+float MaxDistance()
+{
+    return march.y;
+}
+
+float Phase(float g, float cosine)
+{
+    float ratio = (1.0 - g) / sqrt(max(1.0 + g * g - 2.0 * g * cosine, 1.0e-6));
+    return ratio * ratio * ratio;
+}
+
+float DistanceCurve(ZoneLayer layer, float distance)
+{
+    return 1.0 +
+           layer.strength * pow(saturate(max(distance - layer.start, 0.0) / MaxDistance()) + 1.0e-6, layer.exponent);
+}
+
+float HeightProfile(ZoneLayer layer, float height)
+{
+    return saturate(exp((layer.upperHeight - height) * layer.upperFalloff)) *
+           saturate(exp((height - layer.lowerHeight) * layer.lowerFalloff));
+}
+
+float4 March(float3 light[kMostLayers], float density[kMostLayers], float rise, float travelled)
+{
+    float3 radiance = 0.0;
+    float transmittance = 1.0;
+    [loop] for (int step = 0; step < kSteps; ++step)
+    {
+        float from = (float)step / kSteps;
+        float to = (float)(step + 1) / kSteps;
+        float stepStart = travelled * from * from;
+        float stepEnd = travelled * to * to;
+        float3 stepRadiance = 0.0;
+        float stepDepth = 0.0;
+        [loop] for (int index = 0; index < LayerCount(); ++index)
+        {
+            ZoneLayer layer = LoadLayer(index);
+            float begin = max(stepStart, layer.start);
+            float length = max(stepEnd - begin, 0.0);
+            float middle = begin + length * 0.5;
+            float depth = density[index] * length * DistanceCurve(layer, middle) *
+                          HeightProfile(layer, cameraPosition.z + rise * middle);
+            stepRadiance += light[index] * depth;
+            stepDepth += depth;
+        }
+        float opacity = stepDepth < 1.0e-3 ? stepDepth * (1.0 - 0.5 * stepDepth) : 1.0 - exp(-stepDepth);
+        radiance += transmittance * stepRadiance * (opacity / max(stepDepth, 1.0e-9));
+        transmittance *= 1.0 - opacity;
+    }
+    return float4(radiance, 1.0 - transmittance);
+}
+
+float3 RollOffHighlights(float3 colour, float3 knee)
+{
+    float3 span = max(1.0 - knee, 1.0e-4);
+    return colour <= knee ? colour : knee + span * (1.0 - exp(-(colour - knee) / span));
+}
+
+float4 main(Vertex vertex) : SV_Target
+{
+    float2 pixel = vertex.uv * screen.xy;
+    int3 texel = int3(int2(pixel), 0);
+    float depth = DepthBuffer.Load(texel);
+    bool beyondFarClip = depth > screen.w;
+    bool sky = depth >= max(screen.w, kSkyLeastDepth);
+
+    float3 ray = RayAtUnitDepth(vertex.uv);
+    float rayLength = length(ray);
+    float3 direction = ray / rayLength;
+    float forward = ForwardDistance(depth);
+    float horizonBlend = beyondFarClip ? 1.0 : smoothstep(ground.y * kHorizonStart, ground.y, forward);
+    float travelled = min(lerp(forward, MaxDistance(), horizonBlend) * rayLength, MaxDistance());
+    float upward = sky ? abs(direction.z) : max(direction.z, 0.0);
+    float rise = lerp(direction.z, upward, horizonBlend);
+    float cosine = dot(direction, lightDirection.xyz);
+
+    float3 light[kMostLayers];
+    float density[kMostLayers];
+    [unroll] for (int index = 0; index < kMostLayers; ++index)
+    {
+        ZoneLayer layer = LoadLayer(index);
+        light[index] = layer.diffuse * Phase(layer.g, cosine) + layer.emissive;
+        density[index] = layer.density * (sky ? exp(-upward * layer.skyFalloff) : 1.0);
+    }
+
+    float4 fog = March(light, density, rise, travelled);
+    float3 scene = pow(abs(SceneBeforeFog.Load(texel).rgb), 2.2);
+    float3 lit = RollOffHighlights(scene * (1.0 - fog.a) + fog.rgb, max(kHighlightKnee, scene));
+    float3 colour = pow(max(lit, 0.0), 1.0 / 2.2);
+    return float4(colour + Dither(pixel) / 255.0, 1.0);
+}

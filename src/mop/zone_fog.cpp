@@ -1,0 +1,319 @@
+#include "zone_fog.h"
+
+#include "world_state.h"
+#include "../fog_data.h"
+#include "../log.h"
+#include "../zone_halo.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace mop
+{
+namespace
+{
+constexpr float kClassicUnits = 0.01f;
+constexpr float kMaxDistance = 5000.0f;
+constexpr float kFogRangeMargin = 300.0f;
+constexpr float kDefaultGroundFog = 0.6f;
+constexpr int kHazeLayer = 0;
+constexpr int kFarLayer = 1;
+constexpr float kMostG = 0.99f;
+constexpr float kMostNormalisedG = 0.95f;
+constexpr float kFourPi = 12.5663706f;
+constexpr float kSunRises = 0.2013889f;
+constexpr float kSunSets = 0.9236111f;
+constexpr float kLightHalfWidth = 0.02f;
+constexpr float kReferenceBelowCamera = 1.0f;
+constexpr float kClearSkyReferenceUpward = 0.005f;
+constexpr float kMostClearSky = 0.9999f;
+constexpr float kLeastHueLuminance = 1.0e-4f;
+constexpr float kNoiseCurveMean = 0.5f;
+constexpr float kLuminanceWeights[3] = {0.2126f, 0.7152f, 0.0722f};
+constexpr int kOutlandMap = 530;
+constexpr int kNorthrendMap = 571;
+constexpr float kOutlandLeastY = -2550.0f;
+constexpr ULONGLONG kLogSpacingMs = 10000;
+constexpr int kOpacitySteps = 16;
+
+struct Region
+{
+    const char* name;
+    float density;
+    float skyColour;
+};
+
+ZoneFogSettings g_settings;
+ULONGLONG g_nextLog = 0;
+int g_loggedMap = -2;
+int g_loggedZone = -2;
+
+float SmoothStep(float from, float to, float x)
+{
+    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+float Luminance(const float* rgb)
+{
+    return rgb[0] * kLuminanceWeights[0] + rgb[1] * kLuminanceWeights[1] + rgb[2] * kLuminanceWeights[2];
+}
+
+void LinearLight(const float* display, float scale, float* linear)
+{
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        linear[channel] = std::pow(std::max(display[channel] * scale, 0.0f), 2.2f);
+    }
+}
+
+void Mix(float* towards, const float* other, float share)
+{
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        towards[channel] += (other[channel] - towards[channel]) * share;
+    }
+}
+
+Region RegionAt(int mapId, const float* camera)
+{
+    if (mapId == kNorthrendMap)
+    {
+        return {"Northrend", g_settings.northrendDensity, g_settings.northrendSkyColour};
+    }
+    if (mapId == kOutlandMap)
+    {
+        return camera[1] < kOutlandLeastY
+                   ? Region{"starting zones", g_settings.startingZoneDensity, g_settings.startingZoneSkyColour}
+                   : Region{"Outland", g_settings.outlandDensity, g_settings.outlandSkyColour};
+    }
+    return {"Azeroth", g_settings.azerothDensity, g_settings.azerothSkyColour};
+}
+
+float LayerSetting(int layer)
+{
+    switch (layer)
+    {
+    case kHazeLayer:
+        return g_settings.haze;
+    case kFarLayer:
+        return g_settings.farFog;
+    default:
+        return g_settings.groundFog / kDefaultGroundFog;
+    }
+}
+
+float NormalisedPhaseScale(float g)
+{
+    const float capped = std::min(g, kMostNormalisedG);
+    return (1.0f + capped) / (kFourPi * (1.0f - capped) * (1.0f - capped));
+}
+
+float NoisePresence(const AuthoredNoise& noise)
+{
+    return noise.octaveShare[0] + noise.octaveShare[1] > 0.0f ? std::clamp(noise.presence, 0.0f, 1.0f) : 0.0f;
+}
+
+void ApplyMeanNoise(const AuthoredNoise& noise, float ambient, ZoneLayer& layer)
+{
+    const float presence = NoisePresence(noise);
+    if (presence <= 0.0f)
+    {
+        return;
+    }
+    const float thinned = (1.0f - kNoiseCurveMean) * (1.0f - presence);
+    const float total = kNoiseCurveMean + thinned;
+    float fade[3];
+    LinearLight(noise.fade, ambient, fade);
+    Mix(layer.emissive, fade, presence * thinned / total);
+    layer.density *= 1.0f - presence * (1.0f - kNoiseCurveMean);
+}
+
+void TakeClientHue(const float* clientFog, float share, float* emissive)
+{
+    const float hueLuminance = Luminance(clientFog);
+    if (share <= 0.0f || hueLuminance <= kLeastHueLuminance)
+    {
+        return;
+    }
+    const float brightness = Luminance(emissive) / hueLuminance;
+    const float wanted[3] = {clientFog[0] * brightness, clientFog[1] * brightness, clientFog[2] * brightness};
+    Mix(emissive, wanted, share);
+}
+
+ZoneLayer LayerFrom(const AuthoredLayer& authored, int index, float density, float scatter, bool night,
+                    float lightAboveHorizon, float referenceHeight, const float* clientFog, float skyShare)
+{
+    ZoneLayer layer = {};
+    const float shadow = authored.shadowed * (1.0f - lightAboveHorizon);
+    const float heightBase = authored.relativeHeights * referenceHeight;
+    layer.start = std::clamp(authored.start, 0.0f, kMaxDistance - kFogRangeMargin);
+    layer.density = authored.density * kClassicUnits * density * LayerSetting(index) *
+                    (1.0f + (authored.shadowMultiplier - 1.0f) * shadow);
+    layer.g = std::clamp(authored.g, -kMostG, kMostG);
+    layer.strength = authored.strength;
+    layer.exponent = authored.exponent > 0.0f ? authored.exponent : 1.0f;
+    layer.upperHeight = authored.upperHeight + heightBase;
+    layer.upperFalloff = std::max(authored.upperDensity, 0.0f) * kClassicUnits;
+    layer.lowerHeight = authored.lowerHeight + heightBase;
+    layer.lowerFalloff = std::max(authored.lowerDensity, 0.0f) * kClassicUnits;
+    layer.skyFalloff = authored.clearSky > 0.0f ? -std::log(1.0f - std::min(authored.clearSky, kMostClearSky)) /
+                                                      kClearSkyReferenceUpward
+                                                : 0.0f;
+
+    float shadowEmissive[3];
+    LinearLight(authored.emissive, g_settings.ambient, layer.emissive);
+    LinearLight(authored.shadowEmissive, g_settings.ambient, shadowEmissive);
+    TakeClientHue(clientFog, skyShare, layer.emissive);
+    TakeClientHue(clientFog, skyShare, shadowEmissive);
+    Mix(layer.emissive, shadowEmissive, shadow);
+    ApplyMeanNoise(authored.noise, g_settings.ambient, layer);
+
+    const float sunless = std::min(authored.sunless + (night ? 0.0f : authored.sunlessByDay), 1.0f);
+    LinearLight(authored.diffuse, 1.0f - sunless, layer.diffuse);
+    const float light = authored.intensity * scatter * NormalisedPhaseScale(layer.g) * (1.0f - shadow);
+    for (float& channel : layer.diffuse)
+    {
+        channel *= light;
+    }
+    return layer;
+}
+
+float HeightShare(const ZoneLayer& layer, float height)
+{
+    return std::min(std::exp((layer.upperHeight - height) * layer.upperFalloff), 1.0f) *
+           std::min(std::exp((height - layer.lowerHeight) * layer.lowerFalloff), 1.0f);
+}
+
+float LevelOpacity(const ZoneFog& fog, float height, float distance)
+{
+    float opticalDepth = 0.0f;
+    for (int index = 0; index < fog.layerCount; ++index)
+    {
+        const ZoneLayer& layer = fog.layers[index];
+        for (int step = 0; step < kOpacitySteps; ++step)
+        {
+            const float from = static_cast<float>(step) / kOpacitySteps;
+            const float to = static_cast<float>(step + 1) / kOpacitySteps;
+            const float begin = std::max(distance * from * from, layer.start);
+            const float length = distance * to * to - begin;
+            if (length <= 0.0f)
+            {
+                continue;
+            }
+            const float travelled = std::clamp((begin + length * 0.5f - layer.start) / fog.maxDistance, 0.0f, 1.0f);
+            opticalDepth += layer.density * length * HeightShare(layer, height) *
+                            (1.0f + layer.strength * std::pow(travelled, layer.exponent));
+        }
+    }
+    return 1.0f - std::exp(-opticalDepth);
+}
+
+std::string LightNames(const AuthoredFog& authored)
+{
+    std::string names;
+    for (int index = 0; index < authored.lightCount; ++index)
+    {
+        char one[32];
+        std::snprintf(one, sizeof(one), " %u:%.2f", authored.lightIds[index], authored.lightWeights[index]);
+        names += one;
+    }
+    return names;
+}
+
+void Report(const WorldState& world, const FrameInputs& inputs, const Region& region, const AuthoredFog& authored,
+            const ZoneHalo& halo, bool found, const ZoneFog& fog)
+{
+    const ULONGLONG now = GetTickCount64();
+    const bool moved = world.mapId != g_loggedMap || world.zoneId != g_loggedZone;
+    if (!moved && now < g_nextLog)
+    {
+        return;
+    }
+    g_nextLog = now + kLogSpacingMs;
+    g_loggedMap = world.mapId;
+    g_loggedZone = world.zoneId;
+    VF_LOG_INFO("mop: map %d (%s) zone %d at %.0f %.0f %.0f, clock %02d:%02d day %.4f, %s; lights%s", world.mapId,
+                region.name, world.zoneId, inputs.camera[0], inputs.camera[1], inputs.camera[2], world.hour,
+                world.minute, world.dayFraction, found ? "zone fog" : "no zone fog here, the simple fog draws",
+                LightNames(authored).c_str());
+    if (!found)
+    {
+        return;
+    }
+    VF_LOG_INFO("mop:   factors here: sun %.2f moon %.2f density %.2f; to the light %.2f %.2f %.2f; client fog colour "
+                "%.3f %.3f %.3f; opacity 10/25/50/100/500 yd %.2f %.2f %.2f %.2f %.2f",
+                halo.sun, halo.moon, halo.density, inputs.lightDirection[0], inputs.lightDirection[1],
+                inputs.lightDirection[2], inputs.nearFogColour[0], inputs.nearFogColour[1], inputs.nearFogColour[2],
+                LevelOpacity(fog, inputs.camera[2], 10.0f), LevelOpacity(fog, inputs.camera[2], 25.0f),
+                LevelOpacity(fog, inputs.camera[2], 50.0f), LevelOpacity(fog, inputs.camera[2], 100.0f),
+                LevelOpacity(fog, inputs.camera[2], 500.0f));
+    for (int index = 0; index < fog.layerCount; ++index)
+    {
+        const ZoneLayer& layer = fog.layers[index];
+        VF_LOG_INFO("mop:   layer %d: start %.0f density %.6f curve %.2f^%.2f g %.2f diffuse %.2f %.2f %.2f emissive "
+                    "%.2f %.2f %.2f upper %.1f/%.4f lower %.1f/%.4f",
+                    index, layer.start, layer.density, layer.strength, layer.exponent, layer.g, layer.diffuse[0],
+                    layer.diffuse[1], layer.diffuse[2], layer.emissive[0], layer.emissive[1], layer.emissive[2],
+                    layer.upperHeight, layer.upperFalloff, layer.lowerHeight, layer.lowerFalloff);
+    }
+}
+}
+
+void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPath, const std::string& shippedZones,
+                      const std::string& ownZones)
+{
+    g_settings = settings;
+    if (!g_settings.enabled)
+    {
+        VF_LOG_INFO("mop: zone fog off, the simple fog draws everywhere");
+        return;
+    }
+    g_settings.enabled = GlobalFogData().Load(dataPath);
+    GlobalZoneHalo().Load(shippedZones, ownZones);
+    VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
+}
+
+bool ResolveZoneFog(const FrameInputs& inputs, const float* clientFogColour, float farClip, ZoneFog& fog)
+{
+    fog = {};
+    WorldState world;
+    if (!g_settings.enabled || !ReadWorldState(world))
+    {
+        return false;
+    }
+    AuthoredFog authored = {};
+    const bool found = GlobalFogData().Resolve(world.mapId, inputs.camera, world.dayFraction, LightParamsSelection(),
+                                               authored);
+    const Region region = RegionAt(world.mapId, inputs.camera);
+    const ZoneHalo halo =
+        GlobalZoneHalo().Advance(world.zoneId, "", static_cast<double>(GetTickCount64()) / 1000.0);
+    fog.maxDistance = std::max(kMaxDistance, farClip);
+    if (found)
+    {
+        const bool night = world.dayFraction < kSunRises || world.dayFraction > kSunSets;
+        const float scatter = night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun;
+        const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, inputs.lightDirection[2]);
+        const float reference =
+            std::min(inputs.camera[2], inputs.camera[2] + inputs.view[2][2]) - kReferenceBelowCamera;
+        float clientFog[3];
+        LinearLight(clientFogColour, 1.0f, clientFog);
+        for (int index = 0; index < std::min(authored.layerCount, kMostZoneLayers); ++index)
+        {
+            const ZoneLayer layer =
+                LayerFrom(authored.layers[index], index, g_settings.density * region.density * halo.density, scatter,
+                          night, aboveHorizon, reference, clientFog, std::clamp(region.skyColour, 0.0f, 1.0f));
+            if (layer.density > 0.0f)
+            {
+                fog.layers[fog.layerCount++] = layer;
+            }
+        }
+    }
+    Report(world, inputs, region, authored, halo, found, fog);
+    return found;
+}
+}
