@@ -845,7 +845,18 @@ fog's glow clips blue out to 5 degrees around the moon:
 | .35 | 149 178 221 | 129 156 195 | 96 117 151 | 57 70 98 |
 | .25 | 128 154 192 | 112 134 170 | 84 102 133 | 51 63 90 |
 
-The owner's file is set to .35 from the next run on; the built-in default stays .2. Not yet judged in the game.
+The owner's file is set to .35; the built-in default stays .2. The owner found the moon right with it, 30 December 2026,
+23:37, before Stormwind's gate. From the two pictures of that view, with the moon behind a tree, without and with
+`LightShadow`:
+
+| Place | without | with |
+|---|---|---|
+| tree before the moon | 46 65 61 | 22 40 22 |
+| its top | 49 66 68 | 23 39 28 |
+| tower beside it | 59 79 106 | 52 71 97 |
+| sky beside the moon | 192 221 249 | 182 211 244 |
+
+The fog took 2.8 to 3.1 ms with it and 2.5 to 2.9 without. The last 1800 frames held no jump in any of the fog's inputs.
 
 ## Colour grading and the start of the interface
 
