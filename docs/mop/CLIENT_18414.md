@@ -563,7 +563,11 @@ that state and shows no fog.
 both to the sky object, `0x18` and `0x30`, in the same frame. `mop::LatchFrameInputs` builds a view from them, without
 roll, when a frame carries no other camera, and keeps the last known projection. It does so only while that camera
 agrees with the captured one in the frames that have both, to .05 yards and .005 in the view, and while the byte
-`IsPlayerInWorld` reads, `0x14A2076`, is set. The log counts both. Not yet seen in the game.
+`IsPlayerInWorld` reads, `0x14A2076`, is set. The log counts both.
+
+The second run, the same day: that camera agreed in 16601 of 16601 frames and stood in for 7682 more, and once in the
+world no frame was refused for want of a camera. The blend reached 1.00 in the inn, with .15 of the fog kept, and the picture
+measurements show the fog drawn there. The eased blend never moved by .05 in a frame, and the user saw no fault.
 
 ## Drifting fog
 
@@ -599,7 +603,7 @@ these hold:
 
 Calculated for eight kinds of view in Elwynn and Mulgore, 60 directions each: from 128 to 60 samples a pixel in storm
 fog, from 32 to 18 in clear weather, and no colour changes by more than .24 of 255. In the
-game it then took 3.2 to 3.8 ms in storm fog. Clear weather read 1.4 to 2.3 ms, depending on the view, so no saving is
+game it then took 3.2 to 3.8 ms in storm fog. Clear weather read 1.4 to 2.3 ms, depending on the view, and 1.9 to 2.0 in the run after it, so no saving is
 shown there.
 
 ## Stage 3 reconnaissance — the frame inputs

@@ -106,8 +106,9 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
       Ctrl+F9, which shows the storm fog in any weather
 - [x] Thinner fog indoors, from the client's own indoor blend (`InteriorAware`, `InteriorDensity`)
 - [x] The game's own camera stands in where no buffer carries one, and the indoor blend is eased
-- [ ] **Test:** the fog thins gradually on the way into a building and returns on the way out, without a jump, and is
-      still drawn deep inside. The first run failed this: the fog went out entirely in the Goldshire inn
+- [x] **Tested in the game, 30 December 2026:** the fog thins gradually on the way into a building and returns on the way
+      out, without a jump, and is still drawn deep inside. The first run failed this: the fog went out entirely in the
+      Goldshire inn
 - [x] Noise is no longer sampled where it cannot show
 - [x] **Tested in the game, 30 December 2026:** storm fog looks right and costs 3.2 to 3.8 ms, down from 4.3 to 6.2
 - [ ] Under water
