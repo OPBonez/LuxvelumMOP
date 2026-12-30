@@ -816,7 +816,22 @@ storm layer scatters at most .01 of direct light, so there was no glow to hide a
 press was logged. That run says nothing about the shadow itself; it still has to be seen in clear weather. The owner saw
 no flicker. The fog took 5.8 to 6.2 ms with it, 5.4 to 5.5 without, and 4.8 to 5.0 without the shafts too. The picture
 was a quarter of the size then and is a sixth now, the shader no longer keeps the eight distances in an indexed array,
-and nothing is drawn while no layer scatters more than .015. The log says when that changes. Not measured since.
+and nothing is drawn while no layer scatters more than .015. The log says when that changes.
+
+**Seen working by the sun, 30 December 2026, Wandering Isle, 23:24 and 23:25, clear weather.** The sun stood behind a
+tree's crown at .597 -.012. From the owner's two pictures of the same view, the mean colour without and with the shadow:
+
+| Place | without | with |
+|---|---|---|
+| trunk beside the sun | 90 63 39 | 51 35 23 |
+| trunk further left | 78 53 35 | 50 33 23 |
+| blossoms before the sun | 136 105 68 | 106 80 51 |
+| open sky | 255 255 218 | 255 255 219 |
+
+The fog took 2.4 to 2.9 ms with it and 2.3 to 2.8 without in that view, so its cost is lost in the noise.
+
+In Elwynn's rain the fog took 5.8 to 6.3 ms in the same run although the shadow rested. That build worked the shadow out
+at every step of the march even where nothing is in the way; the next one skips it there again. Not measured since.
 
 ## Colour grading and the start of the interface
 

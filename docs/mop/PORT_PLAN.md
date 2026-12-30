@@ -126,7 +126,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] **Test:** the cost of fog and grading with no other game on the graphics card
 - [x] **Test:** the moon's shafts in Elwynn, and the character in front of the sun
 - [x] Things in front of the sun and moon hide their glow (`LightShadow`, Ctrl+F5)
-- [ ] **Test:** that shadow by the moon and by the sun, its cost, and no flicker while moving
+- [x] **Tested in the game, 30 December 2026:** that shadow by the sun, on the Wandering Isle; cost lost in the noise
+- [ ] **Test:** that shadow by the moon in clear weather, no flicker while moving, and the fog's cost in rain
 - [x] **Test:** no round shadow under the character while the shafts are drawn
 - [x] **Test:** the sun's glow and shafts stay while the camera turns under an open sky
 - [x] Fog for Cataclysm's and Pandaria's maps and zones, from the 5.4.8 client's own light tables

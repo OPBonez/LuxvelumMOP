@@ -145,7 +145,11 @@ float4 March(float3 glow[kMostLayers], float3 hiddenGlow[kMostLayers], float den
         float lampDepth = 0.0;
         float stepLength = stepEnd - stepStart;
         float3 position = cameraPosition.xyz + direction * (stepStart + stepLength * 0.5);
-        float blocked = light.blocked ? BlockedAt(light, stepStart + stepLength * 0.5) : 0.0;
+        float blocked = 0.0;
+        [branch] if (light.blocked)
+        {
+            blocked = BlockedAt(light, stepStart + stepLength * 0.5);
+        }
         float patchDensity = 1.0;
         bool patchesKnown = !PatchesShow(stepLength);
         [loop] for (int index = 0; index < LayerCount(); ++index)
