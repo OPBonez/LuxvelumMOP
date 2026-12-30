@@ -37,6 +37,8 @@ constexpr float kSameCamera = 0.01f;
 constexpr float kSameView = 1.0e-4f;
 constexpr float kSameColour = 0.006f;
 constexpr float kSameLens = 1.0e-3f;
+constexpr float kSameLight = 0.996f;
+constexpr unsigned kConfirmingWrites = 30;
 constexpr float kUnknownFogColour[4] = {0.45f, 0.52f, 0.56f, 1.0f};
 
 struct CameraSighting
@@ -66,6 +68,11 @@ unsigned g_comparedFrames = 0;
 unsigned g_differingFrames = 0;
 unsigned g_laggingFrames = 0;
 unsigned g_colourMoves = 0;
+bool g_lightKnown = false;
+float g_light[3] = {};
+float g_lightCandidate[3] = {};
+unsigned g_candidateWrites = 0;
+unsigned g_refusedLights = 0;
 float g_aspect = 0.0f;
 unsigned g_matches = 0;
 unsigned g_variants = 0;
@@ -225,11 +232,6 @@ float FarPlane(const float projection[4][4])
     return projection[3][2] / (1.0f - projection[2][2]);
 }
 
-bool SameLens(const float left[4][4], const float right[4][4])
-{
-    return Near(left[0][0], right[0][0], kSameLens) && Near(left[1][1], right[1][1], kSameLens);
-}
-
 void WatchSources(const CameraSighting& sighting)
 {
     WatchValue("objects' far plane", FarPlane(sighting.projection), 1.0f);
@@ -247,13 +249,45 @@ FrameInputs InputsFrom(const CameraSighting& sighting)
         std::memcpy(inputs.nearFogColour, kUnknownFogColour, sizeof(inputs.nearFogColour));
     }
     std::memcpy(inputs.view, sighting.view, sizeof(inputs.view));
-    if (!g_known.valid || !SameLens(g_known.projection, sighting.projection))
-    {
-        std::memcpy(inputs.projection, sighting.projection, sizeof(inputs.projection));
-    }
+    std::memcpy(inputs.projection, sighting.projection, sizeof(inputs.projection));
     std::memcpy(inputs.camera, sighting.camera, sizeof(inputs.camera));
     inputs.valid = true;
     return inputs;
+}
+
+float Dot(const float* left, const float* right)
+{
+    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+}
+
+void KeepTrustedLight(FrameInputs& inputs)
+{
+    const float* offered = inputs.lightDirection;
+    if (!Near(Dot(offered, offered), 1.0f, kUnitTolerance))
+    {
+        ++g_refusedLights;
+    }
+    else if (!g_lightKnown || Dot(offered, g_light) > kSameLight)
+    {
+        g_lightKnown = true;
+        g_candidateWrites = 0;
+        std::memcpy(g_light, offered, sizeof(g_light));
+    }
+    else
+    {
+        g_candidateWrites = Dot(offered, g_lightCandidate) > kSameLight ? g_candidateWrites + 1 : 1;
+        std::memcpy(g_lightCandidate, offered, sizeof(g_lightCandidate));
+        if (g_candidateWrites >= kConfirmingWrites)
+        {
+            g_candidateWrites = 0;
+            std::memcpy(g_light, offered, sizeof(g_light));
+        }
+        else
+        {
+            ++g_refusedLights;
+        }
+    }
+    std::memcpy(inputs.lightDirection, g_light, sizeof(inputs.lightDirection));
 }
 
 bool ColourMoved(const FrameInputs& left, const FrameInputs& right)
@@ -293,9 +327,9 @@ void Report()
                 "the frame buffer differed in %u and was a frame behind in %u; fog colour moved %u time(s)",
                 g_previous.writes, g_sightingCount, g_borrowedFrames, g_comparedFrames, g_differingFrames,
                 g_laggingFrames, g_colourMoves);
-    VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f", in.lightDirection[0], in.lightDirection[1],
+    VF_LOG_INFO("mop:   light %.4f %.4f %.4f, elevation %.3f, %u write(s) refused as no light direction", in.lightDirection[0], in.lightDirection[1],
                 in.lightDirection[2],
-                std::asin(std::fmax(-1.0f, std::fmin(1.0f, in.lightDirection[2]))) * kDegrees);
+                std::asin(std::fmax(-1.0f, std::fmin(1.0f, in.lightDirection[2]))) * kDegrees, g_refusedLights);
     VF_LOG_INFO("mop:   far fog %.7f %.4f %.3f colour %.3f %.3f %.3f, near fog %.7f %.4f %.3f colour %.3f %.3f %.3f",
                 in.farFog[0], in.farFog[1], in.farFog[2], in.farFogColour[0], in.farFogColour[1], in.farFogColour[2],
                 in.nearFog[0], in.nearFog[1], in.nearFog[2], in.nearFogColour[0], in.nearFogColour[1],
@@ -322,6 +356,7 @@ void OfferFrameBuffer(const unsigned char* mapped)
     {
         return;
     }
+    KeepTrustedLight(inputs);
     ++g_matches;
     if (!g_current.valid || !SameCamera(inputs, g_current))
     {

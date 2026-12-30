@@ -457,14 +457,20 @@ Also missing against 3.3.5a: the match of the sun's scattering to the client's o
 
 ### The first zone fog flickered
 
-The user found its look correct and saw a flicker, whose place on the screen is not known yet. The pass took .94 to
+The user found its look correct and saw a flicker, which a picture then showed to be a cone of pure white filling
+part of the screen at certain angles. The pass took .94 to
 1.11 ms of the graphics card at 2384x1490. The log samples its inputs every few seconds and showed them steady, which
 says nothing about single frames. `input_watch.cpp` now compares every input over three drawn frames and logs those
 that leave and return. Ctrl+F10 swaps the zone fog for the simple one in the game.
 
-One weakness was closed on suspicion, not on evidence: the projection, and the far plane with it, came from the first
-write to the objects' buffer in each frame. It now comes from the frame buffer when both have the same lens. The watch
-logs both far planes, so the next run shows whether that was the cause.
+**The light at offset 16 is not always a light.** In 34 of the 114 frames the log sampled it held `0 3.7736 0`, and once
+each `1 -1 0` and `0 25.794 0`. All of them were frames in which the 512 byte buffer was not written, with the camera
+close to a tree: the pass went on using the last write, whatever that had held. A direction longer than 1 takes the
+phase function's denominator below zero, where its guard returns a million times the glow.
+
+`KeepTrustedLight` now takes only vectors of length 1, and a direction more than 5 degrees from the known one only
+after 30 writes agree. The shader clamps the cosine as well. The far plane, suspected first, held still over
+52,680 watched frames, apart from one step on entering the world, so that change was taken back.
 
 ## Stage 3 reconnaissance — the frame inputs
 

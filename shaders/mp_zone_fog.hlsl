@@ -122,7 +122,7 @@ float4 main(Vertex vertex) : SV_Target
     float travelled = min(lerp(forward, MaxDistance(), horizonBlend) * rayLength, MaxDistance());
     float upward = sky ? abs(direction.z) : max(direction.z, 0.0);
     float rise = lerp(direction.z, upward, horizonBlend);
-    float cosine = dot(direction, lightDirection.xyz);
+    float cosine = clamp(dot(direction, lightDirection.xyz), -1.0, 1.0);
 
     float3 light[kMostLayers];
     float density[kMostLayers];
