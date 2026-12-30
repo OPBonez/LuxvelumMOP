@@ -440,7 +440,9 @@ Two rules now guard the choice. A view whose rotation has a positive determinant
 all turn a right-handed world left-handed. And among the cameras left, the ones that agree with the game's own come
 first; if none does, the game's own is used as long as it has agreed lately, and after about five frames of
 disagreement the camera written most often again. A test with the logged numbers, run on both versions of the code,
-chose the real camera in 0 of 300 frames before and in 300 of 300 after. Not yet seen in the game.
+chose the real camera in 0 of 300 frames before and in 300 of 300 after. In the game the owner then saw the shafts stay,
+and the game's own camera agreed in 32931 of 32931 frames. 189486 writes held a mirrored camera in three and a half
+minutes, all dropped by the first rule.
 
 ## The map, the zone and the clock
 
@@ -905,8 +907,9 @@ the ground height from the map files. Share of the scene hidden at noon in clear
 
 The thickest places, Gilneas City, the Vale of Eternal Blossoms at midnight and storms in Kun-Lai and the Valley of the
 Four Winds, are those where the client's own fog distance is shortest (56 to 139 yd). `CataclysmDensity` and
-`PandariaDensity` start at .7, the shipped value for Northrend, whose fog is derived in the same way. That value is a guess
-until it has been judged in the game. 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags;
+`PandariaDensity` started at .7, the shipped value for Northrend, whose fog is derived in the same way. At .7 the owner
+called the fog of the Wandering Isle a bit too thin (30 December 2026; opacity .04 at 100 yards and .22 at 500), so
+`PandariaDensity` is now 1, for .06 and .30 there. `CataclysmDensity` stays a guess at .7 until it has been judged. 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags;
 the Vale of Eternal Blossoms is among them, and whether its sky shows a sun is still to be seen.
 
 Lamps there stay dark unless a 3.3.5a model of the same name carries a light. The zones that Cataclysm changed on the old

@@ -126,7 +126,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] **Test:** the cost of fog and grading with no other game on the graphics card
 - [ ] **Test:** the moon's shafts through the trees of Elwynn, and the character in front of the sun or moon
 - [x] **Test:** no round shadow under the character while the shafts are drawn
-- [ ] **Test:** the sun's glow and shafts stay while the camera turns under an open sky
+- [x] **Test:** the sun's glow and shafts stay while the camera turns under an open sky
 - [x] Fog for Cataclysm's and Pandaria's maps and zones, from the 5.4.8 client's own light tables
       (`tools/mop/convert_new_lights.py`, `CataclysmDensity`, `PandariaDensity` and their sky and lamp settings)
 - [ ] **Test:** thickness and colour in the Wandering Isle, the Lost Isles, Gilneas and Pandaria
