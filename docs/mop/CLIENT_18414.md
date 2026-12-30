@@ -1015,6 +1015,12 @@ Over 15768 samples of all new lights and hours the share of the scene that the f
 more than 2 of 255. The Classic lights stay byte for byte, as does all of the file without `--nights`. Calculated for the user's view
 in Gilneas without lamps, the frame's mean goes from 35 to 21 in clear weather and from 26 to 16 in the storm. Not yet seen in the game.
 
+**Gilneas City made thinner.** The user still found it too hazy at 23:47 that night. The fog hid .52 of the scene at 50 yards, against
+.21 in Stormwind, and the lamps in it took the frame's red from 11 to 59. `data/zones.ini` now gives the city, zone 4755,
+a density of .30, which leaves the rest of Gilneas alone, as it was thin already and found right. `CataclysmLocalLights` went
+from 1 to .7, a lamp gain of 1 as on the old continents, since the lamps would otherwise have won back in the thinner fog what it
+no longer hides. Calculated for the user's view: .20 hidden at 50 yards, and the mean red from 44 to 35. Not yet seen in the game.
+
 **The tables.** `Light.dbc` has the 3.3.5a layout and units. `LightData.dbc` replaces the two band tables: one row per
 light params and time, with 18 colours and three numbers. Compared at the times both clients share, its colours 0 to 7
 are the old bands 0 to 7, colour 8 is the old band 9 (the sun), colour 17 the old band 8, and the fog distance equals the
