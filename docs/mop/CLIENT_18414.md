@@ -530,6 +530,10 @@ the horizon at 19:44 and 20:01.
 
 The weather itself is at `0x28` of the world object at `0x1573150`: strength at 0, type at `0x20`.
 
+**The client hides the sun and the moon in a storm.** `0xCAF0BA` stores the storm, 0 to 1, at `0xC0`, and `0xCAED47`
+sets the opacity of both, of their flares and of a third body to `255 * (1 - storm)`: the bytes `0x6C7`, `0x6EF`,
+`0x54F`, `0x617` and `0x717`. In a full storm neither is drawn. The user noticed it in Elwynn's rain, 30 December 2026.
+
 **A storm of .25 is a full storm.** `0x9C0713` limits the strength that feeds the sky to .25 (`0xE92B14`); anything
 above only adds rain. `0xCAF09A` multiplies the stored value by 4 (`0xE9F0F4`) and stops it at 1 before the client
 blends its own lights. The first build with the storm took .25 as a quarter, so in Elwynn rain the fog stayed warm:
@@ -750,8 +754,9 @@ So the lamps now cost about .25 ms in clear weather and nothing that can be told
 bright sky around the sun (`mp_ray_mask`), blurred away from the sun twice (`mp_ray_blur`), then only the share of
 open sky above the least one found along an arc on either side (`mp_ray_shafts`), so an open sky draws nothing. The
 fog's own shader adds the result last, before the dither, with the client's glow step taken into account. Strength
-falls with the sun's height, sunless zones, indoors and the sun's distance from the screen, but not with a storm; the moon has .35
-of the sun's. There are none under water. The colour is the hue of the zone's most forward-scattering fog layer.
+falls with the sun's height, sunless zones, indoors and the sun's distance from the screen; the moon has .35 of the
+sun's. Unlike in 3.3.5a, where no such factor was found, it also falls with the storm, as the client hides the sun and
+the moon then (see "The sky"). There are none under water. The colour is the hue of the zone's most forward-scattering fog layer.
 
 The source is the scene before the fog, with the player's character in it. The character's pixels are therefore
 found and kept apart, for which its position is needed:
@@ -949,7 +954,8 @@ against 200 steps, in values of 255. Over nine kinds of view the steps fall from
 | 500 yd | 1.93 | 1.94 |
 | sky, low / middle / high | .08 / 1.47 / 3.34 | .21 / 1.04 / 3.63 |
 
-The time this saves has not been measured in the game yet.
+In the game it then took 3.5 to 3.8 ms in Elwynn's rain, 30 December 2026, 23:49, down from 5.1 to 5.3. The shafts were
+still drawn in that run, at strength 1.57, though the client draws no moon in a full storm; they now fade with it.
 
 ## Fog for the zones of Cataclysm and Pandaria
 

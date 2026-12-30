@@ -329,7 +329,7 @@ ShaftLight ShaftsFrom(const AuthoredFog& authored, const SkyState& sky, float he
     const float sunless = std::min(authored.sunless + (sky.night ? 0.0f : authored.sunlessByDay), 1.0f);
     light.strength = std::clamp(g_settings.shafts, 0.0f, kMostShafts) *
                      SmoothStep(kShaftsBelowHorizon, kShaftsFullHeight, height) *
-                     (sky.night ? kMoonShafts : 1.0f) * (1.0f - sunless) * (1.0f - sky.indoors);
+                     (sky.night ? kMoonShafts : 1.0f) * (1.0f - sunless) * (1.0f - sky.indoors) * (1.0f - sky.storm);
     const float* hue = sky.directLight;
     float mostForward = -2.0f;
     for (int index = 0; index < authored.layerCount; ++index)
