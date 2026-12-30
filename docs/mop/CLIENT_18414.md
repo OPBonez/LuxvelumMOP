@@ -602,7 +602,11 @@ Mulgore's light has only one of the three layers, and what the map's water adds 
 Two things differ from the 3.3.5a build. The client's own blur under water, set at `0x7B1759`, stays, where the
 owner's 3.3.5a settings remove it. And the allowance for the client's glow stays, because the client still draws it there.
 
-Not yet seen in the game.
+**Seen in the game, 30 December 2026**, in the lake east of Goldshire, in real rain. The camera was in liquid 5, down to
+12.4 yards under the surface, and the logged opacities were the calculated ones for Elwynn at 10, 25, 50 and 100 yards.
+At 5.7 yards the mean of the picture went from 30.7 47.9 30.1 to 45.7 96.8 117.7 of 255. The pass cost 1.2 to 1.3 ms there,
+against 3.5 to 4.7 ms in the storm fog above the water. The client's own camera agreed in all 12475 frames compared.
+The same run was the first with the client's own storm: it read .45 on entering the world and 1.00 ten seconds later.
 
 ## Drifting fog
 

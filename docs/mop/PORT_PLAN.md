@@ -112,7 +112,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Noise is no longer sampled where it cannot show
 - [x] **Tested in the game, 30 December 2026:** storm fog looks right and costs 3.2 to 3.8 ms, down from 4.3 to 6.2
 - [x] Under water, from the camera's liquid and its depth in the sky object (`UnderwaterMedium` and its three settings)
-- [ ] **Test:** underwater fog in Elwynn, looking along, down and up, and while crossing the surface
+- [x] **Tested in the game, 30 December 2026:** underwater fog in Elwynn has the calculated thickness and costs 1.3 ms
+- [ ] **Test:** no flash or flicker while the camera crosses the surface; not reported on yet
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
       layouts, and MoP's differ; Cataclysm and Pandaria maps have no entries at all
 - [ ] Rewrite `vf_march`, `vf_integrate`, `vf_temporal` and `vf_composite` for `ps_5_0`
