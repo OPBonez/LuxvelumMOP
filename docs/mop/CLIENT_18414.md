@@ -639,9 +639,14 @@ two behind it, spaced by the inverse hyperbolic sine, which suits a light that f
 30 December 2026 for 400 random views against 6000 samples, in steps of 255 on the screen: .04 in the middle case,
 .75 at the 95th percentile, 1.9 at worst, in fog from .0005 to .016 per yard. Eight samples spaced by angle gave 3.0 and 7.7.
 
+A model's lamps lie in one packed block with its other lists, directly after one of 12 byte entries (`0x195CCF` to
+`0x195DA7`), so a lamp's address is a multiple of 4 and not always of 8, unlike the scene's and the table's.
+
 Lamps do not glow under water or in the simple fog. Without a lamp in view the shader without lamps draws.
 
-Not yet seen in the game.
+**First run, 30 December 2026, around Goldshire.** The check on each address asked for a multiple of 8. It refused the
+table at the first lamp in five spells, and only one lamp was ever shown: one that moved, with a plausible place, colour and the usual
+falloff. The user saw no difference with Ctrl+F8. The check now asks for a multiple of 4; that build is not yet seen in the game.
 
 ## Drifting fog
 

@@ -18,6 +18,8 @@ constexpr uint32_t kPointType = 1;
 constexpr unsigned kMostBucketLamps = 512;
 constexpr unsigned kMostLamps = 8192;
 constexpr uintptr_t kLeastAddress = 0x10000;
+constexpr uintptr_t kPointerAlignment = 8;
+constexpr uintptr_t kLampAlignment = 4;
 constexpr uintptr_t kMostAddress = 0x00007FFFFFFF0000ull;
 constexpr ULONGLONG kReportSpacingMs = 5000;
 constexpr unsigned kDescribedLamps = 3;
@@ -52,6 +54,7 @@ LocalLightStabiliser g_stabiliser;
 uint32_t g_frame = 0;
 unsigned g_tableLamps = 0;
 unsigned g_mostTableLamps = 0;
+uintptr_t g_refusedAddress = 0;
 unsigned g_reportedLamps = ~0u;
 LocalLightCapture g_reportedCapture = LocalLightCapture::Captured;
 ULONGLONG g_nextReport = 0;
@@ -64,9 +67,15 @@ T Read(uintptr_t address)
     return value;
 }
 
-bool Plausible(uintptr_t address)
+bool Plausible(uintptr_t address, uintptr_t alignment = kPointerAlignment)
 {
-    return address >= kLeastAddress && address < kMostAddress && (address & 7) == 0;
+    return address >= kLeastAddress && address < kMostAddress && address % alignment == 0;
+}
+
+LocalLightCapture Refuse(uintptr_t address)
+{
+    g_refusedAddress = address;
+    return LocalLightCapture::DamagedTable;
 }
 
 uintptr_t WorldModelScene()
@@ -84,7 +93,7 @@ LocalLightCapture WalkLamps(const LocalLightCamera& camera, const PointLightUplo
     }
     if (!Plausible(scene))
     {
-        return LocalLightCapture::DamagedTable;
+        return Refuse(scene);
     }
     const uintptr_t buckets = Read<uintptr_t>(scene + kSceneLampBuckets);
     if (!buckets)
@@ -93,7 +102,7 @@ LocalLightCapture WalkLamps(const LocalLightCamera& camera, const PointLightUplo
     }
     if (!Plausible(buckets))
     {
-        return LocalLightCapture::DamagedTable;
+        return Refuse(buckets);
     }
     for (unsigned bucket = 0; bucket < kSceneLampBucketCount; ++bucket)
     {
@@ -101,9 +110,9 @@ LocalLightCapture WalkLamps(const LocalLightCamera& camera, const PointLightUplo
         uintptr_t address = Read<uintptr_t>(link);
         for (unsigned inBucket = 0; address != 0; ++inBucket)
         {
-            if (inBucket == kMostBucketLamps || !Plausible(address))
+            if (inBucket == kMostBucketLamps || !Plausible(address, kLampAlignment))
             {
-                return LocalLightCapture::DamagedTable;
+                return Refuse(address);
             }
             if (++g_tableLamps > kMostLamps)
             {
@@ -112,7 +121,7 @@ LocalLightCapture WalkLamps(const LocalLightCamera& camera, const PointLightUplo
             const ClientLamp lamp = Read<ClientLamp>(address);
             if (lamp.scene != scene || lamp.previousLink != link)
             {
-                return LocalLightCapture::DamagedTable;
+                return Refuse(address);
             }
             if (lamp.type == kPointType && lamp.enabled)
             {
@@ -187,6 +196,11 @@ void Report(const LocalLightInputs& lamps, const FrameInputs& inputs, const Lamp
                 lamps.pointLightCount, lamps.candidateCount, g_tableLamps, g_mostTableLamps, lamps.mergedTwins,
                 engine::LocalLightCaptureName(lamps.capture), scattering.intensity, scattering.reach, scattering.gain,
                 scattering.phase);
+    if (lamps.capture == LocalLightCapture::DamagedTable)
+    {
+        VF_LOG_ERROR("mop:   the lamp at %p was refused, after %u good ones", reinterpret_cast<void*>(g_refusedAddress),
+                    g_tableLamps);
+    }
     for (unsigned index = 0; index < std::min(lamps.pointLightCount, kDescribedLamps); ++index)
     {
         const LocalPointLight& lamp = lamps.pointLights[index];

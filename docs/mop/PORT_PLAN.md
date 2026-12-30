@@ -113,7 +113,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 30 December 2026:** storm fog looks right and costs 3.2 to 3.8 ms, down from 4.3 to 6.2
 - [x] Under water, from the camera's liquid and its depth in the sky object (`UnderwaterMedium` and its three settings)
 - [x] **Tested in the game, 30 December 2026:** underwater fog in Elwynn has the calculated thickness and costs 1.3 ms
-- [ ] **Test:** no flash or flicker while the camera crosses the surface; not reported on yet
+- [x] **Tested in the game, 30 December 2026:** the user saw nothing wrong as the camera crossed the surface
 - [x] Lamps glow in the fog, from the client's own table of lights (`LocalLights` and its settings, Ctrl+F8)
 - [ ] **Test:** lamps in Goldshire at dusk and at night: the glow sits on each lamp, does not jump, and its cost
 - [ ] Regenerate `fogdata.bin` from the 5.4.8 DBCs: `tools/convert_client_lights.py` reads 3.3.5 `Light.dbc`
