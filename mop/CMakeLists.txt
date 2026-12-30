@@ -56,6 +56,7 @@ mop_shader(mp_ray_blur mp_ray_blur.hlsl ps_5_0)
 mop_shader(mp_ray_shafts mp_ray_shafts.hlsl ps_5_0)
 mop_shader(mp_world_grade mp_world_grade.hlsl ps_5_0)
 mop_shader(mp_world_grid mp_world_grid.hlsl ps_5_0)
+mop_shader(mp_water_depth mp_water_depth.hlsl ps_5_0)
 mop_shader(mp_water_test_above mp_water_test.hlsl ps_5_0 /DKIND=0)
 mop_shader(mp_water_test_below mp_water_test.hlsl ps_5_0 /DKIND=1)
 mop_shader(mp_water_test_fog mp_water_test.hlsl ps_5_0 /DKIND=2)
@@ -93,6 +94,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/client_shaders.cpp
     ${REPO_ROOT}/src/mop/water_surface.cpp
     ${REPO_ROOT}/src/mop/water_survey.cpp
+    ${REPO_ROOT}/src/mop/water_depth.cpp
     ${REPO_ROOT}/src/mop/sun_shafts.cpp
     ${REPO_ROOT}/src/mop/light_shadow.cpp
     ${REPO_ROOT}/src/mop/pass_timer.cpp

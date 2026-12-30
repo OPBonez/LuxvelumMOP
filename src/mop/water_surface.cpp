@@ -1,8 +1,12 @@
 #include "water_surface.h"
 
 #include "client_shaders.h"
+#include "depth_selection.h"
+#include "interface_start.h"
 #include "vtable_hook.h"
+#include "water_depth.h"
 #include "water_survey.h"
+#include "world_fog_pass.h"
 #include "../log.h"
 
 #include "shaders/mp_water_test_above.h"
@@ -17,11 +21,13 @@ namespace mop
 namespace
 {
 constexpr size_t kPSSetShaderSlot = 9;
+constexpr size_t kSetTopologySlot = 24;
 constexpr unsigned kReportFrames = 1800;
 constexpr unsigned kMostVariants = 32;
 
 using SetPixelShaderFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11PixelShader*,
                                                   ID3D11ClassInstance* const*, UINT);
+using SetTopologyFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, D3D11_PRIMITIVE_TOPOLOGY);
 
 struct ShaderCode
 {
@@ -37,6 +43,8 @@ constexpr ShaderCode kTestShaders[] = {
 };
 
 SetPixelShaderFn g_realSetPixelShader = nullptr;
+SetTopologyFn g_realSetTopology = nullptr;
+WaterShaderChoice g_drawing;
 ID3D11Device* g_device = nullptr;
 ID3D11PixelShader* g_testShaders[kWaterShaderKinds] = {};
 bool g_failed = false;
@@ -95,11 +103,46 @@ ID3D11PixelShader* ReplacementFor(ID3D11DeviceContext* context, const WaterShade
     return g_testShaders[static_cast<int>(choice.kind)];
 }
 
+void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology)
+{
+    const SetTopologyFn real = g_realSetTopology;
+    if (g_drawing.kind != WaterShader::None && !DepthSelectionSuspended())
+    {
+        SurveyWaterDraw(context, g_drawing);
+        if (g_drawing.kind == WaterShader::FromAbove && WorldFogEnabled())
+        {
+            BeginWaterDraw(context);
+        }
+    }
+    real(context, topology);
+}
+
+void WatchWaterDraws(ID3D11DeviceContext* context)
+{
+    if (AwaitingInterface())
+    {
+        return;
+    }
+    void* original = reinterpret_cast<void*>(g_realSetTopology);
+    if (RenewVtableSlot(context, kSetTopologySlot, reinterpret_cast<void*>(&SetTopologyWrapper), original))
+    {
+        g_realSetTopology = reinterpret_cast<SetTopologyFn>(original);
+        ++g_renewals;
+    }
+}
+
 void STDMETHODCALLTYPE SetPixelShaderWrapper(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
                                              ID3D11ClassInstance* const* instances, UINT instanceCount)
 {
     const SetPixelShaderFn real = g_realSetPixelShader;
+    if (DepthSelectionSuspended())
+    {
+        real(context, shader, instances, instanceCount);
+        return;
+    }
+    EndWaterDraws(context);
     const WaterShaderChoice choice = WaterShaderInUse(shader);
+    g_drawing = choice;
     if (choice.kind == WaterShader::None)
     {
         real(context, shader, instances, instanceCount);
@@ -110,7 +153,7 @@ void STDMETHODCALLTYPE SetPixelShaderWrapper(ID3D11DeviceContext* context, ID3D1
     {
         ++g_uses[static_cast<int>(choice.kind)][choice.variant];
     }
-    SurveyNextWaterDraw(context, choice);
+    WatchWaterDraws(context);
     ID3D11PixelShader* replacement = ReplacementFor(context, choice);
     if (replacement)
     {
@@ -139,6 +182,9 @@ void Report()
     }
     VF_LOG_INFO("mop: water in %u of %u frames, shader hook renewed %u time(s), %u time(s) replaced;%s",
                 g_framesWithWater, g_frames, g_renewals, g_replaced, uses.empty() ? " none" : uses.c_str());
+    const WaterDepthTally depth = TakeWaterDepthTally();
+    VF_LOG_INFO("mop:   the water's own depth kept in %u frame(s), given to the fog in %u, refused %u time(s)",
+                depth.framesDrawn, depth.framesMerged, depth.refusals);
     g_frames = 0;
     g_framesWithWater = 0;
     g_replaced = 0;
@@ -166,6 +212,8 @@ void SwitchWaterView()
 void FinishWaterFrame(ID3D11DeviceContext* context)
 {
     InstallWaterSurface(context);
+    g_drawing = {};
+    FinishWaterDepthFrame();
     FinishSurveyFrame();
     ++g_frames;
     if (g_waterThisFrame)

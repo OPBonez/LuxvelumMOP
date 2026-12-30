@@ -14,6 +14,7 @@
 #include "world_grade.h"
 #include "world_lamps.h"
 #include "world_state.h"
+#include "water_depth.h"
 #include "water_surface.h"
 #include "zone_fog.h"
 #include "../log.h"
@@ -617,7 +618,6 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
                                                       shaftsLit ? ShaftConstantBuffer() : nullptr};
 
     context->RSSetState(g_rasteriserState);
-    context->OMSetDepthStencilState(g_depthState, 0);
     context->IASetInputLayout(nullptr);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->IASetIndexBuffer(nullptr, DXGI_FORMAT_UNKNOWN, 0);
@@ -627,7 +627,9 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     context->DSSetShader(nullptr, nullptr, 0);
     context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     g_timer.Begin(context);
-    const bool shaftsDrawn = shaftsLit && DrawShafts(context, {depth->view, sceneCopy}, shafts);
+    ID3D11ShaderResourceView* const depthView = SceneDepthWithWater(context, depth->view);
+    context->OMSetDepthStencilState(g_depthState, 0);
+    const bool shaftsDrawn = shaftsLit && DrawShafts(context, {depthView, sceneCopy}, shafts);
     if (shaftsLit && !shaftsDrawn)
     {
         buffers[kShaftConstantSlot] = nullptr;
@@ -637,9 +639,9 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
                             sky.liquid == CameraLiquid::None && GlowsAroundTheLight(zone) &&
                             LightShadowReady(g_resourceDevice, width, height);
     NoteHiddenGlow(hidesLight);
-    const LightShadow lightShadow = hidesLight ? DrawLightShadow(context, depth->view) : LightShadow{};
+    const LightShadow lightShadow = hidesLight ? DrawLightShadow(context, depthView) : LightShadow{};
     ID3D11ShaderResourceView* const resources[kFogResources] = {
-        depth->view,   sceneCopy,        g_noise.patches,
+        depthView,     sceneCopy,        g_noise.patches,
         g_noise.banks, g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr,
         lightShadow.nearer, lightShadow.farther};
     context->OMSetRenderTargets(1, &scene, nullptr);

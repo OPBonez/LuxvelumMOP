@@ -5,6 +5,7 @@
 #include "interface_start.h"
 #include "scene_copy.h"
 #include "vtable_hook.h"
+#include "water_depth.h"
 #include "../log.h"
 
 #include <cmath>
@@ -115,47 +116,6 @@ void SafeRelease(T*& object)
         object->Release();
         object = nullptr;
     }
-}
-
-DXGI_FORMAT ShaderFormatFor(DXGI_FORMAT typeless)
-{
-    switch (typeless)
-    {
-    case DXGI_FORMAT_R16_TYPELESS: return DXGI_FORMAT_R16_UNORM;
-    case DXGI_FORMAT_R24G8_TYPELESS: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-    case DXGI_FORMAT_R32_TYPELESS: return DXGI_FORMAT_R32_FLOAT;
-    case DXGI_FORMAT_R32G8X24_TYPELESS: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-    default: return DXGI_FORMAT_UNKNOWN;
-    }
-}
-
-ID3D11Texture2D* SceneTextureOf(ID3D11DepthStencilView* view)
-{
-    if (!view)
-    {
-        return nullptr;
-    }
-    ID3D11Resource* resource = nullptr;
-    view->GetResource(&resource);
-    if (!resource)
-    {
-        return nullptr;
-    }
-    ID3D11Texture2D* texture = nullptr;
-    resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture));
-    resource->Release();
-    if (!texture)
-    {
-        return nullptr;
-    }
-    D3D11_TEXTURE2D_DESC shape = {};
-    texture->GetDesc(&shape);
-    if (shape.Width != g_expectedWidth || shape.Height != g_expectedHeight)
-    {
-        texture->Release();
-        return nullptr;
-    }
-    return texture;
 }
 
 bool SameShape(const D3D11_TEXTURE2D_DESC& left, const D3D11_TEXTURE2D_DESC& right)
@@ -636,6 +596,10 @@ void ReadProbe(ID3D11DeviceContext* context)
 void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UINT count,
                                                ID3D11RenderTargetView* const* targets, ID3D11DepthStencilView* depth)
 {
+    if (!g_suspended)
+    {
+        EndWaterDraws(context);
+    }
     if (g_suspended || !g_allowed)
     {
         g_realSetRenderTargets(context, count, targets, depth);
@@ -679,6 +643,47 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
         FinishScene(context, first);
     }
 }
+}
+
+DXGI_FORMAT ShaderFormatFor(DXGI_FORMAT typeless)
+{
+    switch (typeless)
+    {
+    case DXGI_FORMAT_R16_TYPELESS: return DXGI_FORMAT_R16_UNORM;
+    case DXGI_FORMAT_R24G8_TYPELESS: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_R32_TYPELESS: return DXGI_FORMAT_R32_FLOAT;
+    case DXGI_FORMAT_R32G8X24_TYPELESS: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    default: return DXGI_FORMAT_UNKNOWN;
+    }
+}
+
+ID3D11Texture2D* SceneTextureOf(ID3D11DepthStencilView* view)
+{
+    if (!view)
+    {
+        return nullptr;
+    }
+    ID3D11Resource* resource = nullptr;
+    view->GetResource(&resource);
+    if (!resource)
+    {
+        return nullptr;
+    }
+    ID3D11Texture2D* texture = nullptr;
+    resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture));
+    resource->Release();
+    if (!texture)
+    {
+        return nullptr;
+    }
+    D3D11_TEXTURE2D_DESC shape = {};
+    texture->GetDesc(&shape);
+    if (shape.Width != g_expectedWidth || shape.Height != g_expectedHeight)
+    {
+        texture->Release();
+        return nullptr;
+    }
+    return texture;
 }
 
 void InstallDepthSelection(ID3D11DeviceContext* context)
@@ -740,6 +745,11 @@ void SuspendDepthSelection(bool suspended)
 {
     g_suspended = suspended;
     SuspendSceneCopy(suspended);
+}
+
+bool DepthSelectionSuspended()
+{
+    return g_suspended;
 }
 
 void FinishDepthFrame(ID3D11DeviceContext* context)

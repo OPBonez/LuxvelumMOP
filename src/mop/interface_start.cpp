@@ -221,6 +221,11 @@ void OnWorldFinished(WorldFinishedFn handler)
     g_worldFinished = handler;
 }
 
+bool AwaitingInterface()
+{
+    return g_scene != nullptr;
+}
+
 void AwaitInterface(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
 {
     StopAwaiting();

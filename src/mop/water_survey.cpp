@@ -1,6 +1,5 @@
 #include "water_survey.h"
 
-#include "vtable_hook.h"
 #include "../log.h"
 
 #include <algorithm>
@@ -11,7 +10,6 @@ namespace mop
 {
 namespace
 {
-constexpr size_t kSetTopologySlot = 24;
 constexpr unsigned kMostSurveys = 24;
 constexpr unsigned kMostSurveysOfOne = 3;
 constexpr unsigned kFramesBetweenSurveys = 3600;
@@ -20,17 +18,13 @@ constexpr UINT kTextures = 10;
 constexpr UINT kMostRows = 32;
 constexpr UINT kRowBytes = 16;
 
-using SetTopologyFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, D3D11_PRIMITIVE_TOPOLOGY);
-
 struct Record
 {
     unsigned times = 0;
     unsigned lastFrame = 0;
 };
 
-SetTopologyFn g_realSetTopology = nullptr;
 Record g_records[kWaterShaderKinds][kMostVariants];
-WaterShaderChoice g_awaited;
 unsigned g_surveys = 0;
 unsigned g_frame = 0;
 
@@ -178,34 +172,11 @@ void LogConstants(ID3D11DeviceContext* context)
     SafeRelease(device);
     SafeRelease(buffer);
 }
-
-void Survey(ID3D11DeviceContext* context)
-{
-    VF_LOG_INFO("mop: water %s, variant %u, in frame %u:", NameOf(g_awaited.kind), g_awaited.variant, g_frame);
-    LogTargets(context);
-    LogTextures(context);
-    LogConstants(context);
 }
 
-void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology)
+void SurveyWaterDraw(ID3D11DeviceContext* context, const WaterShaderChoice& choice)
 {
-    const SetTopologyFn real = g_realSetTopology;
-    if ((*reinterpret_cast<void***>(context))[kSetTopologySlot] == reinterpret_cast<void*>(&SetTopologyWrapper))
-    {
-        HookVtableSlot(context, kSetTopologySlot, reinterpret_cast<void*>(real));
-    }
-    if (g_awaited.kind != WaterShader::None)
-    {
-        Survey(context);
-        g_awaited = {};
-    }
-    real(context, topology);
-}
-}
-
-void SurveyNextWaterDraw(ID3D11DeviceContext* context, const WaterShaderChoice& choice)
-{
-    if (g_surveys >= kMostSurveys || choice.variant >= kMostVariants || g_awaited.kind != WaterShader::None)
+    if (g_surveys >= kMostSurveys || choice.variant >= kMostVariants)
     {
         return;
     }
@@ -215,16 +186,13 @@ void SurveyNextWaterDraw(ID3D11DeviceContext* context, const WaterShaderChoice& 
     {
         return;
     }
-    void* original = reinterpret_cast<void*>(g_realSetTopology);
-    if (!RenewVtableSlot(context, kSetTopologySlot, reinterpret_cast<void*>(&SetTopologyWrapper), original))
-    {
-        return;
-    }
-    g_realSetTopology = reinterpret_cast<SetTopologyFn>(original);
     ++record.times;
     record.lastFrame = g_frame;
     ++g_surveys;
-    g_awaited = choice;
+    VF_LOG_INFO("mop: water %s, variant %u, in frame %u:", NameOf(choice.kind), choice.variant, g_frame);
+    LogTargets(context);
+    LogTextures(context);
+    LogConstants(context);
 }
 
 void FinishSurveyFrame()

@@ -11,6 +11,7 @@
 #include "depth_view_pass.h"
 #include "stage_one_pass.h"
 #include "vtable_hook.h"
+#include "water_depth.h"
 #include "water_surface.h"
 #include "../log.h"
 
@@ -101,6 +102,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
         ReleaseStageOneTargets();
         ReleaseWorldGridTargets();
         ReleaseDepthSelection();
+        ReleaseWaterDepth();
         RecordSwapChain(swapChain, nullptr);
     }
     AdvanceConstantScan(g_target.context);
@@ -108,7 +110,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
 
     FinishDepthFrame(g_target.context);
     FinishSceneCopyFrame(g_target.context);
-    FinishWaterFrame(g_target.context);
+    EndWaterDraws(g_target.context);
     SuspendDepthSelection(true);
     if (WorldFogEnabled())
     {
@@ -125,6 +127,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
         DrawStageOnePass(g_target);
     }
     SuspendDepthSelection(false);
+    FinishWaterFrame(g_target.context);
     FinishInputFrame();
     return g_realPresent(swapChain, syncInterval, flags);
 }
@@ -138,6 +141,7 @@ HRESULT STDMETHODCALLTYPE ResizeBuffersWrapper(IDXGISwapChain* swapChain, UINT b
         ReleaseWorldGridTargets();
         ReleaseDepthViewResources();
         ReleaseDepthSelection();
+        ReleaseWaterDepth();
         ForgetDepthSurfaces();
     }
 

@@ -641,7 +641,8 @@ The same run was the first with the client's own storm: it read .45 on entering 
 
 ## The water's surface
 
-All of this is read from the program file and from the shaders in the client's archives; what the game logs is not in yet.
+The addresses and inputs are read from the program file and from the shaders in the client's archives; the first run in the game
+confirmed them.
 
 **Where it is drawn.** `0xDF8F70` draws the liquids, from two queues at `0x166F128` and `0x166F130`; the world calls it from
 `0xA0C960`, `0xA0CA2B` and `0xA0CFE0`. Lava and slime have shaders of their own. The water's are loaded at `0x574710` by the water detail
@@ -688,6 +689,32 @@ client's, while the client draws. The vertex shader has three output layouts, wh
 `water_surface` counts the draws and Ctrl+F12 paints the water by its depth: yellow to 2 yards, green to 8, light blue to 25 and dark blue
 beyond, with a line at each yard; from below the colours are reddish, and `ProcWaterAboveFog` is violet. `water_survey` logs the
 targets, blending, textures and constants of each variant at most three times.
+
+**The first run**, 31 December, Kezan and Stormwind. The client's water was found in all 1800 of 1800 frames wherever water stood in
+view, and the hook held. The test view covered the water alone and its bands follow the shore. Seen were `ProcWaterAbove` 13 and 15,
+`ProcWaterBelow` 6 and 7 and `ProcWaterAboveFog` 2, the last always together with `ProcWaterAbove` 15 and drawn before it.
+
+| Read before the draw | Value |
+|---|---|
+| target | the back buffer, 2384 by 1490 |
+| blending | source alpha over one minus source alpha |
+| depth | tested with less or equal, **not written** |
+| stencil | off |
+| textures 0, 1 and 6 | the size of the screen; texture 6 is `R32_FLOAT` |
+| texture 2 | 8 by 64 |
+| texture 3 | 512 by 512 |
+| textures 4 and 8 | 1024 by 1024 |
+| texture 5 | 512 by 512 with 10 levels |
+| texture 7 | 256 by 256, BC1 |
+
+**The water's depth.** As the client does not write it, the fog reached through the water to what lies behind. Off Kezan the sea floor
+ends, so the fog took the far sea for open sky and covered it, almost black at night, and only where the oil rig stands
+behind the water did the sea show, in the rig's shape. `water_depth` keeps a depth of its own: before the first `ProcWaterAbove` draw
+of a frame it copies the scene's depth, binds the copy in the client's place with writing switched on, and puts the client's target and
+state back before anything else is drawn. The fog's pass then draws the scene's depth into that copy wherever it is nearer, and the
+fog, the shafts and the light's shadow read the result. The client's own depth is never changed, for `ProcWaterAboveFog`,
+wakes and ripples lie in the same plane and would be tested against it. Water seen from below is left out, as the fog there already
+ends at the surface's height.
 
 ## Lamps
 

@@ -6,6 +6,6 @@
 
 namespace mop
 {
-void SurveyNextWaterDraw(ID3D11DeviceContext* context, const WaterShaderChoice& choice);
+void SurveyWaterDraw(ID3D11DeviceContext* context, const WaterShaderChoice& choice);
 void FinishSurveyFrame();
 }
