@@ -327,6 +327,21 @@ The step to the first quarter-size target is therefore the landmark: the depth i
 before it. Counting target changes does not work, since a frame has 40 to 43 of them. With the glow switched off
 the landmark should be missing, and the pass falls back to counting.
 
+### The glow step works from a copy taken before the landmark
+
+A fog drawn at the landmark was logged as drawn in every frame and yet never appeared: two screenshots from the same
+spot, one with the fog on and one with it off, had equal colours at every sampled point except the moving water.
+
+The function around RVA `0x12E47B` to `0x12E6B8` takes the swap chain's buffer, resolves it when it is multisampled,
+and copies it into a texture with `CopyResource` (`0x12E63C`) or `CopySubresourceRegion` (`0x12E6A4`). The reading is
+that the glow step copies the finished scene this way before it binds its first quarter-size target, and then paints
+that copy back over the screen, which discards anything drawn in between.
+
+`src/mop/scene_copy.cpp` therefore notes the last copy taken from the back buffer in a frame and repeats it once the
+fog is on. Should the hook miss the copy, the texture the first quarter-size pass read is refilled instead. The log
+gives the mean colour of one row before the fog, after it and at the end of the frame, so the result can be read
+without a screenshot. This has not yet been confirmed in the game.
+
 ## The time of day can be read from the light
 
 The light's elevation follows a table that runs from 20 degrees at 06:00 to 37 degrees at 12:00. Read as a straight

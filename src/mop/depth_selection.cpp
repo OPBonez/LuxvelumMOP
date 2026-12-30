@@ -2,6 +2,7 @@
 
 #include "frame_inputs.h"
 #include "ground_level.h"
+#include "scene_copy.h"
 #include "vtable_hook.h"
 #include "../log.h"
 
@@ -61,6 +62,7 @@ unsigned g_landmarkFrame = 0;
 unsigned g_worldFrames = 0;
 unsigned g_landmarkFrames = 0;
 unsigned g_mapSteps = 0;
+bool g_mapCopySeen = false;
 
 struct RangeSighting
 {
@@ -442,6 +444,11 @@ ID3D11Resource* ResourceOf(ID3D11RenderTargetView* view)
 
 void MapFrameStep(ID3D11RenderTargetView* view, ID3D11DepthStencilView* depth)
 {
+    if (SceneCopyHappened() && !g_mapCopySeen)
+    {
+        g_mapCopySeen = true;
+        g_frameMap += " [picture copied]";
+    }
     ID3D11Resource* resource = ResourceOf(view);
     char step[64];
     if (!resource)
@@ -532,7 +539,10 @@ void FinishSceneBeforeGlow(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         TakeSnapshot(context, g_bound);
         g_landmarkSeen = true;
         g_landmarkFrame = g_frame;
+        MeasurePicture(context, PictureMoment::BeforeFog);
         FinishScene(context, scene);
+        MeasurePicture(context, PictureMoment::AfterFog);
+        RepeatSceneCopy(context);
     }
     SafeRelease(scene);
 }
@@ -572,6 +582,9 @@ void TallyLandmark()
     if (g_worldFrames >= kTallyFrames)
     {
         VF_LOG_INFO("mop: the glow step was found in %u of the last %u world frames", g_landmarkFrames, g_worldFrames);
+        const SceneCopyTally tally = TakeSceneCopyTally();
+        VF_LOG_INFO("mop:   the fog reached the glow's copy in %u, by the texture it reads in %u, not at all in %u",
+                    tally.repeated, tally.repaired, tally.missed);
         g_worldFrames = 0;
         g_landmarkFrames = 0;
     }
@@ -627,6 +640,7 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
     }
 
     ID3D11RenderTargetView* first = count > 0 && targets ? targets[0] : nullptr;
+    RepairSceneCopy(context);
     FinishSceneBeforeGlow(context, first);
 
     if (g_bound)
@@ -694,6 +708,7 @@ void ExpectBackBuffer(IDXGISwapChain* swapChain)
         g_backBuffer = buffer;
         buffer->Release();
     }
+    ExpectSceneCopySource(g_backBuffer);
 }
 
 bool SceneDepthIsClearedEarly()
@@ -715,6 +730,7 @@ void ExpectSnapshotSize(unsigned width, unsigned height)
 void SuspendDepthSelection(bool suspended)
 {
     g_suspended = suspended;
+    SuspendSceneCopy(suspended);
 }
 
 void FinishDepthFrame(ID3D11DeviceContext* context)
@@ -754,6 +770,7 @@ void FinishDepthFrame(ID3D11DeviceContext* context)
     g_frameMap.clear();
     g_mapTargets.clear();
     g_mapSteps = 0;
+    g_mapCopySeen = false;
 
     const unsigned finishedBoundaries = g_boundary;
     ++g_frame;
@@ -834,6 +851,7 @@ DepthRange WorldDepthRange()
 
 void ReleaseDepthSelection()
 {
+    ReleaseSceneCopy();
     SafeRelease(g_bound);
     SafeRelease(g_lastScene);
     SafeRelease(g_snapshotView);

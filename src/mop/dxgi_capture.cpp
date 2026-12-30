@@ -4,6 +4,7 @@
 #include "depth_access.h"
 #include "depth_selection.h"
 #include "frame_inputs.h"
+#include "scene_copy.h"
 #include "world_fog_pass.h"
 #include "world_grid_pass.h"
 #include "depth_view_pass.h"
@@ -79,6 +80,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         }
         InstallConstantScan(g_target.context);
         InstallDepthSelection(g_target.context);
+        InstallSceneCopy(g_target.context);
         device->Release();
     }
 
@@ -101,6 +103,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
     AdvanceConstantScan(g_target.context);
 
     FinishDepthFrame(g_target.context);
+    FinishSceneCopyFrame(g_target.context);
     SuspendDepthSelection(true);
     if (WorldFogEnabled())
     {

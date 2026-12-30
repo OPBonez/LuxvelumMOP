@@ -63,6 +63,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/world_grid_pass.cpp
     ${REPO_ROOT}/src/mop/world_fog_pass.cpp
     ${REPO_ROOT}/src/mop/ground_level.cpp
+    ${REPO_ROOT}/src/mop/scene_copy.cpp
     ${REPO_ROOT}/src/log.cpp
     ${REPO_ROOT}/src/install_paths.cpp)
 
