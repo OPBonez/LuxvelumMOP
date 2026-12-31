@@ -203,7 +203,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 - [x] A window over the game with every setting, changed live and saved to the ini file (`Overlay`, Insert)
 - [x] The factors of each zone (`Luxvelum-zones.ini`)
-- [ ] **Test:** open it, move sliders, save, restart; walk, turn the camera and chat while it is open
+- [x] **Tested in the game, 31 December 2026:** it opens and closes, and `Density` and `Haze` change live
+- [ ] **Test:** Save and a restart; the waves and the wind changed live
 
 ## Known risks
 

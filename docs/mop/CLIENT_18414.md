@@ -1676,4 +1676,6 @@ as the Ctrl keys are; Shift+Insert stays the client's paste.
 **Drawing.** The panel is drawn in `Present` after all passes, with the hooks suspended and the pipeline state put back. The DLL now also
 imports `D3DCOMPILER_47.dll`, part of Windows, for the panel's two small shaders.
 
-Not yet seen in the game.
+**Its first run**, 31 December 2026, Elwynn at 18:17 server time in the storm. The panel opened and closed twice, `Density` and `Haze`
+changed live, and the log had no errors. The window and `Present` are on the same thread. The owner reported that everything works. The log
+has no saved line and no change of `WaterWaves`, `WaterWind` or `LocalLightPhase`, so those are still to be seen in the game.
