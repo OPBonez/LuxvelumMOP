@@ -180,11 +180,15 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Flow of the rivers in the zones added since Cataclysm (`build_river_flow.py`)
 - [x] **Tested in the game, 31 December 2026:** the river at Wu-Song Village on the Wandering Isle flows
 
+### Grass
+
+- [x] The client's grass shaders found, and its own weak wind
+- [x] The 3.3.5a build's wind and the parting around the character (`GrassWind`, `GrassWindStrength`, `GrassParting`)
+- [ ] **Test:** grass in Elwynn or on the Wandering Isle, with Ctrl+F4 between ours and the client's
+
 ### Later stages
 
-Grass wind and the ImGui overlay — each only after the fog
-stands. Several may be dropped: the owner's client already runs MoP's own sun shafts (`sunShafts "2"`) and water
-(`waterDetail "3"`), which the 3.3.5a client did not have.
+The ImGui overlay. It may be dropped, as every setting can be changed in the ini file.
 
 ## Known risks
 

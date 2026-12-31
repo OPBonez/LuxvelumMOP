@@ -3,6 +3,7 @@
 #include "depth_selection.h"
 #include "fog_constants.h"
 #include "frame_inputs.h"
+#include "grass_sway.h"
 #include "ground_level.h"
 #include "input_watch.h"
 #include "light_shadow.h"
@@ -49,6 +50,7 @@ static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resource
 WorldFogSettings g_settings;
 bool g_shown = true;
 bool g_waterKeyHeld = false;
+bool g_grassKeyHeld = false;
 bool g_keyHeld = false;
 bool g_zoneShown = true;
 bool g_zoneKeyHeld = false;
@@ -452,6 +454,10 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F4, g_grassKeyHeld))
+    {
+        SwitchGrassSway();
+    }
     if (PressedWithControl(window, VK_F5, g_shadowKeyHeld))
     {
         ReportCost();

@@ -12,6 +12,7 @@
 #include "stage_one_pass.h"
 #include "vtable_hook.h"
 #include "water_depth.h"
+#include "grass_sway.h"
 #include "water_surface.h"
 #include "../log.h"
 
@@ -85,6 +86,7 @@ void RecordSwapChain(IDXGISwapChain* swapChain, IUnknown* owner)
         InstallDepthSelection(g_target.context);
         InstallSceneCopy(g_target.context);
         InstallWaterSurface(g_target.context);
+        InstallGrassSway(g_target.context);
         device->Release();
     }
 
@@ -128,6 +130,7 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
     }
     SuspendDepthSelection(false);
     FinishWaterFrame(g_target.context);
+    FinishGrassFrame(g_target.context);
     FinishInputFrame();
     return g_realPresent(swapChain, syncInterval, flags);
 }

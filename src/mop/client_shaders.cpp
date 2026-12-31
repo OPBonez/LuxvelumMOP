@@ -23,11 +23,24 @@ uintptr_t ReadPointer(uintptr_t address)
     return *reinterpret_cast<const uintptr_t*>(address);
 }
 
-uintptr_t PixelShaderInUse()
+uintptr_t ShaderInState(uintptr_t state)
 {
     const uintptr_t device = ReadPointer(g_clientImage.Resolve(kGraphicsDeviceRva));
     const uintptr_t states = device ? ReadPointer(device + kDeviceStates) : 0;
-    return states ? ReadPointer(states + kPixelShaderState * kDeviceStateSize) : 0;
+    return states ? ReadPointer(states + state * kDeviceStateSize) : 0;
+}
+
+bool VariantOf(uintptr_t rva, uintptr_t inUse, unsigned& variant)
+{
+    const uintptr_t effect = ReadPointer(g_clientImage.Resolve(rva));
+    const uintptr_t first = effect ? ReadPointer(effect + kEffectVariants) : 0;
+    const uintptr_t count = effect ? *reinterpret_cast<const uint32_t*>(effect + kEffectVariantCount) : 0;
+    if (!first || inUse < first || inUse >= first + count * kShaderSize)
+    {
+        return false;
+    }
+    variant = static_cast<unsigned>((inUse - first) / kShaderSize);
+    return true;
 }
 }
 
@@ -37,26 +50,41 @@ WaterShaderChoice WaterShaderInUse(ID3D11PixelShader* shader)
     {
         return {};
     }
-    const uintptr_t inUse = PixelShaderInUse();
-    if (!inUse)
+    const uintptr_t inUse = ShaderInState(kPixelShaderState);
+    if (!inUse || ReadPointer(inUse) != reinterpret_cast<uintptr_t>(shader))
     {
         return {};
     }
     for (const WaterFamily& family : kFamilies)
     {
-        const uintptr_t effect = ReadPointer(g_clientImage.Resolve(family.rva));
-        if (!effect)
+        unsigned variant = 0;
+        if (VariantOf(family.rva, inUse, variant))
         {
-            continue;
+            return {family.kind, variant};
         }
-        const uintptr_t first = ReadPointer(effect + kEffectVariants);
-        const uintptr_t count = *reinterpret_cast<const uint32_t*>(effect + kEffectVariantCount);
-        if (first && inUse >= first && inUse < first + count * kShaderSize)
-        {
-            const bool same = ReadPointer(inUse) == reinterpret_cast<uintptr_t>(shader);
-            return same ? WaterShaderChoice{family.kind, static_cast<unsigned>((inUse - first) / kShaderSize)}
-                        : WaterShaderChoice{};
-        }
+    }
+    return {};
+}
+
+GrassShaderChoice GrassShaderInUse(ID3D11VertexShader* shader)
+{
+    if (!shader || !g_clientImage.attached())
+    {
+        return {};
+    }
+    const uintptr_t inUse = ShaderInState(kVertexShaderState);
+    if (!inUse || ReadPointer(inUse) != reinterpret_cast<uintptr_t>(shader))
+    {
+        return {};
+    }
+    unsigned variant = 0;
+    if (VariantOf(kGrassShaderRva, inUse, variant))
+    {
+        return {GrassShader::Drawn, variant};
+    }
+    if (VariantOf(kGrassDepthShaderRva, inUse, variant))
+    {
+        return {GrassShader::DepthOnly, variant};
     }
     return {};
 }

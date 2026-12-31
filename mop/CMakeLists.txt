@@ -37,7 +37,7 @@ function(mop_shader name source profile)
                 ${SHADER_DIR}/mp_light_shadow_frame.hlsli ${SHADER_DIR}/mp_ray_character.hlsli
                 ${SHADER_DIR}/vf_pixel_noise.hlsli ${SHADER_DIR}/mp_water_client.hlsli
                 ${SHADER_DIR}/mp_water_types.hlsli ${SHADER_DIR}/mp_water_foam.hlsli
-                ${SHADER_DIR}/mp_water_current.hlsli
+                ${SHADER_DIR}/mp_water_current.hlsli ${SHADER_DIR}/mp_grass_wind.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -68,6 +68,20 @@ mop_shader(mp_water_waves_maps mp_water_waves.hlsl cs_5_0 /DSTAGE=2)
 mop_shader(mp_water_test_above mp_water_test.hlsl ps_5_0 /DKIND=0)
 mop_shader(mp_water_test_below mp_water_test.hlsl ps_5_0 /DKIND=1)
 mop_shader(mp_water_test_fog mp_water_test.hlsl ps_5_0 /DKIND=2)
+foreach(variant RANGE 0 15)
+    math(EXPR instanced "${variant} & 1")
+    math(EXPR see_through "(${variant} >> 1) & 1")
+    math(EXPR shadowed "(${variant} >> 2) & 1")
+    math(EXPR lamps "(${variant} >> 3) & 1")
+    mop_shader(mp_grass_${variant} mp_grass.hlsl vs_5_0 /DPREPASS=0 /DINSTANCED=${instanced}
+               /DSEE_THROUGH=${see_through} /DSHADOWED=${shadowed} /DLAMPS=${lamps})
+endforeach()
+foreach(variant RANGE 0 3)
+    math(EXPR instanced "${variant} & 1")
+    math(EXPR see_through "(${variant} >> 1) & 1")
+    mop_shader(mp_grass_depth_${variant} mp_grass.hlsl vs_5_0 /DPREPASS=1 /DINSTANCED=${instanced}
+               /DSEE_THROUGH=${see_through} /DSHADOWED=0 /DLAMPS=0)
+endforeach()
 mop_shader(mp_depth_view mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=1)
 mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
 
@@ -101,6 +115,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/client_shaders.cpp
     ${REPO_ROOT}/src/mop/water_surface.cpp
+    ${REPO_ROOT}/src/mop/grass_sway.cpp
     ${REPO_ROOT}/src/mop/water_survey.cpp
     ${REPO_ROOT}/src/mop/water_look.cpp
     ${REPO_ROOT}/src/mop/water_waves.cpp

@@ -9,6 +9,7 @@
 #include "depth_access.h"
 #include "depth_selection.h"
 #include "depth_view_pass.h"
+#include "grass_sway.h"
 #include "lamp_data.h"
 #include "light_archive.h"
 #include "stage_one_pass.h"
@@ -176,6 +177,16 @@ mop::WaterLookSettings ReadWaterSettings(const std::string& iniPath)
     return water;
 }
 
+mop::GrassSettings ReadGrassSettings(const std::string& iniPath)
+{
+    mop::GrassSettings grass;
+    grass.wind = GetPrivateProfileIntA("Luxvelum", "Enable", 1, iniPath.c_str()) != 0 &&
+                 GetPrivateProfileIntA("Luxvelum", "GrassWind", 1, iniPath.c_str()) != 0;
+    grass.parting = GetPrivateProfileIntA("Luxvelum", "GrassParting", 1, iniPath.c_str()) != 0;
+    grass.strength = ProfileFloat(iniPath, "GrassWindStrength", grass.strength);
+    return grass;
+}
+
 DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
@@ -219,6 +230,7 @@ void StartLuxvelum()
         mop::ConfigureWorldGrade(ReadGradeSettings(paths.ini));
         mop::ConfigureWaterLook(ReadWaterSettings(paths.ini), paths.waterData, paths.waterRegions, paths.waterFlow);
     }
+    mop::ConfigureGrassSway(ReadGrassSettings(paths.ini));
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",
                 paths.ini.c_str(), settings.enabled ? "on" : "off", settings.tint[0], settings.tint[1],

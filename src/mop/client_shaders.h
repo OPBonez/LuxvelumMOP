@@ -20,6 +20,20 @@ struct WaterShaderChoice
     unsigned variant = 0;
 };
 
+enum class GrassShader
+{
+    None,
+    Drawn,
+    DepthOnly
+};
+
+struct GrassShaderChoice
+{
+    GrassShader kind = GrassShader::None;
+    unsigned variant = 0;
+};
+
+GrassShaderChoice GrassShaderInUse(ID3D11VertexShader* shader);
 WaterShaderChoice WaterShaderInUse(ID3D11PixelShader* shader);
 const char* NameOf(WaterShader kind);
 }

@@ -898,6 +898,45 @@ as a whole runs from the lake at 145.4 to its fall at 144.8. Closed ponds stay s
 Seen on 31 December 2026 at 14:25 server time on the river south of Wu-Song Village, at 1330 3700, and approved by the owner. The log had
 245 tiles loaded, a speed of .020 at the camera, no error, and the waves at .32 to .44 ms.
 
+## Grass
+
+The client's name for its grass is detail doodad. Everything here is read from the program file and the shaders in the archives.
+
+| Kept at | Shader | Variants |
+|---|---|---|
+| `0x157D4F8` | vertex, `DetailDoodad` | 16 |
+| `0x157D4F0` | pixel, `DetailDoodad` | 32 |
+| `0x157D508` | vertex, `PrepassDetailDoodad`, for the depth alone | 4 |
+
+The vertex shader is state `0x4D` of the graphics device. `0x130AEF` hands it to `VSSetShader`, slot 11. A variant's number is made of
+bits: 1 with instancing (`detailDoodadInstancing`), 2 for plants that fade near the place
+in constant 28, 4 with shadows, 8 with lamps. The depth shader has the first two.
+
+**The client's own wind.** Constant 24 holds the time and a strength of .06 yards, set each frame at `0x9F2B60`. Every plant moves in a
+circle, `cos(time + phase)` and `sin(1.2 time + phase)`, with a phase of its own. A corner's weight is its height in the model times 2/3,
+at most 1, times the factor of `GroundEffectDoodad.dbc`. That factor is 1 for 900 of the 916 rows, stones included, but `0x9F4FD0` sets
+the weight to 0 for a model that is lower than half a yard throughout. No stone in the table is that tall. The few solid things that are:
+three bones of the Eastern Plaguelands, one of Desolace, the ores `dh_ore` and some mushrooms.
+
+**Our wind.** `grass_sway` puts `mp_grass.hlsl` in place of all 20 vertex shaders, while the client draws. The wind is the one of the
+3.3.5a build: waves of 18 and 6.5 yards run over the field at 3 and 4.1 yards a second, with a lean of .35, and the plants part around the
+character within 2 yards. What differs:
+
+- The weight is the client's, so the survey of the blades is not needed. A plant a yard high moves as far as in 3.3.5a, a lower one less.
+- The plant's own phase takes the place of the hash of its position.
+- A corner that is moved aside also sinks, so that a parted plant is not stretched.
+- The camera is taken from the view matrix in the client's constants, and the character's place is given relative to it.
+
+`GrassWind`, `GrassWindStrength` (0 to 5, 2 by default) and `GrassParting` set it; Ctrl+F4 goes to the client's grass and back. Our
+constants are in slot 13 of the vertex shader.
+
+**Checks without the game.** The inputs and outputs of the 20 shaders equal the client's in name, number and register. A Python program
+ran the compiled code of the client's and of ours on 150 random plants for each variant, without wind: the largest difference was
+1.1e-16. Changing each constant alone changed both alike, except the fourth number of constant 23, which ours leaves out and the client
+always sets to 0 (`0x9F5E2C`). The steps that give the position are marked precise and are the same in a drawn variant and its depth
+variant. At strength 2 the tip of a yard-high plant moves by .05 yards at the median and .2 at most, at up to .14 yards a second. Not
+seen in the game yet.
+
 ## Lamps
 
 The client keeps its lamps as 3.3.5a does, found from the name `M2Light.cpp`. `0x171C20` registers a light: it hangs a

@@ -43,6 +43,9 @@ WATER_FOG_SHADER_RVA = 0x0136A9F0
 WATER_BELOW_SHADER_RVA = 0x0136A9F8
 WATER_ABOVE_SHADER_RVA = 0x0136AA00
 WATER_VERTEX_SHADER_RVA = 0x0136AA08
+GRASS_SHADER_RVA = 0x0157D4F8
+GRASS_DEPTH_SHADER_RVA = 0x0157D508
+SHADER_CONSTANTS_RVA = 0x0157D5B0
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -111,6 +114,12 @@ GUARDS = [
     ("the pixel shader is the last state, 0x51", 0x00133C92, bytes.fromhex("83FA51")),
     ("the pixel shader is set from its first field", 0x00130DB3, bytes.fromhex("488B13")),
     ("the pixel shader is set through slot 9", 0x00130DBF, bytes.fromhex("FF5048")),
+    ("the vertex shader is set from its first field", 0x00130AE3, bytes.fromhex("488B13")),
+    ("the vertex shader is set through slot 11", 0x00130AEF, bytes.fromhex("FF5058")),
+    ("the grass draws set state 0x4D", 0x009F4B9D, bytes.fromhex("BA4D000000")),
+    ("the grass depth draws set state 0x4D", 0x009F49DC, bytes.fromhex("BA4D000000")),
+    ("instancing is the lowest bit of the grass variant", 0x009F4B99, bytes.fromhex("448D0456")),
+    ("lamps and shadows are its highest bits", 0x009F4B87, bytes.fromhex("438D4C7500")),
     ("the variants are counted at 0x58", 0x001187D9, bytes.fromhex("3B7B58")),
     ("a shader is 0x38 bytes", 0x001187C9, bytes.fromhex("486BD238")),
     ("the variants hang at 0x60", 0x001187CD, bytes.fromhex("48035360")),
@@ -147,6 +156,12 @@ RIP_TARGETS = [
     ("the shader for water from above is kept", 0x0057477B, 7, WATER_ABOVE_SHADER_RVA),
     ("the shader for water from below is kept", 0x0057479A, 7, WATER_BELOW_SHADER_RVA),
     ("the shader for water in the fog is kept", 0x005747A6, 7, WATER_FOG_SHADER_RVA),
+    ("the grass shader is kept", 0x009F483C, 7, GRASS_SHADER_RVA),
+    ("the grass depth shader is kept", 0x009F4801, 7, GRASS_DEPTH_SHADER_RVA),
+    ("the grass shader is read for a draw", 0x009F4B92, 7, GRASS_SHADER_RVA),
+    ("the grass depth shader is read for a draw", 0x009F49D3, 7, GRASS_DEPTH_SHADER_RVA),
+    ("a place of the grass is constant 23", 0x009F5E12, 8, SHADER_CONSTANTS_RVA + 23 * 16),
+    ("the grass's own wind is constant 24", 0x009F2BC1, 7, SHADER_CONSTANTS_RVA + 24 * 16),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 
