@@ -173,7 +173,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** the softer edge of a lake (`WaterShoreSoftness`)
 - [x] The rivers' flow and the foam of their rapids (`WaterFlow`)
 - [x] **Tested in the game, 31 December 2026:** the river north of Crystal Lake flows and foams
-- [ ] Ripples of our own, if the client's do not suffice
+- [x] Wakes and rings of units as in 3.3.5a, inside the client's own ripple simulation (`WaterRipples`)
+- [ ] **Test:** standing, walking, running, swimming and jumping in Crystal Lake, and drops of rain
 - [x] Water types of the zones added since Cataclysm (`convert_new_waters.py`)
 - [x] **Tested in the game, 31 December 2026:** a pool of the Wandering Isle; the rivers there were still
 - [ ] **Test:** a lake and a river in the Jade Forest or Hyjal

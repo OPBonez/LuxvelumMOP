@@ -841,6 +841,46 @@ Fast water near Crystal Lake is in the river north of it, at 48.6 58.1 and 49.5 
 whole foam of the rapids. Seen there on 31 December 2026 at 13:33 server time: foam streaks along the river, the lake calm beside it. The
 log had speeds of .039 and .061 at the camera, no error, and the waves at .33 to .36 ms as before. The owner called it correct.
 
+**Ripples of units.** With Liquid Detail at Ultra the client already simulates ripples as the 3.3.5a build does. Its shader
+`PropagateDisplMap` computes `.97 * edge * (half the sum of the four neighbours - the height before)`, which is the 3.3.5a step.
+What differs is how a unit disturbs the water. The client adds a pulse with a period of 800 ms while the unit moves, so it sends out
+ring after ring; the 3.3.5a build holds the water down along the unit's path, which leaves a thin V and one ring at each start and stop.
+
+`0x56B680` runs the simulation once a frame from `0x9D0539`, in this order for each window:
+
+1. discs and shapes that pass, drawn once and then cleared (`0x569A40`); rain adds its drops here through `0x5691E0`
+2. for each step due, two at most: the units' discs, the shapes of boats, and then the spreading (`0x56B260`)
+
+| Kept at | What |
+|---|---|
+| `0x136953C` | number of windows, 2 at Ultra |
+| `0x13694B8` | the picture written last, turned over before each spreading; 0 or 1 for the first window, 2 or 3 for the second |
+| `0x13694C0`, `0x13694C8` | a step in ms (25, 50) and the points a side (1024) |
+| `0x13694D0`, `0x13694D8` | the share of a step passed since the last one, and the time of that one |
+| `0x1369648`, `0x1369660` | the corner of each window, `0xC` bytes, and its size in yards, 8 bytes: 102.4 and 512 |
+| `0x13696D0`, `0x1369710` | the passing discs and the units' discs, one list of `0x20` bytes for each window: count, then the entries at 8 |
+| `0x13695A0`, `0x13695B0` | pixel shaders that spread the ripples and draw the discs |
+
+A disc is the place, the radius at `0xC`, the strength at `0x10` and the period at `0x14`. `0x66FF40` writes a unit's disc: the radius is a
+tenth of the model's plus .2, and the strength is the sine of the share of its body under water, times half of one plus a sixth of its
+speed. It is 0 while the unit stands still or is out of the water. The splash and wake pictures are drawn only without the second
+window, so nothing has to be hidden here.
+
+`ripple_step` leaves the simulation to the client and takes over two of its draws. The spreading gets `mp_ripple_step.hlsl`, the same
+step followed by the 3.3.5a footprints, read from the units' discs. The client's draw of those discs gets a shader that discards
+everything. Discs that pass are recognised by their list not being empty yet, so drops of rain stay, and so do boats. The window being drawn
+is the one whose picture has just turned over. The numbers are fitted to the 3.3.5a look:
+
+- the level is `4.5 * WaterRipples`, 2.25 by default instead of 3, for the client's shorter distance between points (.1 yd) and its
+  stronger shading (constants 23 and 28, 2.5 for lakes); the damping is .9774 for the shorter step
+- the radius is .34 of the model's, .3 to 6 yards; a unit of the second window is taken into the first while it is inside it
+- the path is cut at the time of each step, so its pieces are 24 to 26 ms long at 60 frames a second instead of 15 to 35
+- a unit that falls faster than 5 yd/s within .25 s of touching the water sends out one splash, at most every 2 s
+
+In a calculated run at 7 yd/s, the mean slope 2 to 5 yards behind the unit is .385, against .376 in the 3.3.5a build and .619 with the
+client's pulses; standing still, it is below .002 beyond 1.5 yards in both. `WaterRipples` is the strength, 0 to 2, .5 by default. Ctrl+F12 compares
+with the client's ripples, together with its water. Not yet seen in the game.
+
 **Water types of the newer zones.** `tools/mop/convert_new_waters.py` reads the inland water of the client's own map files and writes
 `data/watertypes-5.4.8.bin`, installed as `watertypes.bin`: the 10890 chunks of the old file, unchanged, and 7391 more.
 
@@ -1498,7 +1538,7 @@ against what the player is doing, not trusted because the disassembly looks righ
 
 ## Verifying these addresses
 
-`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 62 byte guards, 30
+`tools/mop/verify_offsets.py <client.exe>` checks the timestamp, the image base, 90 byte guards, 39
 RIP-relative targets and the four string anchors of `ILoadD3dLib`. It passes on `Wow-64.exe` and on
 `Wow-64-rebuffed.exe` and fails every guard on the 32-bit `Wow.exe`, which is the check that it has teeth. Run it
 against the owner's client before trusting a build, and after any client patch.
@@ -1510,7 +1550,6 @@ The addresses above carry Stage 0 only. Still unestablished, each needing the sa
 - the world-render call site, the opaque M2 pass, the liquid surface pass and the screen-effects pass — the
   3.3.5a counterparts are `engine::kWorldRenderSite` and its neighbours
 - the camera and the frame's view and projection matrices
-- the unit list for water contacts, and the client's ripple events
 - the `LightIntBand` records, for choosing the matching `fogdata*.bin`
 - `IDXGIFactory::CreateSwapChain`, which names the rendering device and gives the swap chain Stage 1 needs
 

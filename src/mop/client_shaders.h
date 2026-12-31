@@ -33,6 +33,14 @@ struct GrassShaderChoice
     unsigned variant = 0;
 };
 
+enum class RippleShader
+{
+    None,
+    Spread,
+    Discs
+};
+
+RippleShader RippleShaderInUse(ID3D11PixelShader* shader);
 GrassShaderChoice GrassShaderInUse(ID3D11VertexShader* shader);
 WaterShaderChoice WaterShaderInUse(ID3D11PixelShader* shader);
 const char* NameOf(WaterShader kind);

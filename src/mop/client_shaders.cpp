@@ -66,6 +66,25 @@ WaterShaderChoice WaterShaderInUse(ID3D11PixelShader* shader)
     return {};
 }
 
+RippleShader RippleShaderInUse(ID3D11PixelShader* shader)
+{
+    if (!shader || !g_clientImage.attached())
+    {
+        return RippleShader::None;
+    }
+    const uintptr_t inUse = ShaderInState(kPixelShaderState);
+    if (!inUse || ReadPointer(inUse) != reinterpret_cast<uintptr_t>(shader))
+    {
+        return RippleShader::None;
+    }
+    unsigned variant = 0;
+    if (VariantOf(kRippleSpreadShaderRva, inUse, variant))
+    {
+        return RippleShader::Spread;
+    }
+    return VariantOf(kRippleDiscShaderRva, inUse, variant) ? RippleShader::Discs : RippleShader::None;
+}
+
 GrassShaderChoice GrassShaderInUse(ID3D11VertexShader* shader)
 {
     if (!shader || !g_clientImage.attached())

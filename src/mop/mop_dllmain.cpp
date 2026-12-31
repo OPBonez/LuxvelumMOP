@@ -13,6 +13,7 @@
 #include "lamp_data.h"
 #include "light_archive.h"
 #include "stage_one_pass.h"
+#include "ripple_step.h"
 #include "water_foam.h"
 #include "water_look.h"
 #include "water_waves.h"
@@ -230,6 +231,7 @@ void StartLuxvelum()
         }
         mop::ConfigureWorldGrade(ReadGradeSettings(paths.ini));
         mop::ConfigureWaterLook(ReadWaterSettings(paths.ini), paths.waterData, paths.waterRegions, paths.waterFlow);
+        mop::ConfigureRippleStep(ProfileFloat(paths.ini, "WaterRipples", 0.5f));
     }
     mop::ConfigureGrassSway(ReadGrassSettings(paths.ini));
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);

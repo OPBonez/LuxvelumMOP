@@ -70,6 +70,8 @@ mop_shader(mp_water_surface_mirror mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOAR
 mop_shader(mp_water_waves_rows mp_water_waves.hlsl cs_5_0 /DSTAGE=0)
 mop_shader(mp_water_waves_columns mp_water_waves.hlsl cs_5_0 /DSTAGE=1)
 mop_shader(mp_water_waves_maps mp_water_waves.hlsl cs_5_0 /DSTAGE=2)
+mop_shader(mp_ripple_step mp_ripple_step.hlsl ps_5_0)
+mop_shader(mp_ripple_none mp_ripple_none.hlsl ps_5_0)
 mop_shader(mp_water_test_above mp_water_test.hlsl ps_5_0 /DKIND=0)
 mop_shader(mp_water_test_below mp_water_test.hlsl ps_5_0 /DKIND=1)
 mop_shader(mp_water_test_fog mp_water_test.hlsl ps_5_0 /DKIND=2)
@@ -124,6 +126,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/grass_sway.cpp
     ${REPO_ROOT}/src/mop/water_survey.cpp
     ${REPO_ROOT}/src/mop/water_look.cpp
+    ${REPO_ROOT}/src/mop/ripple_step.cpp
     ${REPO_ROOT}/src/mop/water_waves.cpp
     ${REPO_ROOT}/src/mop/water_foam.cpp
     ${REPO_ROOT}/src/mop/water_current.cpp

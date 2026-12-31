@@ -3,6 +3,7 @@
 #include "client_shaders.h"
 #include "depth_selection.h"
 #include "interface_start.h"
+#include "ripple_step.h"
 #include "vtable_hook.h"
 #include "water_depth.h"
 #include "water_look.h"
@@ -72,6 +73,9 @@ constexpr OwnShaderCode kOwnShaders[kOwnShaderCount] = {
 SetPixelShaderFn g_realSetPixelShader = nullptr;
 SetTopologyFn g_realSetTopology = nullptr;
 WaterShaderChoice g_drawing;
+RippleShader g_spreading = RippleShader::None;
+ID3D11PixelShader* g_rippleShader = nullptr;
+ID3D11PixelShader* g_rippleBound = nullptr;
 ID3D11Device* g_device = nullptr;
 ID3D11PixelShader* g_testShaders[kWaterShaderKinds] = {};
 ID3D11PixelShader* g_ownShaders[kOwnShaderCount] = {};
@@ -158,6 +162,17 @@ ID3D11PixelShader* ReplacementFor(ID3D11DeviceContext* context, const WaterShade
     return ours ? g_ownShaders[(choice.variant - kFirstOwnVariant) / kVariantsPerShader] : nullptr;
 }
 
+void ChooseRippleShader(ID3D11DeviceContext* context)
+{
+    ID3D11PixelShader* const ours = RippleShaderFor(context, g_spreading, g_view != WaterView::Client);
+    ID3D11PixelShader* const wanted = ours ? ours : g_rippleShader;
+    if (wanted != g_rippleBound)
+    {
+        g_realSetPixelShader(context, wanted, nullptr, 0);
+        g_rippleBound = wanted;
+    }
+}
+
 void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology)
 {
     const SetTopologyFn real = g_realSetTopology;
@@ -172,6 +187,11 @@ void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PR
         {
             BindWaterLook(context);
         }
+    }
+    if (g_spreading != RippleShader::None && !DepthSelectionSuspended())
+    {
+        EndRippleDraw(context);
+        ChooseRippleShader(context);
     }
     real(context, topology);
 }
@@ -200,9 +220,20 @@ void STDMETHODCALLTYPE SetPixelShaderWrapper(ID3D11DeviceContext* context, ID3D1
         return;
     }
     EndWaterDraws(context);
+    if (g_spreading != RippleShader::None)
+    {
+        EndRippleDraw(context);
+    }
     const WaterShaderChoice choice = WaterShaderInUse(shader);
     g_drawing = choice;
     g_ownDrawn = false;
+    g_spreading = choice.kind == WaterShader::None ? RippleShaderInUse(shader) : RippleShader::None;
+    if (g_spreading != RippleShader::None)
+    {
+        g_rippleShader = shader;
+        g_rippleBound = shader;
+        WatchWaterDraws(context);
+    }
     if (choice.kind == WaterShader::None)
     {
         real(context, shader, instances, instanceCount);
@@ -246,6 +277,7 @@ void Report()
     VF_LOG_INFO("mop:   the water's own depth kept in %u frame(s), given to the fog in %u, refused %u time(s)",
                 depth.framesDrawn, depth.framesMerged, depth.refusals);
     ReportWaterLook();
+    ReportRippleStep();
     g_frames = 0;
     g_framesWithWater = 0;
     g_replaced = 0;
@@ -269,8 +301,8 @@ void SwitchWaterView()
     g_view = g_view == WaterView::Own      ? WaterView::Client
              : g_view == WaterView::Client ? WaterView::Test
                                            : WaterView::Own;
-    VF_LOG_INFO("mop: %s with Ctrl+F12", g_view == WaterView::Own      ? "our water"
-                                         : g_view == WaterView::Client ? "the game's own water"
+    VF_LOG_INFO("mop: %s with Ctrl+F12", g_view == WaterView::Own      ? "our water and ripples"
+                                         : g_view == WaterView::Client ? "the game's own water and ripples"
                                                                        : "water painted by its depth as a test");
 }
 
@@ -279,6 +311,8 @@ void FinishWaterFrame(ID3D11DeviceContext* context)
     InstallWaterSurface(context);
     g_drawing = {};
     g_ownDrawn = false;
+    g_spreading = RippleShader::None;
+    FinishRippleFrame();
     FinishWaterDepthFrame();
     FinishWaterLookFrame();
     FinishSurveyFrame();

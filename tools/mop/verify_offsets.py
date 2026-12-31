@@ -46,6 +46,9 @@ WATER_VERTEX_SHADER_RVA = 0x0136AA08
 GRASS_SHADER_RVA = 0x0157D4F8
 GRASS_DEPTH_SHADER_RVA = 0x0157D508
 SHADER_CONSTANTS_RVA = 0x0157D5B0
+RIPPLE_SPREAD_SHADER_RVA = 0x013695A0
+RIPPLE_DISC_SHADER_RVA = 0x013695B0
+RIPPLE_WINDOW_COUNT_RVA = 0x0136953C
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -123,6 +126,20 @@ GUARDS = [
     ("the variants are counted at 0x58", 0x001187D9, bytes.fromhex("3B7B58")),
     ("a shader is 0x38 bytes", 0x001187C9, bytes.fromhex("486BD238")),
     ("the variants hang at 0x60", 0x001187CD, bytes.fromhex("48035360")),
+    ("the picture of a ripple window is kept at 0x13694B8", 0x0056B29F, bytes.fromhex("418984BEB8943601")),
+    ("the corner of a ripple window is kept at 0x1369648", 0x0056B30A, bytes.fromhex("4189848E48963601")),
+    ("its size in yards is read at 0x1369660", 0x0056B300, bytes.fromhex("F3410F5E94FE60963601")),
+    ("its size in points is set at 0x13694C8", 0x0056BF0E, bytes.fromhex("C705B0D5DF0000040000")),
+    ("a ripple step's length is read at 0x13694C0", 0x0056B820, bytes.fromhex("478B8C3DC0943601")),
+    ("the share of a ripple step passed is kept at 0x13694D0", 0x0056B858, bytes.fromhex("F3430F118C3DD0943601")),
+    ("the last ripple step is kept at 0x13694D8", 0x0056B871, bytes.fromhex("4389B43DD8943601")),
+    ("passing discs are listed at 0x13696D0", 0x0056B7BE, bytes.fromhex("4A8D8C3BD0963601")),
+    ("the passing discs are cleared", 0x00569B90, bytes.fromhex("4689B42BD0963601")),
+    ("the units' discs are listed at 0x1369710", 0x0056B8A0, bytes.fromhex("4A8DAC3810973601")),
+    ("the entries of a list of discs hang at 8", 0x0056A1C0, bytes.fromhex("498B4608")),
+    ("a disc's strength is read at 0x10", 0x0056A1C8, bytes.fromhex("F3440F104210")),
+    ("a disc's radius is read at 0xC", 0x0056A1E2, bytes.fromhex("F30F10420C")),
+    ("a disc's second number is read at 4", 0x0056A2AA, bytes.fromhex("F30F104A04")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -162,6 +179,9 @@ RIP_TARGETS = [
     ("the grass depth shader is read for a draw", 0x009F49D3, 7, GRASS_DEPTH_SHADER_RVA),
     ("a place of the grass is constant 23", 0x009F5E12, 8, SHADER_CONSTANTS_RVA + 23 * 16),
     ("the grass's own wind is constant 24", 0x009F2BC1, 7, SHADER_CONSTANTS_RVA + 24 * 16),
+    ("the shader that spreads ripples is read for a draw", 0x0056B544, 7, RIPPLE_SPREAD_SHADER_RVA),
+    ("the shader for discs of ripples is read for a draw", 0x0056A6B6, 7, RIPPLE_DISC_SHADER_RVA),
+    ("the ripple windows are counted", 0x0056B79D, 7, RIPPLE_WINDOW_COUNT_RVA),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 
