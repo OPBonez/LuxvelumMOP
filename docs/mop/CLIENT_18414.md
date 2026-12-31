@@ -829,7 +829,7 @@ At 0 lakes and rivers look as in the first run. Seen on 31 December 2026 at 13:2
 **The rivers' flow.** `water_current` and `mp_water_current.hlsli` read `waterflow.bin` as the 3.3.5a build does: the camera's map tile and its
 eight neighbours lie in one map (21), the waves are taken from two places that move against the current, half a second apart, and grow
 rougher with its speed. The foam of the rapids comes in above a speed of .05. `WaterFlow` is the strength, 0 to 2, 1 by default. Water
-in rooms and beyond 533 yards does not flow, nor does any map but the two old continents, for which alone there is a flow file.
+in rooms and beyond 533 yards does not flow. The old file covers the two old continents only; the newer zones follow below.
 
 The file was made for the old world, so it was compared with the water in this client's own map files:
 
@@ -860,7 +860,41 @@ There is no authored type for these zones. The choice rests on two things: how t
 
 Lakes and rivers are told by the name of their area. The rest of Feralas has 1337 and that of Un'Goro 1297 now. Deepholm's quicksilver, the
 sea and dungeons are left out. Every new chunk outside the Isle of Thunder, 7086, was checked against its place in the world and has
-inland water there. Calculated for the Jade Forest at 6 yards, 59% of the light comes through instead of 40%. Not seen in the game yet.
+inland water there. Calculated for the Jade Forest at 6 yards, 59% of the light comes through instead of 40%. Seen on the Wandering Isle on 31 December
+2026 at 14:02 server time, in the pool at 1213 3511, and approved by the owner, who missed the flow in the rivers there.
+
+**Flow of the newer zones' rivers.** `tools/mop/build_river_flow.py` writes `data/waterflow-5.4.8.bin`, installed as `waterflow.bin`: the
+4419 blocks of the old file, unchanged, and 4784 more. It takes about 50 seconds.
+
+```
+python tools/mop/build_river_flow.py <client>/Data data/waterflow.bin data/waterflow-5.4.8.bin
+```
+
+The client has no authored flow: `LiquidObject.dbc` has fields for direction and speed, but they are 0 in all rows but one. So the
+current is calculated from the water in the map files, on cells of 4.17 yards:
+
+- Cells whose levels differ by less than 1.5 yards belong to one body, and level bodies up to 3 cells apart are joined.
+- A body empties where lower water or the sea lies within 8 cells, and is fed where higher water does. With only an outlet, the source is
+  the far end; with only an inlet, the water spreads over the body; with neither, it runs from its highest to its lowest cells, or stays
+  still if they differ by less than .3 yards.
+- Between the two a potential flow is solved, so a narrow river runs fast and a wide lake hardly moves. The slope adds to the speed.
+
+These currents are derived, not authored, and may differ from what an artist would have drawn. A separate script read the finished file and
+followed the drift for up to 450 yards:
+
+| Map | Falls | Level | Rises | Median speed | 99% |
+|---|---|---|---|---|---|
+| Eastern Kingdoms, newer zones | 551 | 617 | 0 | .017 | .189 |
+| Kalimdor, newer zones | 845 | 905 | 4 | .022 | .188 |
+| Lost Isles and Kezan | 266 | 259 | 0 | .045 | .137 |
+| Gilneas | 157 | 309 | 0 | .017 | .088 |
+| Wandering Isle | 919 | 619 | 1 | .037 | .159 |
+| Pandaria | 4855 | 3143 | 258 | .035 | .172 |
+| Isle of Thunder | 172 | 102 | 0 | .064 | .178 |
+
+Most of Pandaria's rises, 218, are in the Gilded Fan and the Gilding Stream. The client's water has a hump of .8 yards there, but the river
+as a whole runs from the lake at 145.4 to its fall at 144.8. Closed ponds stay still, the pool at 1213 3511 among them. Not seen in the
+game yet.
 
 ## Lamps
 

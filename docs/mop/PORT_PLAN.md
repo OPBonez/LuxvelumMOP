@@ -175,7 +175,10 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** the river north of Crystal Lake flows and foams
 - [ ] Ripples of our own, if the client's do not suffice
 - [x] Water types of the zones added since Cataclysm (`convert_new_waters.py`)
-- [ ] **Test:** a lake and a river in the Jade Forest or Hyjal, and a lake of the Wandering Isle
+- [x] **Tested in the game, 31 December 2026:** a pool of the Wandering Isle; the rivers there were still
+- [ ] **Test:** a lake and a river in the Jade Forest or Hyjal
+- [x] Flow of the rivers in the zones added since Cataclysm (`build_river_flow.py`)
+- [ ] **Test:** a river of the Wandering Isle flows
 
 ### Later stages
 
@@ -194,7 +197,8 @@ stands. Several may be dropped: the owner's client already runs MoP's own sun sh
   address this port takes must be checked against that list before it is trusted.
 - **Data.** The fog and water kits were built for the old world. Pandaria and Cataclysm's zones have fog
   derived from the client's lights, not authored for them. The changed parts of Eastern Kingdoms and Kalimdor keep
-  Classic's. Under water the new zones have fog as well. `waterflow.bin` covers the old world only.
+  Classic's. Under water the new zones have fog as well. The
+  rivers' flow in the new zones is calculated from their water, not authored.
 
 ## Toolchain
 
