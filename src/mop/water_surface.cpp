@@ -14,6 +14,8 @@
 #include "shaders/mp_water_surface_13.h"
 #include "shaders/mp_water_surface_14.h"
 #include "shaders/mp_water_surface_15.h"
+#include "shaders/mp_water_surface_16.h"
+#include "shaders/mp_water_surface_17.h"
 #include "shaders/mp_water_test_above.h"
 #include "shaders/mp_water_test_below.h"
 #include "shaders/mp_water_test_fog.h"
@@ -30,7 +32,7 @@ constexpr size_t kSetTopologySlot = 24;
 constexpr unsigned kReportFrames = 1800;
 constexpr unsigned kMostVariants = 32;
 constexpr unsigned kFirstOwnVariant = 12;
-constexpr unsigned kOwnVariants = 4;
+constexpr unsigned kOwnVariants = 6;
 
 enum class WaterView
 {
@@ -67,6 +69,8 @@ constexpr OwnShaderCode kOwnShaders[kOwnVariants] = {
     {g_mp_water_surface_13, sizeof(g_mp_water_surface_13)},
     {g_mp_water_surface_14, sizeof(g_mp_water_surface_14)},
     {g_mp_water_surface_15, sizeof(g_mp_water_surface_15)},
+    {g_mp_water_surface_16, sizeof(g_mp_water_surface_16)},
+    {g_mp_water_surface_17, sizeof(g_mp_water_surface_17)},
 };
 
 SetPixelShaderFn g_realSetPixelShader = nullptr;

@@ -71,6 +71,7 @@ ID3D11ShaderResourceView* g_mapView = nullptr;
 int g_mapId = -1;
 std::vector<uint8_t> g_mapTypes;
 bool g_mapMade = false;
+bool g_mapHasTypes = false;
 bool g_filledThisFrame = false;
 unsigned g_framesDrawn = 0;
 unsigned g_framesWithoutSky = 0;
@@ -188,6 +189,7 @@ bool EnsureMap(int mapId)
     SafeRelease(g_map);
     int placed = 0;
     g_mapTypes = TypesOfMap(mapId, placed);
+    g_mapHasTypes = placed > 0;
     D3D11_TEXTURE2D_DESC shape = {};
     shape.Width = kMapGridChunks;
     shape.Height = kMapGridChunks;
@@ -207,7 +209,8 @@ bool EnsureMap(int mapId)
         VF_LOG_ERROR("mop: the map of water types could not be made for map %d", mapId);
         return false;
     }
-    VF_LOG_INFO("mop: water types of map %d, %d chunk(s) with their own", mapId, placed);
+    VF_LOG_INFO("mop: water types of map %d, %d chunk(s) with their own%s", mapId, placed,
+                g_mapHasTypes ? "" : ", so the zones' colours are used");
     return true;
 }
 
@@ -362,6 +365,7 @@ bool FillFrame(ID3D11DeviceContext* context)
     g_constants.kinds[0] = static_cast<float>(TypeOf(WaterClass::Lake));
     g_constants.kinds[1] = static_cast<float>(TypeOf(WaterClass::Ocean));
     g_constants.kinds[2] = static_cast<float>(TypeOf(WaterClass::Interior));
+    g_constants.kinds[3] = g_mapHasTypes ? 0.0f : 1.0f;
     context->UpdateSubresource(g_buffer, 0, nullptr, &g_constants, 0, 0);
     g_filledThisFrame = true;
     ++g_framesDrawn;

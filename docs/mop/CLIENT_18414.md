@@ -728,7 +728,7 @@ lakes and rivers of the ground, 1 for water of buildings, and indoor water (row 
 variant: twice the reflection's kind, plus 6 for each ripple window, plus 1. With two windows, 13 mirrors and has the coarse scene, 15
 has the coarse scene alone and 17 the mirror alone. So the variant says nothing of the kind of water.
 
-**Our water.** `mp_water_surface.hlsl` takes the place of the variants 12 to 15, those of Liquid Detail at Ultra with ripples; its input
+**Our water.** `mp_water_surface.hlsl` takes the place of the variants 12 to 17, those of Liquid Detail at Ultra with ripples; its input
 registers were compared with the client's four pixel shaders and with the vertex variants 8 to 11 that feed them. It keeps the
 client's ripples, foam and reflected scenes. New are
 
@@ -762,7 +762,22 @@ square, at `WaterWind` 1 and time 100 s:
 The bubbles in the water that brighten it are 0 there, except .048 in pattern 9. From the waves come the refraction, the scattering in the
 crests, the roughness of the reflection and the glint, as in `vw_optics.hlsli`. The glint has the sun disc's colour with the brightness of
 the direct light. `WaterWaves`, `WaterWind`, `WaterReflectionWaviness`, `WaterSpecular`, `WaterMoonGlint` and `WaterGlintWidth` have the 3.3.5a
-settings' meaning. Not yet seen in the game.
+settings' meaning.
+
+**The waves' first run**, 31 December, a river on the Wandering Isle. Seven patterns cost .38 to .47 ms of the graphics card, and no error
+was logged. Over 21 seconds each at one place, 1800 frames took 20.8 s with our water in 1692 of them and 21.0 s with the client's
+alone, so both ran at about 86 frames a second.
+
+**The zones' own colours.** On that river the client's water is green, 107 129 76 on the screen, and ours was brown, 129 109 74. The
+isle's river colours are 0 58 6 near and 29 86 51 far, but the general lake scatters only a quarter of the light, so the river bed and the
+orange reflection decided the colour. White light and the zone's colour in full changed the calculated result by at most 19 of 255.
+The client takes the colour as it is, from texture 2 by depth times the vertex light, and gives the reflection 60% of it. On
+a map without types of its own, which is every map but the two old continents, our water now scatters that colour, unchanged by the
+light, and gives half of it to the reflection. Calculated for the isle from 82 97 60 to 96 111 74 at 5 and 12 yards without that half, and
+71 93 55 to 86 102 64 at 5 yards with it, before the fog. Indoor water keeps its type. Not yet seen in the game.
+
+**Variants 16 and 17** first appeared there. They are 12 and 13 without the coarse scene of texture 1, with the fog colour of constant 21 in
+its place; their inputs are the same. The port replaces them as well.
 
 Not in yet: the foam of the waves and shores in the modern masks, and the rivers' flow.
 

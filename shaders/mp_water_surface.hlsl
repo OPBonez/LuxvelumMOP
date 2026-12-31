@@ -2,6 +2,7 @@
 #include "mp_water_types.hlsli"
 
 Texture2D CoarseScene : register(t1);
+Texture2D ZoneColours : register(t2);
 Texture2D MirroredScene : register(t3);
 Texture2D NearRipples : register(t4);
 Texture2D ShoreFoam : register(t7);
@@ -9,6 +10,7 @@ Texture2D FarRipples : register(t8);
 Texture2DArray<float4> WaveMaps : register(t17);
 Texture2DArray<float2> WaveFoam : register(t18);
 SamplerState CoarseSampler : register(s1);
+SamplerState ZoneSampler : register(s2);
 SamplerState MirrorSampler : register(s3);
 SamplerState NearRippleSampler : register(s4);
 SamplerState WaveSampler : register(s5);
@@ -42,6 +44,8 @@ static const float kLeastAlpha = 1.0e-3;
 static const float kLeastAcross = 1.0e-4;
 static const float kLeastMasking = 1.0e-5;
 static const float kGlintShoulder = 0.8;
+static const float kZoneReflection = 0.5;
+static const float kZoneRoughness = 0.1;
 static const float kRefractionPerSlopeYard = 0.005;
 static const float kMostRefractionYards = 50.0;
 static const float kShorePerYard = 2.0;
@@ -145,11 +149,15 @@ float3 Projected(float3 fromCamera)
 
 float3 Reflected(float3 fromCamera, float3 direction, float3 normal)
 {
+#if COARSE
     float facing = saturate((dot(direction, normal) + 1.0) * 0.45 + 0.1);
     float3 back = float3(-normal.xy, 0.0) - direction;
     float3 coarseClip = Projected(fromCamera + lerp(direction, back, facing) * kCoarseReach);
     float2 coarseUv = float2(coarseClip.x, -coarseClip.y) / coarseClip.z * 0.5 + 0.5;
     float3 colour = CoarseScene.Sample(CoarseSampler, coarseUv).rgb;
+#else
+    float3 colour = client[21].rgb;
+#endif
 #if MIRROR
     float3 bounced = reflect(direction, normal);
     float3 mirrorClip = Projected(fromCamera + bounced * kMirrorReach);
@@ -182,7 +190,7 @@ Below Refracted(float2 uv, float2 slope, float surface, float straight)
 }
 
 float3 Scattered(WaterLook look, WaterLight light, float3 toCamera, float cosine, Waves waves, float distance,
-                 float3 kept)
+                 float3 kept, float3 zoneColour)
 {
     float g = look.anisotropy;
     float toward = -dot(toCamera, light.direction);
@@ -193,7 +201,8 @@ float3 Scattered(WaterLook look, WaterLight light, float3 toCamera, float cosine
     float3 sun = light.sun * kPi;
     float3 direct = (forward * phase / (4.0 * kPi) + bubbles) * normaliser * sun;
     float3 around = exp(-kSunFadePerYard * distance) / (4.0 * kPi) * sun + light.sky;
-    return (1.0 - kept) * (direct + look.intensities.z * around) * lerp(look.trough, look.crest, kColourMix);
+    float3 colour = lerp(lerp(look.trough, look.crest, kColourMix), zoneColour, light.zoneOwn);
+    return (1.0 - kept) * (direct + lerp(look.intensities.z * around, 1.0, light.zoneOwn)) * colour;
 }
 
 float Glint(float variance, float3 normal, float3 toCamera, float3 toLight, float3 halfway)
@@ -259,11 +268,16 @@ float4 main(RippledVertex vertex) : SV_Target
     Below below = Refracted(uv, waves.rise, surface, straight);
     float3 kept = exp(-look.absorption * below.yards);
 
+    float2 stripPlace = vertex.water.depthColour + abs(waves.rise) * kZoneRoughness;
+    float3 zoneColour = Linear(ZoneColours.Sample(ZoneSampler, stripPlace).rgb * vertex.light);
+    float3 reflected = Reflected(fromCamera, direction, calmer);
+    reflected = lerp(reflected, zoneColour, light.zoneOwn * kZoneReflection);
+
     float3 halfway = normalize(light.direction - direction);
     float leaves = 1.0 - Fresnel(-dot(direction, halfway)) * light.visible;
     float3 colour = kept * below.colour * leaves;
-    colour += Scattered(look, light, -direction, cosine, waves, surface, kept);
-    colour += Reflected(fromCamera, direction, calmer) * (EnvironmentShare(roughness, cosine) * look.reflection);
+    colour += Scattered(look, light, -direction, cosine, waves, surface, kept, zoneColour);
+    colour += reflected * (EnvironmentShare(roughness, cosine) * look.reflection);
     colour += Softened(light.glint * Glint(waves.variance, normal, -direction, light.direction, halfway));
 
     float3 encoded = Encoded(KeepHue(colour));
