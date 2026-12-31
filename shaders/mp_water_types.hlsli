@@ -2,7 +2,8 @@
 #define MP_WATER_TYPES_HLSLI
 
 static const int kMostWaterTypes = 24;
-static const int kRowsPerWaterType = 4;
+static const int kWaveRows = 3;
+static const int kRowsPerWaterType = 4 + kWaveRows;
 static const float kOceanMark = 2.0;
 static const float kBuildingMark = 1.0;
 static const float kRoomStrength = 1.0;
@@ -15,6 +16,8 @@ cbuffer WaterTypes : register(b12)
     float4 waterSky;
     float4 waterGrid;
     float4 waterKinds;
+    float4 waterGlint;
+    float4 waterWaveScales[kWaveRows];
     float4 waterTypes[kMostWaterTypes * kRowsPerWaterType];
 };
 
@@ -28,6 +31,8 @@ struct WaterLook
     float3 crest;
     float anisotropy;
     float3 trough;
+    float roughness;
+    float4 waves[kWaveRows];
 };
 
 struct WaterLight
@@ -36,7 +41,7 @@ struct WaterLight
     float3 sky;
     float3 direction;
     float visible;
-    float glint;
+    float3 glint;
 };
 
 bool IsOcean(float4 marks)
@@ -69,7 +74,7 @@ WaterLook LookAt(float3 place, float4 marks)
                         share.x * share.y};
     bool single = IsOcean(marks) || IsInRoom(marks);
     int only = IsOcean(marks) ? (int)waterKinds.y : (int)waterKinds.z;
-    float4 rows[kRowsPerWaterType] = {(float4)0.0, (float4)0.0, (float4)0.0, (float4)0.0};
+    float4 rows[kRowsPerWaterType] = (float4[kRowsPerWaterType])0;
     [unroll] for (int corner = 0; corner < 4; ++corner)
     {
         int type = single ? only : TypeOfChunk(first + int2(corner & 1, corner >> 1));
@@ -85,6 +90,11 @@ WaterLook LookAt(float3 place, float4 marks)
     look.crest = rows[2].rgb;
     look.anisotropy = rows[2].w;
     look.trough = rows[3].rgb;
+    look.roughness = rows[3].w;
+    [unroll] for (int wave = 0; wave < kWaveRows; ++wave)
+    {
+        look.waves[wave] = rows[4 + wave];
+    }
     return look;
 }
 
@@ -96,7 +106,7 @@ WaterLight LightOn(float4 marks, float3 vertexLight)
     light.visible = room ? 0.0 : waterSun.w;
     light.sun = room ? 0.0 : waterSun.rgb;
     light.sky = room ? waterSky.w * saturate(vertexLight) : waterSky.rgb;
-    light.glint = room ? 0.0 : waterBody.w;
+    light.glint = room ? 0.0 : waterGlint.rgb;
     return light;
 }
 

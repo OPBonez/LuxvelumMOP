@@ -66,6 +66,8 @@ GUARDS = [
     ("the direct light is the blend's second colour", 0x00CB1EE8, bytes.fromhex("44894304")),
     ("the ambient light is read from the light data", 0x00CB1EEC, bytes.fromhex("458B4210")),
     ("the ambient light is the blend's first colour", 0x00CB1FAB, bytes.fromhex("448903")),
+    ("the sun's colour is read from the light data", 0x00CB24D9, bytes.fromhex("458B422C")),
+    ("the sun's colour is the blend's tenth colour", 0x00CB258C, bytes.fromhex("44894324")),
     ("the camera position is handed to the sky", 0x009D0DF5, bytes.fromhex("4881C2901A0000")),
     ("the look direction is handed to the sky", 0x009D0DDD, bytes.fromhex("4C8D82A81A0000")),
     ("the look direction is kept at 0x30", 0x00CABF94, bytes.fromhex("894130")),

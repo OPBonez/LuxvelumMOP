@@ -13,6 +13,7 @@
 #include "light_archive.h"
 #include "stage_one_pass.h"
 #include "water_look.h"
+#include "water_waves.h"
 #include "world_fog_pass.h"
 #include "world_grade.h"
 #include "world_grid_pass.h"
@@ -162,6 +163,11 @@ mop::WaterLookSettings ReadWaterSettings(const std::string& iniPath)
     water.reflections = ProfileFloat(iniPath, "WaterReflections", water.reflections);
     water.glint = ProfileFloat(iniPath, "WaterSpecular", water.glint);
     water.zoneColours = ProfileFloat(iniPath, "WaterZoneColors", water.zoneColours);
+    water.moonGlint = ProfileFloat(iniPath, "WaterMoonGlint", water.moonGlint);
+    water.glintWidth = ProfileFloat(iniPath, "WaterGlintWidth", water.glintWidth);
+    water.waves = ProfileFloat(iniPath, "WaterWaves", water.waves);
+    water.wind = ProfileFloat(iniPath, "WaterWind", water.wind);
+    water.waviness = ProfileFloat(iniPath, "WaterReflectionWaviness", water.waviness);
     return water;
 }
 
@@ -169,6 +175,7 @@ DWORD WINAPI InstallThread(LPVOID)
 {
     ReportInstall(mop::InstallD3d11EntryHook());
     PrepareAuthoredNoise();
+    mop::PrepareWaterWaves();
     return 0;
 }
 

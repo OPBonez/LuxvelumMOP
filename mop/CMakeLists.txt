@@ -62,6 +62,9 @@ mop_shader(mp_water_surface_12 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DMIRROR=1
 mop_shader(mp_water_surface_13 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DMIRROR=1 /DFOAM=1)
 mop_shader(mp_water_surface_14 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DMIRROR=0 /DFOAM=0)
 mop_shader(mp_water_surface_15 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DMIRROR=0 /DFOAM=1)
+mop_shader(mp_water_waves_rows mp_water_waves.hlsl cs_5_0 /DSTAGE=0)
+mop_shader(mp_water_waves_columns mp_water_waves.hlsl cs_5_0 /DSTAGE=1)
+mop_shader(mp_water_waves_maps mp_water_waves.hlsl cs_5_0 /DSTAGE=2)
 mop_shader(mp_water_test_above mp_water_test.hlsl ps_5_0 /DKIND=0)
 mop_shader(mp_water_test_below mp_water_test.hlsl ps_5_0 /DKIND=1)
 mop_shader(mp_water_test_fog mp_water_test.hlsl ps_5_0 /DKIND=2)
@@ -100,6 +103,8 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/water_surface.cpp
     ${REPO_ROOT}/src/mop/water_survey.cpp
     ${REPO_ROOT}/src/mop/water_look.cpp
+    ${REPO_ROOT}/src/mop/water_waves.cpp
+    ${REPO_ROOT}/src/water_spectrum.cpp
     ${REPO_ROOT}/src/water_data.cpp
     ${REPO_ROOT}/src/water_regions.cpp
     ${REPO_ROOT}/src/mop/water_depth.cpp

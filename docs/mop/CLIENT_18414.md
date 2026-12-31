@@ -519,6 +519,7 @@ path.
 | `0x1B0` | ambient light, `0xAARRGGBB` | first colour of the blended light, filled by `0xCB1DB0` from the light data's `0x10` |
 | `0x1B4` | direct light, `0xAARRGGBB` | second colour of the blended light, from the light data's `0x0C` |
 | `0x1BC` to `0x1CC` | the sky's five colours, top to horizon | the same function, from `0x14` to `0x24` of the light data |
+| `0x1D4` | the sun disc's colour | from `0x2C`, read at `0xCB24D9` and stored at `0xCB258C` |
 | `0x1E8`, `0x1EC` | the sea's colour, near and far | from `0x40` and `0x44` |
 | `0x1F0`, `0x1F4` | the rivers' colour, near and far | from `0x48` and `0x4C` |
 | `0x208` | glow, 0 to 1 | returned by `0xCA8860`, whose only caller hands it to the glow effect |
@@ -729,7 +730,7 @@ has the coarse scene alone and 17 the mirror alone. So the variant says nothing 
 
 **Our water.** `mp_water_surface.hlsl` takes the place of the variants 12 to 15, those of Liquid Detail at Ultra with ripples; its input
 registers were compared with the client's four pixel shaders and with the vertex variants 8 to 11 that feed them. It keeps the
-client's waves, ripples, foam and reflected scenes. New are
+client's ripples, foam and reflected scenes. New are
 
 - the colour and clearness: each channel is absorbed by itself over the yards of water behind the surface, and sun and sky scatter in
   it, as in `vw_optics.hlsli`, with the numbers of the 17 types in `waterdata.bin`
@@ -738,7 +739,32 @@ client's waves, ripples, foam and reflected scenes. New are
 - the light: the drawn sun or moon with the direct light, and the mean of the sky's five colours
 - the reflection's share by the angle of view, and a glint under the drawn sun or moon that a storm hides
 
-Not in yet: oxygen and foam of the simulated waves, which brighten the water in 3.3.5a, and the rivers' flow.
+**Its first run**, 31 December, Crystal Lake in Elwynn at 09:06 server time. The log had our water in every frame it was chosen, type
+1324, its own depth in every frame, and no error. The fog cost 2.6 to 2.7 ms with our water and with the client's. The owner called
+the look good. Sea, swamp, canal and night have not been seen.
+
+**Its waves.** `water_waves` makes the 3.3.5a build's waves in three compute shaders, all in `mp_water_waves.hlsl`: the spectrum at this
+moment with the transform along the rows, the transform along the columns, and the slopes, their squares and the two foam states
+with it. The random numbers and strengths come from `water_spectrum.cpp`, shared with the 3.3.5a build, at the start. A pattern is 256 by
+256; there are ten, in the layers of one texture (17) and one for the foam states (18), read with the client's own wave sampler (5).
+Compute shaders have bindings of their own, so the client's drawing state stays as it is. The waves are made before the first water
+draw of a frame, and only the patterns of the lake, the sea, indoor water and the types within 24 chunks of the camera.
+
+A Python model with the shader's own indexing agrees with the plain Fourier sum to 1e-17. It gives these slopes, as root mean
+square, at `WaterWind` 1 and time 100 s:
+
+| Pattern | Yards | Slope | Used by |
+|---|---|---|---|
+| 0, 1, 2 | 32, 64, 16 | .012, .045, .010 | lakes and rivers, indoors 0 and 1 |
+| 3, 4, 5, 6 | 128, 256, 512, 32 | .035, .022, .004, .059 | the sea |
+| 7, 8, 9 | 32, 32, 46 | .019, .105, .025 | some zones' own types |
+
+The bubbles in the water that brighten it are 0 there, except .048 in pattern 9. From the waves come the refraction, the scattering in the
+crests, the roughness of the reflection and the glint, as in `vw_optics.hlsli`. The glint has the sun disc's colour with the brightness of
+the direct light. `WaterWaves`, `WaterWind`, `WaterReflectionWaviness`, `WaterSpecular`, `WaterMoonGlint` and `WaterGlintWidth` have the 3.3.5a
+settings' meaning. Not yet seen in the game.
+
+Not in yet: the foam of the waves and shores in the modern masks, and the rivers' flow.
 
 ## Lamps
 

@@ -1,5 +1,6 @@
 #include "water_look.h"
 
+#include "water_waves.h"
 #include "world_state.h"
 #include "../log.h"
 #include "../water_data.h"
@@ -18,7 +19,8 @@ namespace
 constexpr UINT kConstantSlot = 12;
 constexpr UINT kMapSlot = 16;
 constexpr int kMostTypes = 24;
-constexpr int kRowsPerType = 4;
+constexpr int kWaveRows = 3;
+constexpr int kRowsPerType = 4 + kWaveRows;
 constexpr int kSpreadChunks = 2;
 constexpr float kGamma = 2.2f;
 constexpr float kMoonShare = 0.35f;
@@ -27,6 +29,11 @@ constexpr float kRoomLight = 0.25f;
 constexpr float kHorizonHalfWidth = 0.1f;
 constexpr float kWaterF0 = 0.02f;
 constexpr float kLeastClarity = 0.01f;
+constexpr float kDiscAlpha = 0.02f;
+constexpr float kLeastLight = 1.0e-6f;
+constexpr float kLightWeights[3] = {0.2126f, 0.7152f, 0.0722f};
+constexpr int kWaveReachChunks = 24;
+static_assert(kWaveRows * 4 == kWaterMaxTiles, "one share for each wave pattern");
 
 struct TypeRows
 {
@@ -34,6 +41,7 @@ struct TypeRows
     float intensities[4];
     float crest[4];
     float trough[4];
+    float waves[kWaterMaxTiles];
 };
 
 struct Constants
@@ -43,10 +51,13 @@ struct Constants
     float sky[4];
     float grid[4];
     float kinds[4];
+    float glint[4];
+    float waveScales[kWaterMaxTiles];
     TypeRows types[kMostTypes];
 };
 static_assert(sizeof(TypeRows) == kRowsPerType * 4 * sizeof(float), "rows of mp_water_types.hlsli");
-static_assert(sizeof(Constants) == (5 + kMostTypes * kRowsPerType) * 4 * sizeof(float), "mp_water_types.hlsli");
+static_assert(sizeof(Constants) == (6 + kWaveRows + kMostTypes * kRowsPerType) * 4 * sizeof(float),
+              "mp_water_types.hlsli");
 
 WaterLookSettings g_settings;
 WaterData g_data;
@@ -58,6 +69,7 @@ ID3D11Buffer* g_buffer = nullptr;
 ID3D11Texture2D* g_map = nullptr;
 ID3D11ShaderResourceView* g_mapView = nullptr;
 int g_mapId = -1;
+std::vector<uint8_t> g_mapTypes;
 bool g_mapMade = false;
 bool g_filledThisFrame = false;
 unsigned g_framesDrawn = 0;
@@ -175,7 +187,7 @@ bool EnsureMap(int mapId)
     SafeRelease(g_mapView);
     SafeRelease(g_map);
     int placed = 0;
-    const std::vector<uint8_t> types = TypesOfMap(mapId, placed);
+    g_mapTypes = TypesOfMap(mapId, placed);
     D3D11_TEXTURE2D_DESC shape = {};
     shape.Width = kMapGridChunks;
     shape.Height = kMapGridChunks;
@@ -186,7 +198,7 @@ bool EnsureMap(int mapId)
     shape.Usage = D3D11_USAGE_IMMUTABLE;
     shape.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA texels = {};
-    texels.pSysMem = types.data();
+    texels.pSysMem = g_mapTypes.data();
     texels.SysMemPitch = kMapGridChunks;
     if (FAILED(g_device->CreateTexture2D(&shape, &texels, &g_map)) ||
         FAILED(g_device->CreateShaderResourceView(g_map, nullptr, &g_mapView)))
@@ -199,8 +211,47 @@ bool EnsureMap(int mapId)
     return true;
 }
 
-void FillTypes(const SkyState& sky)
+uint32_t WavesOf(int type)
 {
+    uint32_t patterns = 0;
+    if (type >= 0 && type < static_cast<int>(g_data.Presets().size()))
+    {
+        for (const int32_t pattern : g_data.Presets()[type].tiles)
+        {
+            if (pattern >= 0 && pattern < static_cast<int32_t>(g_data.Tiles().size()))
+            {
+                patterns |= 1u << pattern;
+            }
+        }
+    }
+    return patterns;
+}
+
+uint32_t WavesAround(const float* camera)
+{
+    uint32_t patterns = WavesOf(TypeOf(WaterClass::Lake)) | WavesOf(TypeOf(WaterClass::Ocean)) |
+                        WavesOf(TypeOf(WaterClass::Interior));
+    const int column = static_cast<int>((kMapGridOriginYards - camera[1]) / kMapChunkYards);
+    const int row = static_cast<int>((kMapGridOriginYards - camera[0]) / kMapChunkYards);
+    const int lastRow = std::min(row + kWaveReachChunks, kMapGridChunks - 1);
+    const int lastColumn = std::min(column + kWaveReachChunks, kMapGridChunks - 1);
+    for (int y = std::max(row - kWaveReachChunks, 0); y <= lastRow; ++y)
+    {
+        for (int x = std::max(column - kWaveReachChunks, 0); x <= lastColumn; ++x)
+        {
+            const int type = g_mapTypes[static_cast<size_t>(y) * kMapGridChunks + x];
+            patterns |= type > 0 ? WavesOf(type - 1) : 0u;
+        }
+    }
+    return patterns;
+}
+
+void FillTypes(const SkyState& sky, uint32_t waves)
+{
+    for (size_t pattern = 0; pattern < g_data.Tiles().size() && pattern < kWaterMaxTiles; ++pattern)
+    {
+        g_constants.waveScales[pattern] = 1.0f / std::max(g_data.Tiles()[pattern].size, 1.0f);
+    }
     const float share = std::clamp(g_settings.zoneColours, 0.0f, 1.0f);
     const int ocean = TypeOf(WaterClass::Ocean);
     const std::vector<WaterPreset>& presets = g_data.Presets();
@@ -228,8 +279,33 @@ void FillTypes(const SkyState& sky)
         rows.absorption[3] = preset.roughness[2] * g_settings.reflections;
         std::memcpy(rows.intensities, preset.scatteringIntensities, sizeof(rows.intensities));
         rows.crest[3] = preset.scatteringBottom[3];
-        rows.trough[3] = 0.0f;
+        rows.trough[3] = preset.roughness[1];
+        const uint32_t own = WavesOf(type) & waves;
+        for (int pattern = 0; pattern < kWaterMaxTiles; ++pattern)
+        {
+            rows.waves[pattern] = own & (1u << pattern) ? 1.0f : 0.0f;
+        }
     }
+}
+
+float Brightness(const float* light)
+{
+    return kLightWeights[0] * light[0] + kLightWeights[1] * light[1] + kLightWeights[2] * light[2];
+}
+
+void FillGlint(const SkyState& sky, const float* direct, float visible)
+{
+    float disc[3];
+    Linear(sky.night ? sky.directLight : sky.sunDisc, disc);
+    const float discLight = Brightness(disc);
+    const float strength = visible * (1.0f - sky.storm) * g_settings.glint *
+                           (sky.night ? g_settings.moonGlint * kMoonShare : 1.0f);
+    const float scale = discLight > kLeastLight ? strength * Brightness(direct) / discLight : 0.0f;
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        g_constants.glint[channel] = disc[channel] * scale;
+    }
+    g_constants.glint[3] = kDiscAlpha * g_settings.glintWidth;
 }
 
 void FillLight(const SkyState& sky)
@@ -257,8 +333,9 @@ void FillLight(const SkyState& sky)
         g_constants.sky[channel] = around[channel] * kSkyShare;
     }
     g_constants.sun[3] = visible;
-    g_constants.body[3] = visible * (1.0f - sky.storm) * g_settings.glint;
+    g_constants.body[3] = g_settings.waviness;
     g_constants.sky[3] = kRoomLight;
+    FillGlint(sky, sun, visible);
 }
 
 bool FillFrame(ID3D11DeviceContext* context)
@@ -269,12 +346,16 @@ bool FillFrame(ID3D11DeviceContext* context)
     }
     WorldState world;
     SkyState sky;
-    if (!ReadWorldState(world) || !ReadSkyState(sky) || !EnsureMap(world.mapId))
+    float camera[3] = {};
+    float direction[3] = {};
+    if (!ReadWorldState(world) || !ReadSkyState(sky) || !ReadClientCamera(camera, direction) ||
+        !EnsureMap(world.mapId))
     {
         ++g_framesWithoutSky;
         return false;
     }
-    FillTypes(sky);
+    const uint32_t waves = WavesAround(camera);
+    FillTypes(sky, SimulateWaterWaves(context, waves) ? waves : 0u);
     FillLight(sky);
     g_constants.grid[0] = kMapGridOriginYards;
     g_constants.grid[1] = 1.0f / kMapChunkYards;
@@ -296,6 +377,7 @@ void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& ty
     if (g_loaded)
     {
         g_places.Load(placesPath);
+        ConfigureWaterWaves({settings.waves, settings.wind}, g_data.Tiles());
     }
     VF_LOG_INFO("mop: the water's own colours %s, %d type(s), clearness %.2f, zone colours %.2f",
                 g_loaded ? "on" : "off", static_cast<int>(g_data.Presets().size()), settings.clarity,
@@ -311,6 +393,7 @@ void BindWaterLook(ID3D11DeviceContext* context)
 {
     context->PSSetConstantBuffers(kConstantSlot, 1, &g_buffer);
     context->PSSetShaderResources(kMapSlot, 1, &g_mapView);
+    BindWaterWaves(context);
 }
 
 void FinishWaterLookFrame()
@@ -328,10 +411,11 @@ void ReportWaterLook()
         return;
     }
     const Constants& c = g_constants;
-    VF_LOG_INFO("mop:   our water in %u frame(s), without a sky in %u; type here %u; sun %.3f %.3f %.3f at height %.2f, "
-                "sky %.3f %.3f %.3f, glint %.2f",
+    VF_LOG_INFO("mop:   our water in %u frame(s), without a sky in %u; type here %u; sun %.3f %.3f %.3f at height "
+                "%.2f, sky %.3f %.3f %.3f, glint %.3f %.3f %.3f",
                 g_framesDrawn, g_framesWithoutSky, g_places.LiquidAt(world.mapId, camera), c.sun[0], c.sun[1], c.sun[2],
-                c.body[2], c.sky[0], c.sky[1], c.sky[2], c.body[3]);
+                c.body[2], c.sky[0], c.sky[1], c.sky[2], c.glint[0], c.glint[1], c.glint[2]);
+    ReportWaterWaves();
     g_framesDrawn = 0;
     g_framesWithoutSky = 0;
 }

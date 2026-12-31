@@ -38,6 +38,7 @@ struct RawSky
     uint32_t directLight;
     uint32_t ambientLight;
     uint32_t skyColours[5];
+    uint32_t sunColour;
     uint32_t oceanColours[2];
     uint32_t riverColours[2];
     float glow;
@@ -74,6 +75,7 @@ bool CopySky(RawSky& raw)
         std::memcpy(&raw.directLight, sky + kSkyDirectLight, sizeof(raw.directLight));
         std::memcpy(&raw.ambientLight, sky + kSkyAmbientLight, sizeof(raw.ambientLight));
         std::memcpy(raw.skyColours, sky + kSkyColours, sizeof(raw.skyColours));
+        std::memcpy(&raw.sunColour, sky + kSkySunColour, sizeof(raw.sunColour));
         std::memcpy(raw.oceanColours, sky + kSkyOceanColours, sizeof(raw.oceanColours));
         std::memcpy(raw.riverColours, sky + kSkyRiverColours, sizeof(raw.riverColours));
         std::memcpy(&raw.glow, sky + kSkyGlow, sizeof(raw.glow));
@@ -227,6 +229,7 @@ bool ReadSkyState(SkyState& sky)
         sky.toBody[axis] = away[axis] / distance;
         sky.directLight[axis] = PackedChannel(raw.directLight, axis);
         sky.ambientLight[axis] = PackedChannel(raw.ambientLight, axis);
+        sky.sunDisc[axis] = PackedChannel(raw.sunColour, axis);
         for (size_t band = 0; band < std::size(raw.skyColours); ++band)
         {
             sky.skyLight[band][axis] = PackedChannel(raw.skyColours[band], axis);

@@ -4,9 +4,10 @@
 Texture2D CoarseScene : register(t1);
 Texture2D MirroredScene : register(t3);
 Texture2D NearRipples : register(t4);
-Texture2D WaveSlopes : register(t5);
 Texture2D ShoreFoam : register(t7);
 Texture2D FarRipples : register(t8);
+Texture2DArray<float4> WaveMaps : register(t17);
+Texture2DArray<float2> WaveFoam : register(t18);
 SamplerState CoarseSampler : register(s1);
 SamplerState MirrorSampler : register(s3);
 SamplerState NearRippleSampler : register(s4);
@@ -21,14 +22,26 @@ struct RippledVertex
     float3 light : COLOR0;
 };
 
+struct Waves
+{
+    float2 rise;
+    float variance;
+    float tilt;
+    float oxygen;
+};
+
 static const float kPi = 3.14159265;
 static const float kGamma = 2.2;
 static const float kWaterF0 = 0.02;
-static const float kRoughness = 0.3;
-static const float kFinerWaves = 1.4;
-static const float kCoarserWaves = 2.0;
-static const float kCoarseNear = 0.2;
-static const float kCoarsePerYard = 0.001;
+static const float kLeastVariance = 1.0e-8;
+static const float kShallowWaves = 800.0;
+static const float kMostTanh = 10.0;
+static const float kGlintRoughness = 0.03;
+static const float kDiscAlpha = 0.02;
+static const float kLeastAlpha = 1.0e-3;
+static const float kLeastAcross = 1.0e-4;
+static const float kLeastMasking = 1.0e-5;
+static const float kGlintShoulder = 0.8;
 static const float kRefractionPerSlopeYard = 0.005;
 static const float kMostRefractionYards = 50.0;
 static const float kShorePerYard = 2.0;
@@ -59,9 +72,9 @@ float Fresnel(float cosine)
     return kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - saturate(cosine), 5.0);
 }
 
-float EnvironmentShare(float cosine)
+float EnvironmentShare(float roughness, float cosine)
 {
-    float4 r = kRoughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+    float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
     float edge = min(r.x * r.x, exp2(-9.28 * cosine)) * r.x + r.y;
     float2 scaleAndBias = float2(-1.04, 1.04) * edge + r.zw;
     return kWaterF0 * scaleAndBias.x + scaleAndBias.y;
@@ -84,18 +97,44 @@ float2 RippleSlope(Texture2D ripples, SamplerState look, float2 uv, float2 texel
     return inside ? rise / sqrt((1.0 + rise.x * rise.x) * (1.0 + rise.y * rise.y)) : 0.0;
 }
 
-float2 SlopeAt(RippledVertex vertex, float distance)
+float2 RippleRise(RippledVertex vertex)
 {
-    float2 coarse = WaveSlopes.Sample(WaveSampler, vertex.water.ripples.xy).xy +
-                    WaveSlopes.Sample(WaveSampler, vertex.water.ripples.zw).xy - 1.0;
-    float2 fine = WaveSlopes.Sample(WaveSampler, vertex.water.swell.xy).xy +
-                  WaveSlopes.Sample(WaveSampler, vertex.water.swell.zw).xy - 1.0;
-    float2 slope = lerp(fine * kFinerWaves, coarse * kCoarserWaves, min(kCoarseNear + distance * kCoarsePerYard, 1.0));
-    slope *= client[23].w;
-    slope /= sqrt(1.0 + dot(slope, slope));
     float2 near = RippleSlope(NearRipples, NearRippleSampler, vertex.rippleWindows.xy, client[29].xy, client[31].x);
     float2 far = RippleSlope(FarRipples, FarRippleSampler, vertex.rippleWindows.zw, client[30].xy, client[31].y);
-    return (slope + (near + far) * client[23].z) * client[23].y;
+    return -(near + far) * (client[23].z * client[23].y);
+}
+
+float DeepShare(float scale, float column)
+{
+    float shallow = kShallowWaves * scale * scale;
+    return saturate(lerp(shallow, 1.0, tanh(min(4.0 * kPi * column * scale, kMostTanh))));
+}
+
+Waves WavesAt(WaterLook look, float2 place, float2 alongX, float2 alongY, float column)
+{
+    float4 moments = 0.0;
+    float2 foam = 0.0;
+    float count = 0.0;
+    [unroll] for (int pattern = 0; pattern < 4 * kWaveRows; ++pattern)
+    {
+        float share = look.waves[pattern / 4][pattern % 4];
+        [branch] if (share > 0.0)
+        {
+            float scale = waterWaveScales[pattern / 4][pattern % 4];
+            float weight = share * DeepShare(scale, column);
+            float3 uv = float3(place * scale, pattern);
+            moments += weight * WaveMaps.SampleGrad(WaveSampler, uv, alongX * scale, alongY * scale);
+            foam += weight * WaveFoam.SampleLevel(WaveSampler, uv, 0.0);
+            count += share;
+        }
+    }
+    moments /= max(count, 1.0);
+    Waves waves;
+    waves.rise = moments.xy * max(count, 1.0);
+    waves.variance = 0.5 * max(moments.z - dot(moments.xy, moments.xy), 0.0);
+    waves.tilt = sqrt(moments.w / (moments.w + 1.0));
+    waves.oxygen = foam.y;
+    return waves;
 }
 
 float3 Projected(float3 fromCamera)
@@ -130,9 +169,8 @@ struct Below
     float straightYards;
 };
 
-Below Refracted(float2 uv, float2 slope, float surface)
+Below Refracted(float2 uv, float2 slope, float surface, float straight)
 {
-    float straight = GroundDepth.SampleLevel(GroundSampler, uv, 0.0).x;
     float2 bent = uv + slope * kRefractionPerSlopeYard * clamp(straight - surface, 0.0, kMostRefractionYards);
     float bentDepth = GroundDepth.SampleLevel(GroundSampler, bent, 0.0).x;
     bool blocked = bentDepth < surface;
@@ -143,18 +181,45 @@ Below Refracted(float2 uv, float2 slope, float surface)
     return below;
 }
 
-float3 Scattered(WaterLook look, WaterLight light, float3 toCamera, float cosine, float slope, float distance,
+float3 Scattered(WaterLook look, WaterLight light, float3 toCamera, float cosine, Waves waves, float distance,
                  float3 kept)
 {
     float g = look.anisotropy;
     float toward = -dot(toCamera, light.direction);
     float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * toward, 1.0e-6), 1.5);
-    float forward = sqrt(slope / (slope + 1.0)) * (cosine * cosine * look.intensities.x + look.intensities.y);
-    float normaliser = 1.0 / max(1.0, look.intensities.z + forward);
+    float forward = waves.tilt * (cosine * cosine * look.intensities.x + look.intensities.y);
+    float bubbles = saturate(light.direction.z) * waves.oxygen * look.intensities.w / kPi;
+    float normaliser = 1.0 / max(1.0, look.intensities.z + bubbles + forward);
     float3 sun = light.sun * kPi;
-    float3 direct = forward * phase / (4.0 * kPi) * normaliser * sun;
+    float3 direct = (forward * phase / (4.0 * kPi) + bubbles) * normaliser * sun;
     float3 around = exp(-kSunFadePerYard * distance) / (4.0 * kPi) * sun + light.sky;
     return (1.0 - kept) * (direct + look.intensities.z * around) * lerp(look.trough, look.crest, kColourMix);
+}
+
+float Glint(float variance, float3 normal, float3 toCamera, float3 toLight, float3 halfway)
+{
+    float upright = saturate(dot(normal, halfway));
+    float lit = saturate(dot(normal, toLight));
+    float seen = max(dot(normal, toCamera), kLeastMasking);
+    float alpha = max(sqrt(kGlintRoughness * kGlintRoughness + variance), kLeastAlpha);
+    float alongAlpha = saturate(alpha + kDiscAlpha);
+    float acrossAlpha = saturate(alpha + waterGlint.w);
+    float3 across = float3(-toCamera.y, toCamera.x, 0.0);
+    across = length(across) > kLeastAcross ? across : float3(1.0, 0.0, 0.0);
+    across = normalize(across - normal * dot(across, normal));
+    float sideways = dot(halfway, across) / acrossAlpha;
+    float lengthways = dot(halfway, cross(normal, across)) / alongAlpha;
+    float lobe = sideways * sideways + lengthways * lengthways + upright * upright;
+    float spread = alpha * alpha / (kPi * alongAlpha * acrossAlpha * alongAlpha * alongAlpha * lobe * lobe);
+    float masking = 0.5 / max(lit * (seen * (1.0 - alpha) + alpha) + seen * (lit * (1.0 - alpha) + alpha),
+                              kLeastMasking);
+    return spread * masking * Fresnel(dot(toCamera, halfway)) * lit;
+}
+
+float3 Softened(float3 glint)
+{
+    float peak = max(max(glint.r, max(glint.g, glint.b)), 1.0e-6);
+    return glint * (kGlintShoulder * (1.0 - exp(-peak / kGlintShoulder)) / peak);
 }
 
 float3 Foam(RippledVertex vertex, float3 normal, float yards, float distance)
@@ -164,7 +229,8 @@ float3 Foam(RippledVertex vertex, float3 normal, float yards, float distance)
     float share = 1.0 - edge * edge * (3.0 - 2.0 * edge);
     float3 foam = ShoreFoam.Sample(FoamSampler, vertex.water.foam.xy - normal.xy).rgb +
                   ShoreFoam.Sample(FoamSampler, vertex.water.foam.zw + normal.yx * 0.2).rgb;
-    return foam * saturate(vertex.light) * (share * client[28].y * normal.z * (1.1 - min(distance / kFoamFarYards, 1.0)));
+    float seen = 1.1 - min(distance / kFoamFarYards, 1.0);
+    return foam * saturate(vertex.light) * (share * client[28].y * normal.z * seen);
 #else
     return 0.0;
 #endif
@@ -177,24 +243,30 @@ float4 main(RippledVertex vertex) : SV_Target
     float3 direction = fromCamera / distance;
     float surface = ViewDepth(fromCamera);
 
-    float2 slope = SlopeAt(vertex, distance);
-    float3 normal = normalize(float3(vertex.water.normal.xy + slope, vertex.water.normal.z));
-    float cosine = clamp(-dot(direction, normal), 1.0e-3, 1.0);
+    float2 uv = ScreenPlace(vertex.water.clip);
+    float straight = GroundDepth.SampleLevel(GroundSampler, uv, 0.0).x;
+    float column = max(straight - surface, 0.0) * max(-fromCamera.z, 0.0) / max(surface, 0.01);
 
     WaterLook look = LookAt(client[17].xyz + fromCamera, client[23]);
     WaterLight light = LightOn(client[23], vertex.light);
-    Below below = Refracted(ScreenPlace(vertex.water.clip), slope, surface);
+    Waves waves = WavesAt(look, client[17].xy + fromCamera.xy, ddx(fromCamera.xy), ddy(fromCamera.xy), column);
+    waves.rise += RippleRise(vertex);
+    float3 normal = normalize(float3(vertex.water.normal.xy - waves.rise, vertex.water.normal.z));
+    float3 calmer = normalize(float3(vertex.water.normal.xy - waves.rise * waterBody.w, vertex.water.normal.z));
+    float cosine = clamp(-dot(direction, normal), 1.0e-3, 1.0);
+    float roughness = saturate(pow(max(waves.variance, kLeastVariance), 0.25) + look.roughness);
+
+    Below below = Refracted(uv, waves.rise, surface, straight);
     float3 kept = exp(-look.absorption * below.yards);
 
     float3 halfway = normalize(light.direction - direction);
     float leaves = 1.0 - Fresnel(-dot(direction, halfway)) * light.visible;
     float3 colour = kept * below.colour * leaves;
-    colour += Scattered(look, light, -direction, cosine, dot(slope, slope), surface, kept);
-    colour += Reflected(fromCamera, direction, normal) * (EnvironmentShare(cosine) * look.reflection);
+    colour += Scattered(look, light, -direction, cosine, waves, surface, kept);
+    colour += Reflected(fromCamera, direction, calmer) * (EnvironmentShare(roughness, cosine) * look.reflection);
+    colour += Softened(light.glint * Glint(waves.variance, normal, -direction, light.direction, halfway));
 
     float3 encoded = Encoded(KeepHue(colour));
-    float glint = pow(saturate(dot(normal, halfway)), max(client[4].w, 1.0)) * (1.0 - cosine) * (1.0 - cosine);
-    encoded += client[4].rgb * (glint * client[27].w * light.glint);
     encoded += Foam(vertex, normal, below.straightYards, distance);
     encoded = lerp(client[0].rgb, encoded, saturate(vertex.water.clientFog));
     return float4(encoded, saturate(below.straightYards * kShorePerYard));

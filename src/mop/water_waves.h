@@ -1,0 +1,23 @@
+#pragma once
+
+#include "../water_types.h"
+
+#include <d3d11.h>
+
+#include <cstdint>
+#include <vector>
+
+namespace mop
+{
+struct WaterWaveSettings
+{
+    float height = 1.0f;
+    float wind = 1.0f;
+};
+
+void ConfigureWaterWaves(const WaterWaveSettings& settings, const std::vector<WaterFftTile>& tiles);
+void PrepareWaterWaves();
+bool SimulateWaterWaves(ID3D11DeviceContext* context, uint32_t tiles);
+void BindWaterWaves(ID3D11DeviceContext* context);
+void ReportWaterWaves();
+}

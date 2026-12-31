@@ -160,8 +160,10 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The fog ends at the water's surface, whose depth the client does not write
 - [x] **Test:** the far sea off Kezan is no longer black, and no rig shows through it
 - [x] Colour and clearness by depth, from Forever's water types
-- [ ] **Test:** our water against the client's with Ctrl+F12, in a lake, a sea, a swamp and a canal, by day and night
-- [ ] Waves, light glint and reflections
+- [x] **Tested in the game, 31 December 2026:** our water against the client's with Ctrl+F12 in Crystal Lake by day
+- [ ] **Test:** the same in a sea, a swamp and a canal, and by night
+- [x] Simulated waves, light glint and reflections from them
+- [ ] **Test:** the waves in a lake and at sea, the glint under a low sun, and their cost in the log
 - [ ] Foam and ripples
 - [ ] Water types of the zones, and the rivers' flow
 

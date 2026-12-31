@@ -51,6 +51,7 @@ constexpr uintptr_t kSkyInRoom = 0x1A8;
 constexpr uintptr_t kSkyAmbientLight = 0x1B0;
 constexpr uintptr_t kSkyDirectLight = 0x1B4;
 constexpr uintptr_t kSkyColours = 0x1BC;
+constexpr uintptr_t kSkySunColour = 0x1D4;
 constexpr uintptr_t kSkyOceanColours = 0x1E8;
 constexpr uintptr_t kSkyRiverColours = 0x1F0;
 constexpr uintptr_t kSkyGlow = 0x208;
