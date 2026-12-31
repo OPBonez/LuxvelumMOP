@@ -893,8 +893,10 @@ followed the drift for up to 450 yards:
 | Isle of Thunder | 172 | 102 | 0 | .064 | .178 |
 
 Most of Pandaria's rises, 218, are in the Gilded Fan and the Gilding Stream. The client's water has a hump of .8 yards there, but the river
-as a whole runs from the lake at 145.4 to its fall at 144.8. Closed ponds stay still, the pool at 1213 3511 among them. Not seen in the
-game yet.
+as a whole runs from the lake at 145.4 to its fall at 144.8. Closed ponds stay still, the pool at 1213 3511 among them.
+
+Seen on 31 December 2026 at 14:25 server time on the river south of Wu-Song Village, at 1330 3700, and approved by the owner. The log had
+245 tiles loaded, a speed of .020 at the camera, no error, and the waves at .32 to .44 ms.
 
 ## Lamps
 

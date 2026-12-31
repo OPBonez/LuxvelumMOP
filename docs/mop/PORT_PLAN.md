@@ -178,7 +178,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** a pool of the Wandering Isle; the rivers there were still
 - [ ] **Test:** a lake and a river in the Jade Forest or Hyjal
 - [x] Flow of the rivers in the zones added since Cataclysm (`build_river_flow.py`)
-- [ ] **Test:** a river of the Wandering Isle flows
+- [x] **Tested in the game, 31 December 2026:** the river at Wu-Song Village on the Wandering Isle flows
 
 ### Later stages
 
