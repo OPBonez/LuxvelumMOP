@@ -1647,3 +1647,33 @@ No light of the 1207 changes its direct, ambient or fog colour between 06:30 and
 **Seen in the game, 31 December 2026, 00:09 and 00:10, Elwynn's rain.** The log read 8416 rows. From the user's two
 pictures of nearly the same view, without and with the fog: open sky 23 24 25 and 38 43 53, the tower at the gate
 16 16 18 and 37 41 52, the road ten yards ahead 32 30 24 and 39 36 32. The fog took 3.3 to 4.3 ms.
+
+## The settings panel
+
+`Insert` opens and closes a window over the game with a slider or a box for 65 settings, like the 3.3.5a build's. `Overlay=0` keeps it
+off, and so does `WorldFog=0`. It is Dear ImGui 1.92.9b, the same pinned release as the 3.3.5a build, with its Direct3D 11 back end.
+
+**One table.** `src/mop/settings.cpp` holds every setting once: key, group, label, help, limits and where its value lives. The start reads
+the ini through it, the panel draws from it, and Save writes the changed lines through it. Saving two values on a copy of the owner's ini
+changed those two lines of 154 and kept every comment.
+
+**Live values.** `ApplySettings` hands the values to the modules' `Update...` functions, which log nothing and load nothing. Two settings
+need more than a new constant:
+
+- `WaterWaves` and `WaterWind` need new wave patterns. A thread of its own makes them, and `SimulateWaterWaves` swaps the buffer when they
+  are ready.
+- `LocalLightPhase` needs a new lamp table. The log measured 1.3 ms for one, so it is made on the spot.
+
+**Keys.** Ctrl+F3, F4, F5 and F8 now flip the setting itself, so the panel shows them and Save keeps them. Ctrl+F6, F7, F9, F10, F11 and
+F12 only compare; they are under Compare in the panel and go back at the next start.
+
+**Input.** The client imports `GetMessage`, `PeekMessage`, `GetAsyncKeyState` and `GetKeyState` from `user32.dll` but no raw input
+functions and no DirectInput, so its input can be held back in the window procedure. `panel_host` puts its own procedure before the
+client's only while the panel is open. It keeps mouse buttons and the wheel over the panel, and keys only while a value is being changed or typed. A button's release goes
+to whoever got its press, so a camera turn begun before the panel opened ends normally. `Insert` itself is read with `GetAsyncKeyState`,
+as the Ctrl keys are; Shift+Insert stays the client's paste.
+
+**Drawing.** The panel is drawn in `Present` after all passes, with the hooks suspended and the pipeline state put back. The DLL now also
+imports `D3DCOMPILER_47.dll`, part of Windows, for the panel's two small shaders.
+
+Not yet seen in the game.

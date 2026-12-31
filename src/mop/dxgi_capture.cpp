@@ -5,6 +5,7 @@
 #include "depth_selection.h"
 #include "frame_inputs.h"
 #include "light_archive.h"
+#include "panel_host.h"
 #include "scene_copy.h"
 #include "world_fog_pass.h"
 #include "world_grid_pass.h"
@@ -132,6 +133,9 @@ HRESULT STDMETHODCALLTYPE PresentWrapper(IDXGISwapChain* swapChain, UINT syncInt
     FinishWaterFrame(g_target.context);
     FinishGrassFrame(g_target.context);
     FinishInputFrame();
+    SuspendDepthSelection(true);
+    FinishPanelFrame(g_target);
+    SuspendDepthSelection(false);
     return g_realPresent(swapChain, syncInterval, flags);
 }
 

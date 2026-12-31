@@ -37,13 +37,6 @@ constexpr unsigned kOwnVariants = kOwnShaderCount * kVariantsPerShader;
 constexpr unsigned kBelowVariantsPerKind = 9;
 constexpr unsigned kFirstRippledBelow = 6;
 
-enum class WaterView
-{
-    Own,
-    Client,
-    Test
-};
-
 using SetPixelShaderFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11PixelShader*,
                                                   ID3D11ClassInstance* const*, UINT);
 using SetTopologyFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, D3D11_PRIMITIVE_TOPOLOGY);
@@ -319,12 +312,22 @@ void InstallWaterSurface(ID3D11DeviceContext* context)
 
 void SwitchWaterView()
 {
-    g_view = g_view == WaterView::Own      ? WaterView::Client
-             : g_view == WaterView::Client ? WaterView::Test
-                                           : WaterView::Own;
-    VF_LOG_INFO("mop: %s with Ctrl+F12", g_view == WaterView::Own      ? "our water and ripples"
-                                         : g_view == WaterView::Client ? "the game's own water and ripples"
-                                                                       : "water painted by its depth as a test");
+    ShowWaterView(g_view == WaterView::Own      ? WaterView::Client
+                  : g_view == WaterView::Client ? WaterView::Test
+                                                : WaterView::Own);
+}
+
+void ShowWaterView(WaterView view)
+{
+    g_view = view;
+    VF_LOG_INFO("mop: %s", view == WaterView::Own      ? "our water and ripples"
+                           : view == WaterView::Client ? "the game's own water and ripples"
+                                                       : "water painted by its depth as a test");
+}
+
+WaterView ShownWaterView()
+{
+    return g_view;
 }
 
 void FinishWaterFrame(ID3D11DeviceContext* context)

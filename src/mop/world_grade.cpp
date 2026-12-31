@@ -143,6 +143,11 @@ float CurveStrength(bool ghost)
     return ghost ? 0.0f : std::clamp(g_settings.curve, 0.0f, 1.0f) * g_grading.weight;
 }
 
+bool GradeWanted()
+{
+    return g_settings.curve > 0.0f || !IsNeutral(g_image);
+}
+
 void ReportGrade(float strength, bool ghost)
 {
     ++g_frames;
@@ -187,15 +192,19 @@ void Draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene, ID3D11Sha
 }
 }
 
-void ConfigureWorldGrade(const WorldGradeSettings& settings)
+void UpdateWorldGrade(const WorldGradeSettings& settings)
 {
     g_settings = settings;
     g_image = WorldImageFromSettings(std::clamp(settings.brightness, 0.0f, 1.0f),
                                      std::clamp(settings.contrast, 0.0f, 1.0f), settings.gamma);
-    const bool wanted = settings.curve > 0.0f || !IsNeutral(g_image);
-    OnWorldFinished(wanted ? &DrawWorldGrade : nullptr);
+    OnWorldFinished(GradeWanted() ? &DrawWorldGrade : nullptr);
+}
+
+void ConfigureWorldGrade(const WorldGradeSettings& settings)
+{
+    UpdateWorldGrade(settings);
     VF_LOG_INFO("mop: colour grading %s, curve %.2f, brightness %.2f, contrast %.2f, gamma %.2f",
-                wanted ? "on" : "off", settings.curve, settings.brightness, settings.contrast, settings.gamma);
+                GradeWanted() ? "on" : "off", settings.curve, settings.brightness, settings.contrast, settings.gamma);
 }
 
 void DrawWorldGrade(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
@@ -236,7 +245,12 @@ void DrawWorldGrade(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
 void SwitchWorldGrade()
 {
     g_shown = !g_shown;
-    VF_LOG_INFO("mop: colour grading switched %s with Ctrl+F6", g_shown ? "on" : "off");
+    VF_LOG_INFO("mop: colour grading switched %s", g_shown ? "on" : "off");
+}
+
+bool WorldGradeShown()
+{
+    return g_shown;
 }
 
 void ReleaseWorldGrade()

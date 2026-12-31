@@ -3,7 +3,6 @@
 #include "depth_selection.h"
 #include "fog_constants.h"
 #include "frame_inputs.h"
-#include "grass_sway.h"
 #include "ground_level.h"
 #include "half_fog.h"
 #include "input_watch.h"
@@ -12,6 +11,7 @@
 #include "pass_timer.h"
 #include "pipeline_state.h"
 #include "scene_texture.h"
+#include "settings.h"
 #include "sun_shafts.h"
 #include "world_grade.h"
 #include "world_lamps.h"
@@ -81,7 +81,6 @@ const ShaderCode kZoneShaderCode[kZoneShaders] = {
 };
 
 WorldFogSettings g_settings;
-bool g_halfShown = true;
 bool g_halfKeyHeld = false;
 bool g_shown = true;
 bool g_waterKeyHeld = false;
@@ -91,12 +90,10 @@ bool g_zoneShown = true;
 bool g_zoneKeyHeld = false;
 bool g_stormShown = false;
 bool g_stormKeyHeld = false;
-bool g_lampsShown = true;
 bool g_lampKeyHeld = false;
 bool g_lampsLit = false;
 bool g_shaftsShown = true;
 bool g_shaftKeyHeld = false;
-bool g_shadowShown = true;
 bool g_shadowKeyHeld = false;
 bool g_glowHidden = false;
 bool g_gradeKeyHeld = false;
@@ -272,7 +269,7 @@ double SecondsNow()
 
 bool LampTableReady(const LampScattering& scattering)
 {
-    if (!g_lampTableTried)
+    if (!g_lampTableTried || g_lampTable.phase != LampPhase(scattering))
     {
         g_lampTableTried = true;
         const double started = SecondsNow();
@@ -504,20 +501,15 @@ void PollToggle(HWND window)
 {
     if (PressedWithControl(window, VK_F3, g_halfKeyHeld))
     {
-        ReportCost();
-        g_halfShown = !g_halfShown;
-        VF_LOG_INFO("mop: the fog is worked out at %s size with Ctrl+F3", g_halfShown ? "half" : "full");
+        FlipSetting("FogHalfSize");
     }
     if (PressedWithControl(window, VK_F4, g_grassKeyHeld))
     {
-        SwitchGrassSway();
+        FlipSetting("GrassWind");
     }
     if (PressedWithControl(window, VK_F5, g_shadowKeyHeld))
     {
-        ReportCost();
-        g_shadowShown = !g_shadowShown;
-        VF_LOG_INFO("mop: things in front of the sun and moon %s with Ctrl+F5",
-                    g_shadowShown ? "hide their glow" : "no longer hide their glow");
+        FlipSetting("LightShadow");
     }
     if (PressedWithControl(window, VK_F6, g_gradeKeyHeld))
     {
@@ -525,40 +517,90 @@ void PollToggle(HWND window)
     }
     if (PressedWithControl(window, VK_F7, g_shaftKeyHeld))
     {
-        g_shaftsShown = !g_shaftsShown;
-        VF_LOG_INFO("mop: sun shafts switched %s with Ctrl+F7", g_shaftsShown ? "on" : "off");
+        FlipFogSwitch(FogSwitch::Shafts);
     }
     if (PressedWithControl(window, VK_F8, g_lampKeyHeld))
     {
-        g_lampsShown = !g_lampsShown;
-        VF_LOG_INFO("mop: lamp glow switched %s with Ctrl+F8", g_lampsShown ? "on" : "off");
+        FlipSetting("LocalLights");
     }
     if (PressedWithControl(window, VK_F9, g_stormKeyHeld))
     {
-        ReportCost();
-        g_stormShown = !g_stormShown;
-        VF_LOG_INFO("mop: %s with Ctrl+F9", g_stormShown ? "storm fog shown as a test" : "the game's own weather again");
+        FlipFogSwitch(FogSwitch::StormTest);
     }
     if (PressedWithControl(window, VK_F10, g_zoneKeyHeld))
     {
-        g_zoneShown = !g_zoneShown;
-        VF_LOG_INFO("mop: %s with Ctrl+F10", g_zoneShown ? "zone fog back on" : "the simple fog everywhere");
+        FlipFogSwitch(FogSwitch::ZoneFog);
     }
     if (PressedWithControl(window, VK_F11, g_keyHeld))
     {
-        g_shown = !g_shown;
-        VF_LOG_INFO("mop: fog switched %s with Ctrl+F11", g_shown ? "on" : "off");
+        FlipFogSwitch(FogSwitch::Fog);
     }
     if (PressedWithControl(window, VK_F12, g_waterKeyHeld))
     {
         SwitchWaterView();
     }
 }
+
+bool& ShownOf(FogSwitch part)
+{
+    switch (part)
+    {
+    case FogSwitch::ZoneFog:
+        return g_zoneShown;
+    case FogSwitch::StormTest:
+        return g_stormShown;
+    case FogSwitch::Shafts:
+        return g_shaftsShown;
+    case FogSwitch::Fog:
+        break;
+    }
+    return g_shown;
+}
+
+const char* NameOf(FogSwitch part)
+{
+    switch (part)
+    {
+    case FogSwitch::ZoneFog:
+        return "the zones' own fog";
+    case FogSwitch::StormTest:
+        return "the storm's fog as a test";
+    case FogSwitch::Shafts:
+        return "light shafts";
+    case FogSwitch::Fog:
+        break;
+    }
+    return "fog";
+}
 }
 
 void ConfigureWorldFog(const WorldFogSettings& settings)
 {
     g_settings = settings;
+}
+
+void UpdateWorldFog(const WorldFogSettings& settings)
+{
+    if (settings.halfSize != g_settings.halfSize || settings.lightShadow != g_settings.lightShadow)
+    {
+        ReportCost();
+    }
+    const bool enabled = g_settings.enabled;
+    g_settings = settings;
+    g_settings.enabled = enabled;
+}
+
+bool FogSwitchOn(FogSwitch part)
+{
+    return ShownOf(part);
+}
+
+void FlipFogSwitch(FogSwitch part)
+{
+    ReportCost();
+    bool& shown = ShownOf(part);
+    shown = !shown;
+    VF_LOG_INFO("mop: %s switched %s", NameOf(part), shown ? "on" : "off");
 }
 
 bool WorldFogEnabled()
@@ -667,7 +709,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));
     LampConstants lamps = {};
     const bool lampsLit =
-        authored && g_lampsShown && zone.lamps.intensity > 0.0f && LampTableReady(zone.lamps) &&
+        authored && zone.lamps.intensity > 0.0f && LampTableReady(zone.lamps) &&
         GatherLamps(frame, sky.inRoom, moment.seconds, zone.lamps, g_lampTable, lamps) > 0;
     NoteLamps(lampsLit);
     ShaftConstants shafts = {};
@@ -710,7 +752,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     }
     g_timer.Mark(context, kShaftPart);
-    const bool hidesLight = authored && skyKnown && g_settings.lightShadow && g_shadowShown &&
+    const bool hidesLight = authored && skyKnown && g_settings.lightShadow &&
                             sky.liquid == CameraLiquid::None && GlowsAroundTheLight(zone) &&
                             LightShadowReady(g_resourceDevice, width, height);
     NoteHiddenGlow(hidesLight);
@@ -721,7 +763,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         g_noise.banks, g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr,
         lightShadow.nearer, lightShadow.farther};
     context->PSSetSamplers(0, 1, &g_noise.wrap);
-    const bool half = authored && g_settings.halfSize && g_halfShown && HalfFogReady(g_resourceDevice, width, height);
+    const bool half = authored && g_settings.halfSize && HalfFogReady(g_resourceDevice, width, height);
     if (half)
     {
         const HalfFogPicture picture = DrawHalfFog(context, lampsLit, resources, kFogResources);

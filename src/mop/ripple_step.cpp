@@ -567,10 +567,17 @@ ID3D11PixelShader* SpreadShader(ID3D11DeviceContext* context, bool ours)
 }
 }
 
-void ConfigureRippleStep(float strength, float rainStrength)
+void UpdateRippleStep(const RippleSettings& settings)
 {
+    const float strength = settings.strength;
+    const float rainStrength = settings.rainStrength;
     g_strength = std::isfinite(strength) ? std::clamp(strength, 0.0f, kMostStrength) : 0.5f;
     g_rainStrength = std::isfinite(rainStrength) ? std::clamp(rainStrength, 0.0f, kMostRainStrength) : 2.5f;
+}
+
+void ConfigureRippleStep(const RippleSettings& settings)
+{
+    UpdateRippleStep(settings);
     VF_LOG_INFO("mop: ripples of units in the water, strength %.2f; rings of rain %.2f times the game's", g_strength,
                 g_rainStrength);
 }

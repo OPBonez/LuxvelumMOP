@@ -132,7 +132,6 @@ ID3D11VertexShader* g_drawn[kDrawnCount] = {};
 ID3D11VertexShader* g_depthOnly[kDepthOnlyCount] = {};
 ID3D11Buffer* g_buffer = nullptr;
 bool g_failed = false;
-bool g_shown = true;
 bool g_filled = false;
 bool g_grassThisFrame = false;
 unsigned g_frames = 0;
@@ -280,7 +279,7 @@ void STDMETHODCALLTYPE SetVertexShaderWrapper(ID3D11DeviceContext* context, ID3D
         return;
     }
     g_grassThisFrame = true;
-    ID3D11VertexShader* replacement = EnsureResources(context) && g_shown ? ReplacementFor(choice) : nullptr;
+    ID3D11VertexShader* replacement = g_settings.wind && EnsureResources(context) ? ReplacementFor(choice) : nullptr;
     if (!replacement)
     {
         real(context, shader, instances, instanceCount);
@@ -327,6 +326,11 @@ void Report()
 
 void ConfigureGrassSway(const GrassSettings& settings)
 {
+    UpdateGrassSway(settings);
+}
+
+void UpdateGrassSway(const GrassSettings& settings)
+{
     g_settings = settings;
     g_settings.strength = std::clamp(settings.strength, 0.0f, kMostStrength);
 }
@@ -340,12 +344,6 @@ void InstallGrassSway(ID3D11DeviceContext* context)
         g_realSetVertexShader = reinterpret_cast<SetVertexShaderFn>(original);
         ++g_renewals;
     }
-}
-
-void SwitchGrassSway()
-{
-    g_shown = !g_shown;
-    VF_LOG_INFO("mop: %s with Ctrl+F4", g_shown ? "the grass sways in our wind" : "the game's own grass");
 }
 
 void FinishGrassFrame(ID3D11DeviceContext* context)

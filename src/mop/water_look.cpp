@@ -501,6 +501,15 @@ void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& ty
                 settings.zoneColours, settings.seaFoam, settings.riverFoam, settings.shoreSoftness);
 }
 
+void UpdateWaterLook(const WaterLookSettings& settings)
+{
+    const bool enabled = g_settings.enabled;
+    g_settings = settings;
+    g_settings.enabled = enabled;
+    UpdateWaterWaves({settings.waves, settings.wind});
+    UpdateWaterCurrent(settings.current);
+}
+
 bool WaterLookReady(ID3D11DeviceContext* context)
 {
     return g_loaded && EnsureResources(context) && FillFrame(context);

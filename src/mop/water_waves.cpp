@@ -69,10 +69,20 @@ struct Resources
     ID3D11ShaderResourceView* levels[kWaterMaxTiles] = {};
 };
 
+enum class Making
+{
+    Nothing,
+    Working,
+    Ready
+};
+
 WaterWaveSettings g_settings;
+WaterWaveSettings g_madeFor = {0.0f, 0.0f};
 std::vector<WaterFftTile> g_tiles;
 std::vector<Mode> g_modes;
-std::atomic<bool> g_prepared = false;
+std::vector<Mode> g_nextModes;
+std::atomic<Making> g_making = Making::Nothing;
+bool g_prepared = false;
 ID3D11Device* g_device = nullptr;
 bool g_failed = false;
 Resources g_resources;
@@ -274,6 +284,74 @@ void ClearBindings(ID3D11DeviceContext* context)
     context->CSSetUnorderedAccessViews(0, 3, nothingWritten, nullptr);
 }
 
+DWORD WINAPI MakeModes(LPVOID)
+{
+    const std::vector<float> noise = WaterSpectrumNoise(kSide);
+    g_nextModes.resize(g_tiles.size() * kTexels);
+    Mode* mode = g_nextModes.data();
+    for (const WaterFftTile& tile : g_tiles)
+    {
+        WaterSpectrumShape shape = MakeWaterSpectrumShape(tile, g_madeFor.wind, kWindDirection);
+        shape.amplitude *= static_cast<double>(g_madeFor.height) * g_madeFor.height;
+        for (const WaterForeverAmplitude& amplitude : WaterReferenceH0(noise, kSide, shape))
+        {
+            *mode++ = {{static_cast<float>(amplitude.towards.real()), static_cast<float>(amplitude.towards.imag()),
+                        static_cast<float>(amplitude.awayReal), amplitude.rootRadius}};
+        }
+    }
+    g_making = Making::Ready;
+    return 0;
+}
+
+void MakeWantedModes()
+{
+    g_madeFor = g_settings;
+    g_making = Making::Working;
+    HANDLE thread = CreateThread(nullptr, 0, &MakeModes, nullptr, 0, nullptr);
+    if (thread)
+    {
+        CloseHandle(thread);
+        return;
+    }
+    g_making = Making::Nothing;
+}
+
+void TakeModes()
+{
+    g_modes.swap(g_nextModes);
+    g_prepared = true;
+    g_making = Making::Nothing;
+    if (!g_device || g_failed)
+    {
+        return;
+    }
+    Buffer modes;
+    if (MakeBuffer(g_device, static_cast<UINT>(g_modes.size()), sizeof(Mode), false, g_modes.data(), modes))
+    {
+        ReleaseViews(g_resources.modes);
+        g_resources.modes = modes;
+        return;
+    }
+    ReleaseViews(modes);
+}
+
+void FollowSettings()
+{
+    if (g_making == Making::Ready)
+    {
+        TakeModes();
+    }
+    if (g_making == Making::Nothing && !(g_madeFor == g_settings))
+    {
+        MakeWantedModes();
+    }
+}
+
+bool WavesWanted()
+{
+    return !g_tiles.empty() && g_tiles.size() <= kWaterMaxTiles && g_settings.height > 0.0f;
+}
+
 void SimulateTile(ID3D11DeviceContext* context, size_t index, const WaterLoopClock& clock, float step)
 {
     const Resources& made = g_resources;
@@ -300,32 +378,33 @@ void ConfigureWaterWaves(const WaterWaveSettings& settings, const std::vector<Wa
 {
     g_settings = settings;
     g_tiles = tiles;
+    if (WavesWanted())
+    {
+        g_madeFor = g_settings;
+        g_making = Making::Working;
+    }
+}
+
+void UpdateWaterWaves(const WaterWaveSettings& settings)
+{
+    g_settings = settings;
 }
 
 void PrepareWaterWaves()
 {
-    if (g_tiles.empty() || g_tiles.size() > kWaterMaxTiles || !(g_settings.height > 0.0f))
+    if (g_making == Making::Working)
     {
-        return;
+        MakeModes(nullptr);
     }
-    const std::vector<float> noise = WaterSpectrumNoise(kSide);
-    g_modes.resize(g_tiles.size() * kTexels);
-    Mode* mode = g_modes.data();
-    for (const WaterFftTile& tile : g_tiles)
-    {
-        WaterSpectrumShape shape = MakeWaterSpectrumShape(tile, g_settings.wind, kWindDirection);
-        shape.amplitude *= static_cast<double>(g_settings.height) * g_settings.height;
-        for (const WaterForeverAmplitude& amplitude : WaterReferenceH0(noise, kSide, shape))
-        {
-            *mode++ = {{static_cast<float>(amplitude.towards.real()), static_cast<float>(amplitude.towards.imag()),
-                        static_cast<float>(amplitude.awayReal), amplitude.rootRadius}};
-        }
-    }
-    g_prepared = true;
 }
 
 bool SimulateWaterWaves(ID3D11DeviceContext* context, uint32_t tiles)
 {
+    if (!WavesWanted())
+    {
+        return false;
+    }
+    FollowSettings();
     if (!g_prepared || !EnsureResources(context))
     {
         return false;

@@ -117,11 +117,13 @@ double Seconds()
 
 void ConfigureWaterCurrent(float strength, const std::string& path)
 {
+    UpdateWaterCurrent(strength);
+    g_data.Load(path);
+}
+
+void UpdateWaterCurrent(float strength)
+{
     g_strength = std::clamp(strength, 0.0f, kMostStrength);
-    if (g_strength > 0.0f)
-    {
-        g_data.Load(path);
-    }
 }
 
 void FillWaterCurrent(ID3D11DeviceContext* context, int mapId, const float* camera, float* constants)

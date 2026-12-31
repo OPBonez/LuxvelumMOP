@@ -97,6 +97,28 @@ mop_shader(mp_depth_view_ms mp_depth_view.hlsl ps_5_0 /DDEPTH_SAMPLES=8)
 
 add_custom_target(mop_shaders DEPENDS ${MOP_SHADER_HEADERS})
 
+include(FetchContent)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(imgui
+    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.92.9b.tar.gz
+    URL_HASH SHA256=21d8a0a565e85dce943e375db00812c2f3f0ab21f3f0f7964e364a63422d7f99)
+FetchContent_MakeAvailable(imgui)
+
+add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp)
+target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_compile_definitions(imgui
+    PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS
+    PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
+            IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS WIN32_LEAN_AND_MEAN NOMINMAX)
+
 add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/mop_dllmain.cpp
     ${REPO_ROOT}/src/mop/client_image_18414.cpp
@@ -141,6 +163,9 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/sun_shafts.cpp
     ${REPO_ROOT}/src/mop/light_shadow.cpp
     ${REPO_ROOT}/src/mop/pass_timer.cpp
+    ${REPO_ROOT}/src/mop/settings.cpp
+    ${REPO_ROOT}/src/mop/live_panel.cpp
+    ${REPO_ROOT}/src/mop/panel_host.cpp
     ${REPO_ROOT}/src/mop/input_watch.cpp
     ${REPO_ROOT}/src/mop/noise_textures.cpp
     ${REPO_ROOT}/src/engine_lights.cpp
@@ -155,7 +180,7 @@ add_library(Luxvelum64 SHARED
 add_dependencies(Luxvelum64 mop_shaders)
 target_include_directories(Luxvelum64 PRIVATE ${REPO_ROOT}/src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(Luxvelum64 PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(Luxvelum64 PRIVATE d3d11 dxgi)
+target_link_libraries(Luxvelum64 PRIVATE d3d11 dxgi imgui)
 
 add_library(version SHARED
     ${REPO_ROOT}/proxy/version_proxy_x64.cpp

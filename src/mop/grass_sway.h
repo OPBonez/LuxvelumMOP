@@ -12,7 +12,7 @@ struct GrassSettings
 };
 
 void ConfigureGrassSway(const GrassSettings& settings);
+void UpdateGrassSway(const GrassSettings& settings);
 void InstallGrassSway(ID3D11DeviceContext* context);
-void SwitchGrassSway();
 void FinishGrassFrame(ID3D11DeviceContext* context);
 }

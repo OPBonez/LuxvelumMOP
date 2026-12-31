@@ -540,6 +540,13 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
     VF_LOG_INFO("mop: zone fog %s from %s", g_settings.enabled ? "loaded" : "NOT loaded", dataPath.c_str());
 }
 
+void UpdateZoneFog(const ZoneFogSettings& settings)
+{
+    const bool loaded = g_settings.enabled;
+    g_settings = settings;
+    g_settings.enabled = loaded;
+}
+
 bool UnderwaterFogOn()
 {
     return g_settings.underwater;

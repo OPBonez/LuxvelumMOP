@@ -16,7 +16,18 @@ struct WorldFogSettings
     float lightGlow = 0.3f;
 };
 
+enum class FogSwitch
+{
+    Fog,
+    ZoneFog,
+    StormTest,
+    Shafts
+};
+
 void ConfigureWorldFog(const WorldFogSettings& settings);
+void UpdateWorldFog(const WorldFogSettings& settings);
+bool FogSwitchOn(FogSwitch part);
+void FlipFogSwitch(FogSwitch part);
 bool WorldFogEnabled();
 bool ZoneFogShown();
 bool StormShownAsTest();

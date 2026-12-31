@@ -13,7 +13,9 @@ struct WorldGradeSettings
 };
 
 void ConfigureWorldGrade(const WorldGradeSettings& settings);
+void UpdateWorldGrade(const WorldGradeSettings& settings);
 void DrawWorldGrade(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene);
 void SwitchWorldGrade();
+bool WorldGradeShown();
 void ReleaseWorldGrade();
 }

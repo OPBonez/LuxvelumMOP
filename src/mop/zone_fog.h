@@ -123,6 +123,7 @@ struct ZoneFogMoment
 
 void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPath, const std::string& shippedZones,
                       const std::string& ownZones);
+void UpdateZoneFog(const ZoneFogSettings& settings);
 bool InteriorAware();
 bool UnderwaterFogOn();
 void BendIntoWater(float storm, float* direction);
