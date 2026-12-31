@@ -186,6 +186,12 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The 3.3.5a build's wind and the parting around the character (`GrassWind`, `GrassWindStrength`, `GrassParting`)
 - [x] **Tested in the game, 31 December 2026:** the grass near Goldshire sways and parts, Ctrl+F4 switches it
 
+### Cost of the fog
+
+- [x] The march and the lamps at half width and height, fitted to the full picture (`FogHalfSize`, Ctrl+F3)
+- [x] The parts' own times in the log
+- [ ] **Test:** Goldshire by day, a storm, and the lamps of Gilneas City: same look, no halos round edges, and the times
+
 ### Later stages
 
 The ImGui overlay. It may be dropped, as every setting can be changed in the ini file.

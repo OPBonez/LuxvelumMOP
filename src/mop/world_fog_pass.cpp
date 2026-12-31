@@ -5,6 +5,7 @@
 #include "frame_inputs.h"
 #include "grass_sway.h"
 #include "ground_level.h"
+#include "half_fog.h"
 #include "input_watch.h"
 #include "light_shadow.h"
 #include "noise_textures.h"
@@ -22,10 +23,14 @@
 
 #include "shaders/mp_fullscreen_vs.h"
 #include "shaders/mp_world_fog.h"
-#include "shaders/mp_zone_fog.h"
-#include "shaders/mp_zone_fog_lamps.h"
-#include "shaders/mp_zone_fog_lamps_shafts.h"
-#include "shaders/mp_zone_fog_shafts.h"
+#include "shaders/mp_zone_fog_0.h"
+#include "shaders/mp_zone_fog_1.h"
+#include "shaders/mp_zone_fog_2.h"
+#include "shaders/mp_zone_fog_3.h"
+#include "shaders/mp_zone_fog_4.h"
+#include "shaders/mp_zone_fog_5.h"
+#include "shaders/mp_zone_fog_6.h"
+#include "shaders/mp_zone_fog_7.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,11 +48,41 @@ constexpr float kIndoorSettleSeconds = 0.35f;
 constexpr float kEvenSteps = 16.0f;
 constexpr float kBankSteps = 32.0f;
 constexpr float kLeastGlowToHide = 0.015f;
-constexpr UINT kFogResources = 8;
+constexpr UINT kFogResources = 10;
+constexpr int kZoneShaders = 8;
 constexpr UINT kShaftConstantSlot = 3;
+constexpr UINT kHalfLightSlot = 8;
+constexpr UINT kHalfReachSlot = 9;
 static_assert(kFogResources <= kSavedShaderResourceSlots, "the client's resources in these slots are put back");
 
+enum FogPart
+{
+    kShaftPart,
+    kShadowPart,
+    kMarchPart,
+    kFinishPart
+};
+
+struct ShaderCode
+{
+    const BYTE* code;
+    size_t size;
+};
+
+const ShaderCode kZoneShaderCode[kZoneShaders] = {
+    {g_mp_zone_fog_0, sizeof(g_mp_zone_fog_0)},
+    {g_mp_zone_fog_1, sizeof(g_mp_zone_fog_1)},
+    {g_mp_zone_fog_2, sizeof(g_mp_zone_fog_2)},
+    {g_mp_zone_fog_3, sizeof(g_mp_zone_fog_3)},
+    {g_mp_zone_fog_4, sizeof(g_mp_zone_fog_4)},
+    {g_mp_zone_fog_5, sizeof(g_mp_zone_fog_5)},
+    {g_mp_zone_fog_6, sizeof(g_mp_zone_fog_6)},
+    {g_mp_zone_fog_7, sizeof(g_mp_zone_fog_7)},
+};
+
 WorldFogSettings g_settings;
+bool g_halfShown = true;
+bool g_halfKeyHeld = false;
 bool g_shown = true;
 bool g_waterKeyHeld = false;
 bool g_grassKeyHeld = false;
@@ -80,7 +115,7 @@ unsigned g_withoutInputs = 0;
 ID3D11Device* g_resourceDevice = nullptr;
 ID3D11VertexShader* g_vertexShader = nullptr;
 ID3D11PixelShader* g_simpleShader = nullptr;
-ID3D11PixelShader* g_zoneShaders[2][2] = {};
+ID3D11PixelShader* g_zoneShaders[kZoneShaders] = {};
 ID3D11DepthStencilState* g_depthState = nullptr;
 ID3D11RasterizerState* g_rasteriserState = nullptr;
 ID3D11BlendState* g_blendState = nullptr;
@@ -116,6 +151,7 @@ void ReleaseResources()
     SafeRelease(g_replaceState);
     ReleaseShafts();
     ReleaseLightShadow();
+    ReleaseHalfFog();
     ReleaseLampTable(g_lampTable);
     ReleaseNoiseTextures(g_noise);
     g_noiseReady = false;
@@ -125,13 +161,30 @@ void ReleaseResources()
     SafeRelease(g_blendState);
     SafeRelease(g_rasteriserState);
     SafeRelease(g_depthState);
-    for (auto& withLamps : g_zoneShaders)
+    for (ID3D11PixelShader*& shader : g_zoneShaders)
     {
-        SafeRelease(withLamps[0]);
-        SafeRelease(withLamps[1]);
+        SafeRelease(shader);
     }
     SafeRelease(g_simpleShader);
     SafeRelease(g_vertexShader);
+}
+
+bool CreateZoneShaders(ID3D11Device* device)
+{
+    for (int index = 0; index < kZoneShaders; ++index)
+    {
+        if (FAILED(device->CreatePixelShader(kZoneShaderCode[index].code, kZoneShaderCode[index].size, nullptr,
+                                             &g_zoneShaders[index])))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+int ZoneShaderFor(bool lamps, bool shafts, bool half)
+{
+    return (lamps ? 1 : 0) + (shafts ? 2 : 0) + (half ? 4 : 0);
 }
 
 bool CreateResources(ID3D11Device* device)
@@ -166,13 +219,7 @@ bool CreateResources(ID3D11Device* device)
     return SUCCEEDED(device->CreateVertexShader(g_mp_fullscreen_vs, sizeof(g_mp_fullscreen_vs), nullptr,
                                                 &g_vertexShader)) &&
            SUCCEEDED(device->CreatePixelShader(g_mp_world_fog, sizeof(g_mp_world_fog), nullptr, &g_simpleShader)) &&
-           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog, sizeof(g_mp_zone_fog), nullptr, &g_zoneShaders[0][0])) &&
-           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_shafts, sizeof(g_mp_zone_fog_shafts), nullptr,
-                                               &g_zoneShaders[0][1])) &&
-           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_lamps, sizeof(g_mp_zone_fog_lamps), nullptr,
-                                               &g_zoneShaders[1][0])) &&
-           SUCCEEDED(device->CreatePixelShader(g_mp_zone_fog_lamps_shafts, sizeof(g_mp_zone_fog_lamps_shafts),
-                                               nullptr, &g_zoneShaders[1][1])) &&
+           CreateZoneShaders(device) &&
            SUCCEEDED(device->CreateBuffer(&lamps, nullptr, &g_lampConstants)) &&
            SUCCEEDED(device->CreateBlendState(&replace, &g_replaceState)) &&
            SUCCEEDED(device->CreateDepthStencilState(&depth, &g_depthState)) &&
@@ -385,9 +432,10 @@ void NoteIndoors(float indoors)
 
 void ReportCost()
 {
-    unsigned measured = 0;
-    const float milliseconds = g_timer.TakeMilliseconds(measured);
-    VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured", milliseconds, measured);
+    const PassCost cost = g_timer.TakeCost();
+    VF_LOG_INFO("mop: the fog takes %.2f ms of the graphics card per frame, over %u measured: shafts %.2f, "
+                "shadow %.2f, march at half size %.2f, finish %.2f", cost.milliseconds, cost.frames, cost.parts[kShaftPart],
+                cost.parts[kShadowPart], cost.parts[kMarchPart], cost.parts[kFinishPart]);
 }
 
 void NoteLamps(bool lit)
@@ -454,6 +502,12 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F3, g_halfKeyHeld))
+    {
+        ReportCost();
+        g_halfShown = !g_halfShown;
+        VF_LOG_INFO("mop: the fog is worked out at %s size with Ctrl+F3", g_halfShown ? "half" : "full");
+    }
     if (PressedWithControl(window, VK_F4, g_grassKeyHeld))
     {
         SwitchGrassSway();
@@ -641,22 +695,34 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
         buffers[kShaftConstantSlot] = nullptr;
         context->PSSetConstantBuffers(0, kSavedPixelConstantSlots, buffers);
     }
+    g_timer.Mark(context, kShaftPart);
     const bool hidesLight = authored && skyKnown && g_settings.lightShadow && g_shadowShown &&
                             sky.liquid == CameraLiquid::None && GlowsAroundTheLight(zone) &&
                             LightShadowReady(g_resourceDevice, width, height);
     NoteHiddenGlow(hidesLight);
     const LightShadow lightShadow = hidesLight ? DrawLightShadow(context, depthView) : LightShadow{};
-    ID3D11ShaderResourceView* const resources[kFogResources] = {
+    g_timer.Mark(context, kShadowPart);
+    ID3D11ShaderResourceView* resources[kFogResources] = {
         depthView,     sceneCopy,        g_noise.patches,
         g_noise.banks, g_lampTable.view, shaftsDrawn ? ShaftPicture() : nullptr,
         lightShadow.nearer, lightShadow.farther};
+    context->PSSetSamplers(0, 1, &g_noise.wrap);
+    const bool half = authored && g_settings.halfSize && g_halfShown && HalfFogReady(g_resourceDevice, width, height);
+    if (half)
+    {
+        const HalfFogPicture picture = DrawHalfFog(context, lampsLit, resources, kFogResources);
+        resources[kHalfLightSlot] = picture.light;
+        resources[kHalfReachSlot] = picture.reach;
+        g_timer.Mark(context, kMarchPart);
+    }
     context->OMSetRenderTargets(1, &scene, nullptr);
     context->RSSetViewports(1, &viewport);
     context->OMSetBlendState(authored ? g_replaceState : g_blendState, nullptr, 0xFFFFFFFF);
-    context->PSSetShader(authored ? g_zoneShaders[lampsLit][shaftsDrawn] : g_simpleShader, nullptr, 0);
+    ID3D11PixelShader* const zoneShader = g_zoneShaders[ZoneShaderFor(lampsLit, shaftsDrawn, half)];
+    context->PSSetShader(authored ? zoneShader : g_simpleShader, nullptr, 0);
     context->PSSetShaderResources(0, kFogResources, resources);
-    context->PSSetSamplers(0, 1, &g_noise.wrap);
     context->Draw(3, 0);
+    g_timer.Mark(context, kFinishPart);
     g_timer.End(context);
     context->PSSetShaderResources(0, kFogResources, noResources);
     RestorePipelineState(context, state);

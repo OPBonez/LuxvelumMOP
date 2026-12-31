@@ -38,6 +38,7 @@ function(mop_shader name source profile)
                 ${SHADER_DIR}/vf_pixel_noise.hlsli ${SHADER_DIR}/mp_water_client.hlsli
                 ${SHADER_DIR}/mp_water_types.hlsli ${SHADER_DIR}/mp_water_foam.hlsli
                 ${SHADER_DIR}/mp_water_current.hlsli ${SHADER_DIR}/mp_grass_wind.hlsli
+                ${SHADER_DIR}/mp_zone_march.hlsli ${SHADER_DIR}/mp_half_fog.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -46,10 +47,14 @@ endfunction()
 mop_shader(mp_fullscreen_vs mp_fullscreen_vs.hlsl vs_5_0)
 mop_shader(mp_stage_one mp_stage_one.hlsl ps_5_0)
 mop_shader(mp_world_fog mp_world_fog.hlsl ps_5_0)
-mop_shader(mp_zone_fog mp_zone_fog.hlsl ps_5_0 /DLAMPS=0 /DSHAFTS=0)
-mop_shader(mp_zone_fog_lamps mp_zone_fog.hlsl ps_5_0 /DLAMPS=1 /DSHAFTS=0)
-mop_shader(mp_zone_fog_shafts mp_zone_fog.hlsl ps_5_0 /DLAMPS=0 /DSHAFTS=1)
-mop_shader(mp_zone_fog_lamps_shafts mp_zone_fog.hlsl ps_5_0 /DLAMPS=1 /DSHAFTS=1)
+foreach(variant RANGE 0 7)
+    math(EXPR lamps "${variant} & 1")
+    math(EXPR shafts "(${variant} >> 1) & 1")
+    math(EXPR half "(${variant} >> 2) & 1")
+    mop_shader(mp_zone_fog_${variant} mp_zone_fog.hlsl ps_5_0 /DLAMPS=${lamps} /DSHAFTS=${shafts} /DHALF=${half})
+endforeach()
+mop_shader(mp_zone_fog_half mp_zone_fog_half.hlsl ps_5_0 /DLAMPS=0)
+mop_shader(mp_zone_fog_half_lamps mp_zone_fog_half.hlsl ps_5_0 /DLAMPS=1)
 mop_shader(mp_light_shadow mp_light_shadow.hlsl ps_5_0)
 mop_shader(mp_light_shadow_blur mp_light_shadow_blur.hlsl ps_5_0 /DFIRST_OFFSET=-1.5)
 mop_shader(mp_light_shadow_centre mp_light_shadow_blur.hlsl ps_5_0 /DFIRST_OFFSET=-0.5)
@@ -102,6 +107,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/frame_inputs.cpp
     ${REPO_ROOT}/src/mop/world_grid_pass.cpp
     ${REPO_ROOT}/src/mop/world_fog_pass.cpp
+    ${REPO_ROOT}/src/mop/half_fog.cpp
     ${REPO_ROOT}/src/mop/ground_level.cpp
     ${REPO_ROOT}/src/mop/scene_copy.cpp
     ${REPO_ROOT}/src/mop/scene_texture.cpp

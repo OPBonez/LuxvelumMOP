@@ -4,7 +4,7 @@
 
 namespace mop
 {
-constexpr UINT kSavedShaderResourceSlots = 8;
+constexpr UINT kSavedShaderResourceSlots = 10;
 constexpr UINT kSavedPixelConstantSlots = 4;
 
 struct PipelineState

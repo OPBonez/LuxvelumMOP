@@ -1290,6 +1290,35 @@ against 200 steps, in values of 255. Over nine kinds of view the steps fall from
 In the game it then took 3.5 to 3.8 ms in Elwynn's rain, 30 December 2026, 23:49, down from 5.1 to 5.3. The shafts were
 still drawn in that run, at strength 1.57, though the client draws no moon in a full storm; they now fade with it.
 
+**Third cut, 31 December 2026: the march at half size.** Near Goldshire at 14:55 the fog took 3.26 ms over 918 frames, all
+of it at the full 2384x1490. `mp_zone_fog_half.hlsl` now marches every second pixel of every second row, so a quarter of
+them, and adds the lamps there. It keeps the fog's light and what comes through it (`R16G16B16A16_FLOAT`), how far the ray
+went, negative for the sky, and the lamps' light (`R16G16_FLOAT`). `mp_zone_fog.hlsl` with `HALF` then fills the full picture:
+
+- a pixel takes the mean of the one, two or four marched pixels around it that fit
+- each of them is first stretched to the pixel's own distance: what comes through to the power of the two distances' ratio, and
+  the light in proportion
+- one fits when both or neither are sky, and the stretching changes the pixel by at most a tenth. The lamps' light
+  counts towards that by `apart / (apart + 5 yards)`
+- where none fits, the pixel marches its own ray as before, so edges stay as they were
+
+Scene, highlights, the client's glow, shafts and dithering stay at full size. Without `HALF` the shader compiles to the same
+instructions as before; one `max` and the reading of the scene moved.
+
+Calculated against the march of every pixel, with leaves of two to four pixels strewn over the view at 12 to 160 yards, 13 to 60 of
+100 pixels on an edge, the pictures' rounding included, in values of 255:
+
+| View | Pixels that march themselves | Blocks of 8x4 with one | Error, rms | 99 of 100 | Most |
+|---|---|---|---|---|---|
+| Elwynn by day | 1.5 % | 17 % | .02 | .16 | .23 |
+| Elwynn by night, three lamps | 4.8 % | 33 % | .02 | .10 | .60 |
+| Gilneas City by night, eight lamps | .8 % | 5 % | .04 | .17 | .39 |
+| Storm fog with banks | 2.0 % | 18 % | .17 | .91 | 1.83 |
+
+The banks' error is below the march's own in the table above. Without the stretching the day's rms is .20 and its most 3.2.
+`FogHalfSize` sets it, and Ctrl+F3 goes to the full size and back. The log's cost line now names the parts: shafts with the
+water's depth, the light's shadow, the march at half size, and the finish at full size.
+
 ## Fog for the zones of Cataclysm and Pandaria
 
 `tools/mop/convert_new_lights.py` adds them to the 3.3.5a build's `data/fogdata.bin` and writes
