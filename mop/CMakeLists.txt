@@ -36,7 +36,7 @@ function(mop_shader name source profile)
                 ${SHADER_DIR}/mp_fog_lamps.hlsli ${SHADER_DIR}/mp_ray_frame.hlsli
                 ${SHADER_DIR}/mp_light_shadow_frame.hlsli ${SHADER_DIR}/mp_ray_character.hlsli
                 ${SHADER_DIR}/vf_pixel_noise.hlsli ${SHADER_DIR}/mp_water_client.hlsli
-                ${SHADER_DIR}/mp_water_types.hlsli
+                ${SHADER_DIR}/mp_water_types.hlsli ${SHADER_DIR}/mp_water_foam.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -58,12 +58,9 @@ mop_shader(mp_ray_shafts mp_ray_shafts.hlsl ps_5_0)
 mop_shader(mp_world_grade mp_world_grade.hlsl ps_5_0)
 mop_shader(mp_world_grid mp_world_grid.hlsl ps_5_0)
 mop_shader(mp_water_depth mp_water_depth.hlsl ps_5_0)
-mop_shader(mp_water_surface_12 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=1 /DFOAM=0)
-mop_shader(mp_water_surface_13 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=1 /DFOAM=1)
-mop_shader(mp_water_surface_14 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=0 /DFOAM=0)
-mop_shader(mp_water_surface_15 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=0 /DFOAM=1)
-mop_shader(mp_water_surface_16 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=0 /DMIRROR=1 /DFOAM=0)
-mop_shader(mp_water_surface_17 mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=0 /DMIRROR=1 /DFOAM=1)
+mop_shader(mp_water_surface_full mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=1)
+mop_shader(mp_water_surface_coarse mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=0)
+mop_shader(mp_water_surface_mirror mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=0 /DMIRROR=1)
 mop_shader(mp_water_waves_rows mp_water_waves.hlsl cs_5_0 /DSTAGE=0)
 mop_shader(mp_water_waves_columns mp_water_waves.hlsl cs_5_0 /DSTAGE=1)
 mop_shader(mp_water_waves_maps mp_water_waves.hlsl cs_5_0 /DSTAGE=2)
@@ -106,6 +103,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/water_survey.cpp
     ${REPO_ROOT}/src/mop/water_look.cpp
     ${REPO_ROOT}/src/mop/water_waves.cpp
+    ${REPO_ROOT}/src/mop/water_foam.cpp
     ${REPO_ROOT}/src/water_spectrum.cpp
     ${REPO_ROOT}/src/water_data.cpp
     ${REPO_ROOT}/src/water_regions.cpp

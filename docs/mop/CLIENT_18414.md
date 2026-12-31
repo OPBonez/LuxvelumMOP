@@ -730,7 +730,7 @@ has the coarse scene alone and 17 the mirror alone. So the variant says nothing 
 
 **Our water.** `mp_water_surface.hlsl` takes the place of the variants 12 to 17, those of Liquid Detail at Ultra with ripples; its input
 registers were compared with the client's four pixel shaders and with the vertex variants 8 to 11 that feed them. It keeps the
-client's ripples, foam and reflected scenes. New are
+client's ripples and reflected scenes, and kept its foam until ours came (below). New are
 
 - the colour and clearness: each channel is absorbed by itself over the yards of water behind the surface, and sun and sky scatter in
   it, as in `vw_optics.hlsli`, with the numbers of the 17 types in `waterdata.bin`
@@ -778,12 +778,37 @@ default; at 0 the colours are those of Forever's types. Calculated for the isle 
 
 Its first run, 31 December, was on maps without types alone: the same river was green, with the waves and the glint on it. 1800 frames
 took 12.5 to 13.0 s with our water and 13.2 to 13.7 s with the client's. The owner asked for it on every map, so it now holds for the old
-continents and indoor water too, where the type still decides clearness, waves and reflection. That has not been seen in the game.
+continents and indoor water too, where the type still decides clearness, waves and reflection. Seen in the game on 31 December 2026 in
+Crystal Lake at 13:56 and approved by the owner; the log has it on Kalimdor in zone 6452 too, with .33 to .55 ms for the waves.
 
 **Variants 16 and 17** first appeared there. They are 12 and 13 without the coarse scene of texture 1, with the fog colour of constant 21 in
 its place; their inputs are the same. The port replaces them as well.
 
-Not in yet: the foam of the waves and shores in the modern masks, and the rivers' flow.
+**The foam.** `water_foam` and `mp_water_foam.hlsli` draw the 3.3.5a build's three foams in place of the client's strip along the shore:
+one by the depth under the water, one by the way the eye goes through it, and one on the wave crests. Its rules are those of `FoamAlbedo`
+and `FoamLight`. The 14 patterns of `waterdata.bin` lie in one array of 1024 by 1024 (19), the smaller ones enlarged, and the four with
+colours of their own also in one of 512 by 512 (20); both are read with sampler 5. Where chunks of different types meet, each type's foam
+counts by its share. Foam covers what lies under the water and makes the reflection and the glint rough. The light on it is the client's
+ambient and direct light, or the vertex light in a room.
+
+As the client's strip is gone, 12 and 13 share one shader, and so do 14 and 15, and 16 and 17. All variants now have foam.
+
+`WaterFoam` is the strength at sea, .8 by default, and `WaterRiverFoam` the one everywhere else, 1. Calculated share of the surface under
+foam, looking down at 30 degrees:
+
+| Yards along the view | Lake (1240, 1324) | Sea (1250) at .8 |
+|---|---|---|
+| .1 | .36 | .22 |
+| .25 | .19 | .17 |
+| .5 | .02 | .14 |
+| 2 | 0 | .12 |
+| 4 | 0 | .07 |
+| 8 | 0 | .01 |
+
+So a lake has a rim of less than half a yard and the sea lace over its first six yards or so. The crests' foam state is near 0 at
+`WaterWind` 1 for almost every pattern, so little of that foam is expected. None of this has been seen in the game yet.
+
+Not in yet: the rivers' flow and the foam of their rapids.
 
 ## Lamps
 

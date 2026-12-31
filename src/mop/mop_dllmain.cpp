@@ -12,6 +12,7 @@
 #include "lamp_data.h"
 #include "light_archive.h"
 #include "stage_one_pass.h"
+#include "water_foam.h"
 #include "water_look.h"
 #include "water_waves.h"
 #include "world_fog_pass.h"
@@ -168,6 +169,8 @@ mop::WaterLookSettings ReadWaterSettings(const std::string& iniPath)
     water.waves = ProfileFloat(iniPath, "WaterWaves", water.waves);
     water.wind = ProfileFloat(iniPath, "WaterWind", water.wind);
     water.waviness = ProfileFloat(iniPath, "WaterReflectionWaviness", water.waviness);
+    water.seaFoam = ProfileFloat(iniPath, "WaterFoam", water.seaFoam);
+    water.riverFoam = ProfileFloat(iniPath, "WaterRiverFoam", water.riverFoam);
     return water;
 }
 
@@ -176,6 +179,7 @@ DWORD WINAPI InstallThread(LPVOID)
     ReportInstall(mop::InstallD3d11EntryHook());
     PrepareAuthoredNoise();
     mop::PrepareWaterWaves();
+    mop::PrepareWaterFoam();
     return 0;
 }
 

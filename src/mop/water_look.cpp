@@ -1,5 +1,6 @@
 #include "water_look.h"
 
+#include "water_foam.h"
 #include "water_waves.h"
 #include "world_state.h"
 #include "../log.h"
@@ -21,6 +22,8 @@ constexpr UINT kMapSlot = 16;
 constexpr int kMostTypes = 24;
 constexpr int kWaveRows = 3;
 constexpr int kRowsPerType = 4 + kWaveRows;
+constexpr int kFoamRows = 6;
+constexpr int kMostFoamPatterns = 16;
 constexpr int kSpreadChunks = 2;
 constexpr float kGamma = 2.2f;
 constexpr float kMoonShare = 0.35f;
@@ -33,6 +36,7 @@ constexpr float kDiscAlpha = 0.02f;
 constexpr float kLeastLight = 1.0e-6f;
 constexpr float kLightWeights[3] = {0.2126f, 0.7152f, 0.0722f};
 constexpr int kWaveReachChunks = 24;
+constexpr double kFoamDrift[2] = {0.8, 0.6};
 static_assert(kWaveRows * 4 == kWaterMaxTiles, "one share for each wave pattern");
 
 struct TypeRows
@@ -44,6 +48,22 @@ struct TypeRows
     float waves[kWaterMaxTiles];
 };
 
+struct FoamRows
+{
+    float shore[4];
+    float deep[4];
+    float wave[4];
+    float patterns[4];
+    float drift[4];
+    float deepDrift[4];
+};
+
+struct FoamTints
+{
+    float low[4];
+    float high[4];
+};
+
 struct Constants
 {
     float sun[4];
@@ -52,11 +72,17 @@ struct Constants
     float grid[4];
     float kinds[4];
     float glint[4];
+    float foamSun[4];
+    float foamAmbient[4];
     float waveScales[kWaterMaxTiles];
     TypeRows types[kMostTypes];
+    FoamRows foam[kMostTypes];
+    FoamTints foamTints[kMostFoamPatterns];
 };
 static_assert(sizeof(TypeRows) == kRowsPerType * 4 * sizeof(float), "rows of mp_water_types.hlsli");
-static_assert(sizeof(Constants) == (6 + kWaveRows + kMostTypes * kRowsPerType) * 4 * sizeof(float),
+static_assert(sizeof(FoamRows) == kFoamRows * 4 * sizeof(float), "foam rows of mp_water_types.hlsli");
+static_assert(sizeof(Constants) == (8 + kWaveRows + kMostTypes * (kRowsPerType + kFoamRows) + 2 * kMostFoamPatterns) *
+                                       4 * sizeof(float),
               "mp_water_types.hlsli");
 
 WaterLookSettings g_settings;
@@ -277,6 +303,77 @@ void FillTypes(uint32_t waves)
     }
 }
 
+double Seconds()
+{
+    LARGE_INTEGER frequency;
+    LARGE_INTEGER now;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    return static_cast<double>(now.QuadPart) / static_cast<double>(frequency.QuadPart);
+}
+
+void Drift(double seconds, float speed, float* offset)
+{
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        const double travelled = seconds * kFoamDrift[axis] * speed;
+        offset[axis] = static_cast<float>(travelled - std::floor(travelled));
+    }
+}
+
+float FoamPattern(const WaterPreset& preset, WaterMaskSlot slot)
+{
+    const int32_t pattern = preset.masks[static_cast<int>(slot)];
+    return pattern >= 0 && pattern < kMostFoamPatterns ? static_cast<float>(pattern) : -1.0f;
+}
+
+void FillFoamTints()
+{
+    const std::vector<WaterMaskLevels>& masks = g_data.Masks();
+    const int count = std::min(static_cast<int>(masks.size()), kMostFoamPatterns);
+    for (int pattern = 0; pattern < count; ++pattern)
+    {
+        FoamTints& tints = g_constants.foamTints[pattern];
+        for (int channel = 0; channel < 3; ++channel)
+        {
+            tints.low[channel] = std::clamp(masks[pattern].info.tintLow[channel], 0.0f, 1.0f);
+            tints.high[channel] = std::clamp(masks[pattern].info.tintHigh[channel], 0.0f, 1.0f);
+        }
+        tints.high[3] = static_cast<float>(ColouredFoamSlice(pattern));
+    }
+}
+
+void FillFoam(bool ready, const SkyState& sky)
+{
+    const double seconds = Seconds();
+    const int ocean = TypeOf(WaterClass::Ocean);
+    const std::vector<WaterPreset>& presets = g_data.Presets();
+    const int count = std::min(static_cast<int>(presets.size()), kMostTypes);
+    for (int type = 0; type < count; ++type)
+    {
+        const WaterPreset& preset = presets[type];
+        FoamRows& rows = g_constants.foam[type];
+        const float wanted = type == ocean ? g_settings.seaFoam : g_settings.riverFoam;
+        const float strength = ready ? std::max(wanted, 0.0f) : 0.0f;
+        std::memcpy(rows.shore, preset.shoreFoam, sizeof(rows.shore));
+        std::memcpy(rows.deep, preset.depthFadeFoam, sizeof(rows.deep));
+        std::memcpy(rows.wave, preset.waveFoamScaling, sizeof(rows.wave));
+        rows.shore[0] = std::max(preset.shoreFoam[0], 0.0f) * strength;
+        rows.shore[3] = FoamPattern(preset, WaterMaskSlot::ShoreFoam);
+        rows.deep[0] = std::max(preset.depthFadeFoam[0], 0.0f) * strength;
+        rows.deep[3] = FoamPattern(preset, WaterMaskSlot::DepthFoam);
+        rows.wave[3] = std::max(preset.waveFoam[0], 0.0f) * strength;
+        rows.patterns[0] = FoamPattern(preset, WaterMaskSlot::HighFoam);
+        rows.patterns[1] = FoamPattern(preset, WaterMaskSlot::MidFoam);
+        rows.patterns[2] = FoamPattern(preset, WaterMaskSlot::LowFoam);
+        Drift(seconds, preset.waveFoam[1], rows.drift);
+        Drift(seconds, preset.shoreFoam[3], rows.drift + 2);
+        Drift(seconds, preset.depthFadeFoam[3], rows.deepDrift);
+    }
+    std::memcpy(g_constants.foamSun, sky.directLight, sizeof(sky.directLight));
+    std::memcpy(g_constants.foamAmbient, sky.ambientLight, sizeof(sky.ambientLight));
+}
+
 float Brightness(const float* light)
 {
     return kLightWeights[0] * light[0] + kLightWeights[1] * light[1] + kLightWeights[2] * light[2];
@@ -346,6 +443,7 @@ bool FillFrame(ID3D11DeviceContext* context)
     const uint32_t waves = WavesAround(camera);
     FillTypes(SimulateWaterWaves(context, waves) ? waves : 0u);
     FillLight(sky);
+    FillFoam(WaterFoamReady(context), sky);
     g_constants.grid[0] = kMapGridOriginYards;
     g_constants.grid[1] = 1.0f / kMapChunkYards;
     g_constants.kinds[0] = static_cast<float>(TypeOf(WaterClass::Lake));
@@ -368,10 +466,13 @@ void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& ty
     {
         g_places.Load(placesPath);
         ConfigureWaterWaves({settings.waves, settings.wind}, g_data.Tiles());
+        ConfigureWaterFoam(g_data.Masks());
+        FillFoamTints();
     }
-    VF_LOG_INFO("mop: the water's own colours %s, %d type(s), clearness %.2f, zone colours %.2f",
+    VF_LOG_INFO("mop: the water's own colours %s, %d type(s), clearness %.2f, zone colours %.2f, "
+                "foam %.2f at sea and %.2f on lakes and rivers",
                 g_loaded ? "on" : "off", static_cast<int>(g_data.Presets().size()), settings.clarity,
-                settings.zoneColours);
+                settings.zoneColours, settings.seaFoam, settings.riverFoam);
 }
 
 bool WaterLookReady(ID3D11DeviceContext* context)
@@ -384,6 +485,7 @@ void BindWaterLook(ID3D11DeviceContext* context)
     context->PSSetConstantBuffers(kConstantSlot, 1, &g_buffer);
     context->PSSetShaderResources(kMapSlot, 1, &g_mapView);
     BindWaterWaves(context);
+    BindWaterFoam(context);
 }
 
 void FinishWaterLookFrame()

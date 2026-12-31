@@ -166,9 +166,13 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** the waves and the glint on a river of the Wandering Isle, .4 ms
 - [x] The zone's own water colour on every map (`WaterZoneColors`)
 - [x] **Tested in the game, 31 December 2026:** the river of the Wandering Isle is green again
-- [ ] **Test:** the zone's colour in Elwynn and the Stormwind canals, and the waves in a lake and at sea
-- [ ] Foam and ripples
-- [ ] Water types of the zones, and the rivers' flow
+- [x] **Tested in the game, 31 December 2026:** the zone's colour in Crystal Lake by day
+- [ ] **Test:** the same in the Stormwind canals, and the waves at sea
+- [x] Foam at the shore, over shallow ground and on the wave crests (`WaterFoam`, `WaterRiverFoam`)
+- [ ] **Test:** the foam at a lake's edge and on a sea shore
+- [ ] The rivers' flow and the foam of their rapids
+- [ ] Ripples of our own, if the client's do not suffice
+- [ ] Water types of the zones added since Cataclysm
 
 ### Later stages
 

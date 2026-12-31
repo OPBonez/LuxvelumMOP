@@ -4,6 +4,8 @@
 static const int kMostWaterTypes = 24;
 static const int kWaveRows = 3;
 static const int kRowsPerWaterType = 4 + kWaveRows;
+static const int kFoamRows = 6;
+static const int kMostFoamPatterns = 16;
 static const float kOceanMark = 2.0;
 static const float kBuildingMark = 1.0;
 static const float kRoomStrength = 1.0;
@@ -17,11 +19,21 @@ cbuffer WaterTypes : register(b12)
     float4 waterGrid;
     float4 waterKinds;
     float4 waterGlint;
+    float4 waterFoamSun;
+    float4 waterFoamAmbient;
     float4 waterWaveScales[kWaveRows];
     float4 waterTypes[kMostWaterTypes * kRowsPerWaterType];
+    float4 waterFoam[kMostWaterTypes * kFoamRows];
+    float4 waterFoamTints[kMostFoamPatterns * 2];
 };
 
 Texture2D<uint> TypeMap : register(t16);
+
+struct TypeMix
+{
+    int types[4];
+    float weights[4];
+};
 
 struct WaterLook
 {
@@ -60,28 +72,43 @@ float4 TypeRow(int type, int row)
     return waterTypes[type * kRowsPerWaterType + row];
 }
 
+float4 FoamRow(int type, int row)
+{
+    return waterFoam[type * kFoamRows + row];
+}
+
 int TypeOfChunk(int2 chunk)
 {
     uint kept = TypeMap.Load(int3(chunk, 0));
     return kept > 0 ? (int)kept - 1 : (int)waterKinds.x;
 }
 
-WaterLook LookAt(float3 place, float4 marks)
+TypeMix TypesAt(float3 place, float4 marks)
 {
     float2 chunk = (waterGrid.x - place.yx) * waterGrid.y - 0.5;
     int2 first = (int2)floor(chunk);
     float2 share = chunk - floor(chunk);
     float weights[4] = {(1.0 - share.x) * (1.0 - share.y), share.x * (1.0 - share.y), (1.0 - share.x) * share.y,
                         share.x * share.y};
+    TypeMix mix;
+    mix.weights = weights;
     bool single = IsOcean(marks) || IsInRoom(marks);
     int only = IsOcean(marks) ? (int)waterKinds.y : (int)waterKinds.z;
+    [unroll] for (int corner = 0; corner < 4; ++corner)
+    {
+        mix.types[corner] = single ? only : TypeOfChunk(first + int2(corner & 1, corner >> 1));
+    }
+    return mix;
+}
+
+WaterLook LookOf(TypeMix mix)
+{
     float4 rows[kRowsPerWaterType] = (float4[kRowsPerWaterType])0;
     [unroll] for (int corner = 0; corner < 4; ++corner)
     {
-        int type = single ? only : TypeOfChunk(first + int2(corner & 1, corner >> 1));
         [unroll] for (int row = 0; row < kRowsPerWaterType; ++row)
         {
-            rows[row] += TypeRow(type, row) * weights[corner];
+            rows[row] += TypeRow(mix.types[corner], row) * mix.weights[corner];
         }
     }
     WaterLook look;

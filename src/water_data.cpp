@@ -386,6 +386,7 @@ bool HoldsWholeChain(const WaterMaskLevels& mask)
 {
     return (mask.info.size & (mask.info.size - 1)) == 0 && mask.levels.size() == FullMipCount(mask.info.size);
 }
+}
 
 std::vector<uint8_t> CoverageLevel(const WaterMaskLevels& mask, uint32_t side)
 {
@@ -420,7 +421,6 @@ std::vector<uint8_t> CoverageLevel(const WaterMaskLevels& mask, uint32_t side)
         }
     }
     return coverage;
-}
 }
 
 WaterPackedMask PackFoamMasks(const std::vector<WaterMaskLevels>& masks, const int32_t (&indices)[kPackedFoamMasks])

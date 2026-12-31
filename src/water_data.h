@@ -45,6 +45,7 @@ struct WaterPackedMask
     bool present[kPackedFoamMasks] = {};
 };
 
+std::vector<uint8_t> CoverageLevel(const WaterMaskLevels& mask, uint32_t side);
 WaterPackedMask PackFoamMasks(const std::vector<WaterMaskLevels>& masks, const int32_t (&indices)[kPackedFoamMasks]);
 
 class WaterData
