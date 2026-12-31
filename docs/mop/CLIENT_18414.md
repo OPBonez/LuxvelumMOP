@@ -934,8 +934,11 @@ constants are in slot 13 of the vertex shader.
 ran the compiled code of the client's and of ours on 150 random plants for each variant, without wind: the largest difference was
 1.1e-16. Changing each constant alone changed both alike, except the fourth number of constant 23, which ours leaves out and the client
 always sets to 0 (`0x9F5E2C`). The steps that give the position are marked precise and are the same in a drawn variant and its depth
-variant. At strength 2 the tip of a yard-high plant moves by .05 yards at the median and .2 at most, at up to .14 yards a second. Not
-seen in the game yet.
+variant. At strength 2 the tip of a yard-high plant moves by .05 yards at the median and .2 at most, at up to .14 yards a second.
+
+**Seen in the game, 31 December 2026**, near Goldshire in Elwynn at 14:55 server time, and approved by the owner. The client used the
+instanced shaders with shadows, drawn variant 5 and depth variant 1, once a frame each. Both were replaced in every frame while our wind
+was on. The hook on slot 11 was set once and never had to be renewed, and the log had no error.
 
 ## Lamps
 

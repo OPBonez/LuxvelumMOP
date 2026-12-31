@@ -184,7 +184,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 - [x] The client's grass shaders found, and its own weak wind
 - [x] The 3.3.5a build's wind and the parting around the character (`GrassWind`, `GrassWindStrength`, `GrassParting`)
-- [ ] **Test:** grass in Elwynn or on the Wandering Isle, with Ctrl+F4 between ours and the client's
+- [x] **Tested in the game, 31 December 2026:** the grass near Goldshire sways and parts, Ctrl+F4 switches it
 
 ### Later stages
 
