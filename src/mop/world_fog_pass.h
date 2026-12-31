@@ -18,6 +18,8 @@ struct WorldFogSettings
 
 void ConfigureWorldFog(const WorldFogSettings& settings);
 bool WorldFogEnabled();
+bool ZoneFogShown();
+bool StormShownAsTest();
 void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene);
 void FinishFogFrame(ID3D11DeviceContext* context, IDXGISwapChain* swapChain, HWND window);
 }

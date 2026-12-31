@@ -659,7 +659,8 @@ Calculated for thick water in Elwynn, looking level towards the sun, at the owne
 | 12:00 | 80 156 188 | 76 152 184 | 69 145 177 |
 | 17:30 | 222 255 255 | 100 174 211 | 69 141 177 |
 
-Not yet seen in the game.
+The log of the next dive, the same day at 17:36 in the same storm and also .3 yards under the surface, has the mean of the picture at 57 115 141.
+The owner has not judged it yet.
 
 ## The water's surface
 
@@ -756,6 +757,29 @@ client's ripples and reflected scenes, and kept its foam until ours came (below)
   type each; a chunk without a type, and every map but the two old continents, has the general lake
 - the light: the drawn sun or moon with the direct light, and the mean of the sky's five colours
 - the reflection's share by the angle of view, and a glint under the drawn sun or moon that a storm hides
+
+**The surface from below.** The client's own is very dark: with the camera under water it draws `ProcWaterBelow` with the zone's
+colour over the scene above. The owner asked for the 3.3.5a one. `mp_water_underside.hlsl` takes the place of the variants 6, 7 and 8 of
+each of the three groups of nine, those with both ripple windows; their code is the same in all nine. Its rules are those of
+`SurfaceFromBelow` in `vw_underwater.hlsl`:
+
+- the surface mirrors the water's own light below it, shaded down to a quarter at grazing angles, in full from a cosine of .5
+- the waves count with 40% of their slope; the client's ripples are added, which 3.3.5a leaves out, so rings of rain show from below
+- what lies less than 3 yards past the surface keeps its own picture, and the mirror takes over within the next yard
+
+The light of deep water is not marched for each pixel as in 3.3.5a. `ResolveWaterGlow` works out each layer's share of a level view with no
+end, 64 steps, once a frame with the camera under water, and the shader adds the phase of the mirrored direction. The fog drawn later
+adds the water up to the surface. With no fog data for the water, the simple fog or the fog off, the client's surface stays, and
+Ctrl+F12 goes to it as well.
+
+The waves and ripples of both surfaces are in `mp_water_rippling.hlsli`. The three shaders from above have the same instructions as before the
+move. Calculated for Elwynn at 17:30 in a storm, 5 yards deep, in 0 to 255:
+
+| Degrees up | 2 | 5 | 10 | 20 | 30 | 60 |
+|---|---|---|---|---|---|---|
+| Surface with the water before it | 67 137 172 | 61 123 154 | 58 118 148 | 63 130 164 | 66 138 174 | 72 144 180 |
+
+Level water has 69 141 177 there. Not yet seen in the game.
 
 **Its first run**, 31 December, Crystal Lake in Elwynn at 09:06 server time. The log had our water in every frame it was chosen, type
 1324, its own depth in every frame, and no error. The fog cost 2.6 to 2.7 ms with our water and with the client's. The owner called

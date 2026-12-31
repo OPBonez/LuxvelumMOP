@@ -6,6 +6,7 @@ static const int kWaveRows = 3;
 static const int kRowsPerWaterType = 4 + kWaveRows;
 static const int kFoamRows = 7;
 static const int kMostFoamPatterns = 16;
+static const int kBelowLayers = 3;
 static const float kOceanMark = 2.0;
 static const float kBuildingMark = 1.0;
 static const float kRoomStrength = 1.0;
@@ -26,6 +27,9 @@ cbuffer WaterTypes : register(b12)
     float4 waterTypes[kMostWaterTypes * kRowsPerWaterType];
     float4 waterFoam[kMostWaterTypes * kFoamRows];
     float4 waterFoamTints[kMostFoamPatterns * 2];
+    float4 waterBelowOwn[kBelowLayers];
+    float4 waterBelowSunlit[kBelowLayers];
+    float4 waterBelowLight;
 };
 
 Texture2D<uint> TypeMap : register(t16);

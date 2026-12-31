@@ -17,6 +17,7 @@
 #include "shaders/mp_water_test_above.h"
 #include "shaders/mp_water_test_below.h"
 #include "shaders/mp_water_test_fog.h"
+#include "shaders/mp_water_underside.h"
 
 #include <cstdio>
 #include <string>
@@ -33,6 +34,8 @@ constexpr unsigned kFirstOwnVariant = 12;
 constexpr unsigned kOwnShaderCount = 3;
 constexpr unsigned kVariantsPerShader = 2;
 constexpr unsigned kOwnVariants = kOwnShaderCount * kVariantsPerShader;
+constexpr unsigned kBelowVariantsPerKind = 9;
+constexpr unsigned kFirstRippledBelow = 6;
 
 enum class WaterView
 {
@@ -79,6 +82,7 @@ ID3D11PixelShader* g_rippleBound = nullptr;
 ID3D11Device* g_device = nullptr;
 ID3D11PixelShader* g_testShaders[kWaterShaderKinds] = {};
 ID3D11PixelShader* g_ownShaders[kOwnShaderCount] = {};
+ID3D11PixelShader* g_undersideShader = nullptr;
 bool g_failed = false;
 WaterView g_view = WaterView::Own;
 bool g_ownDrawn = false;
@@ -106,6 +110,11 @@ void ReleaseShaders()
             shader->Release();
             shader = nullptr;
         }
+    }
+    if (g_undersideShader)
+    {
+        g_undersideShader->Release();
+        g_undersideShader = nullptr;
     }
 }
 
@@ -143,6 +152,12 @@ bool EnsureShaders(ID3D11DeviceContext* context)
             g_failed = true;
         }
     }
+    if (FAILED(device->CreatePixelShader(g_mp_water_underside, sizeof(g_mp_water_underside), nullptr,
+                                         &g_undersideShader)))
+    {
+        VF_LOG_ERROR("mop: the shader for the water's surface from below could not be made, the game's own stays");
+        g_undersideShader = nullptr;
+    }
     return !g_failed;
 }
 
@@ -155,6 +170,12 @@ ID3D11PixelShader* ReplacementFor(ID3D11DeviceContext* context, const WaterShade
     if (g_view == WaterView::Test)
     {
         return g_testShaders[static_cast<int>(choice.kind)];
+    }
+    if (choice.kind == WaterShader::FromBelow)
+    {
+        g_ownDrawn = g_undersideShader && choice.variant % kBelowVariantsPerKind >= kFirstRippledBelow &&
+                     WorldFogEnabled() && WaterLookReady(context) && WaterGlowKnown();
+        return g_ownDrawn ? g_undersideShader : nullptr;
     }
     const bool ours = choice.kind == WaterShader::FromAbove && choice.variant >= kFirstOwnVariant &&
                       choice.variant < kFirstOwnVariant + kOwnVariants && WorldFogEnabled() && WaterLookReady(context);

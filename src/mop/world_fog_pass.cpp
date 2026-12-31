@@ -566,6 +566,16 @@ bool WorldFogEnabled()
     return g_settings.enabled;
 }
 
+bool ZoneFogShown()
+{
+    return g_settings.enabled && g_shown && g_zoneShown;
+}
+
+bool StormShownAsTest()
+{
+    return g_stormShown;
+}
+
 void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
 {
     unsigned width = 0;

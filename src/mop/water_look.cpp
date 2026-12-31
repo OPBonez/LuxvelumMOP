@@ -1,9 +1,12 @@
 #include "water_look.h"
 
+#include "depth_selection.h"
 #include "water_current.h"
 #include "water_foam.h"
 #include "water_waves.h"
+#include "world_fog_pass.h"
 #include "world_state.h"
+#include "zone_fog.h"
 #include "../log.h"
 #include "../water_data.h"
 #include "../water_regions.h"
@@ -82,10 +85,12 @@ struct Constants
     TypeRows types[kMostTypes];
     FoamRows foam[kMostTypes];
     FoamTints foamTints[kMostFoamPatterns];
+    WaterGlow below;
 };
 static_assert(sizeof(TypeRows) == kRowsPerType * 4 * sizeof(float), "rows of mp_water_types.hlsli");
 static_assert(sizeof(FoamRows) == kFoamRows * 4 * sizeof(float), "foam rows of mp_water_types.hlsli");
-static_assert(sizeof(Constants) == (9 + kWaveRows + kMostTypes * (kRowsPerType + kFoamRows) + 2 * kMostFoamPatterns) *
+static_assert(sizeof(Constants) == (9 + kWaveRows + kMostTypes * (kRowsPerType + kFoamRows) + 2 * kMostFoamPatterns +
+                                        2 * kMostZoneLayers + 1) *
                                        4 * sizeof(float),
               "mp_water_types.hlsli");
 
@@ -104,6 +109,8 @@ bool g_mapMade = false;
 bool g_filledThisFrame = false;
 unsigned g_framesDrawn = 0;
 unsigned g_framesWithoutSky = 0;
+bool g_glowKnown = false;
+unsigned g_framesBelow = 0;
 Constants g_constants = {};
 
 template <typename T>
@@ -433,6 +440,13 @@ void FillLight(const SkyState& sky)
     FillGlint(sky, sun, visible);
 }
 
+void FillGlow(SkyState sky, const float* camera, const float* direction)
+{
+    sky.storm = StormShownAsTest() ? 1.0f : sky.storm;
+    g_glowKnown = ZoneFogShown() && ResolveWaterGlow(sky, camera, direction, GlowStepFollows(), g_constants.below);
+    g_framesBelow += g_glowKnown ? 1 : 0;
+}
+
 bool FillFrame(ID3D11DeviceContext* context)
 {
     if (g_filledThisFrame)
@@ -452,6 +466,7 @@ bool FillFrame(ID3D11DeviceContext* context)
     const uint32_t waves = WavesAround(camera);
     FillTypes(SimulateWaterWaves(context, waves) ? waves : 0u);
     FillLight(sky);
+    FillGlow(sky, camera, direction);
     FillFoam(WaterFoamReady(context), sky);
     FillWaterCurrent(context, world.mapId, camera, g_constants.current);
     g_constants.grid[0] = kMapGridOriginYards;
@@ -491,6 +506,11 @@ bool WaterLookReady(ID3D11DeviceContext* context)
     return g_loaded && EnsureResources(context) && FillFrame(context);
 }
 
+bool WaterGlowKnown()
+{
+    return g_filledThisFrame && g_glowKnown;
+}
+
 void BindWaterLook(ID3D11DeviceContext* context)
 {
     context->PSSetConstantBuffers(kConstantSlot, 1, &g_buffer);
@@ -519,6 +539,16 @@ void ReportWaterLook()
                 "%.2f, sky %.3f %.3f %.3f, glint %.3f %.3f %.3f",
                 g_framesDrawn, g_framesWithoutSky, g_places.LiquidAt(world.mapId, camera), c.sun[0], c.sun[1], c.sun[2],
                 c.body[2], c.sky[0], c.sky[1], c.sky[2], c.glint[0], c.glint[1], c.glint[2]);
+    if (g_framesBelow > 0)
+    {
+        const float* own = c.below.own[0];
+        const float* sunlit = c.below.sunlit[0];
+        VF_LOG_INFO("mop:   the surface from below in %u frame(s), first layer %.3f %.3f %.3f and sunlit "
+                    "%.3f %.3f %.3f, light %.2f %.2f %.2f",
+                    g_framesBelow, own[0], own[1], own[2], sunlit[0], sunlit[1], sunlit[2], c.below.light[0],
+                    c.below.light[1], c.below.light[2]);
+    }
+    g_framesBelow = 0;
     ReportWaterWaves();
     ReportWaterCurrent(camera);
     g_framesDrawn = 0;

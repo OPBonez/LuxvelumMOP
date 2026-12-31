@@ -27,6 +27,7 @@ struct WaterLookSettings
 void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& typesPath,
                         const std::string& placesPath, const std::string& currentPath);
 bool WaterLookReady(ID3D11DeviceContext* context);
+bool WaterGlowKnown();
 void BindWaterLook(ID3D11DeviceContext* context);
 void FinishWaterLookFrame();
 void ReportWaterLook();

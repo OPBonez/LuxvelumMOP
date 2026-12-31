@@ -39,6 +39,7 @@ function(mop_shader name source profile)
                 ${SHADER_DIR}/mp_water_types.hlsli ${SHADER_DIR}/mp_water_foam.hlsli
                 ${SHADER_DIR}/mp_water_current.hlsli ${SHADER_DIR}/mp_grass_wind.hlsli
                 ${SHADER_DIR}/mp_zone_march.hlsli ${SHADER_DIR}/mp_half_fog.hlsli
+                ${SHADER_DIR}/mp_water_rippling.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -67,6 +68,7 @@ mop_shader(mp_water_depth mp_water_depth.hlsl ps_5_0)
 mop_shader(mp_water_surface_full mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=1)
 mop_shader(mp_water_surface_coarse mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=1 /DMIRROR=0)
 mop_shader(mp_water_surface_mirror mp_water_surface.hlsl ps_5_0 /DRIPPLED /DCOARSE=0 /DMIRROR=1)
+mop_shader(mp_water_underside mp_water_underside.hlsl ps_5_0 /DRIPPLED)
 mop_shader(mp_water_waves_rows mp_water_waves.hlsl cs_5_0 /DSTAGE=0)
 mop_shader(mp_water_waves_columns mp_water_waves.hlsl cs_5_0 /DSTAGE=1)
 mop_shader(mp_water_waves_maps mp_water_waves.hlsl cs_5_0 /DSTAGE=2)

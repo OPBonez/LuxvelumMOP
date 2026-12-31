@@ -49,6 +49,7 @@ constexpr uint32_t kFirstCataclysmLight = 3000000;
 constexpr uint32_t kFirstPandariaLight = 4000000;
 constexpr ULONGLONG kLogSpacingMs = 10000;
 constexpr int kOpacitySteps = 16;
+constexpr int kDeepWaterSteps = 64;
 constexpr double kLongestDriftStep = 0.25;
 constexpr float kPatchTexels = 32.0f;
 constexpr float kLeastPatchScale = 0.001f;
@@ -354,11 +355,22 @@ ShaftLight ShaftsFrom(const AuthoredFog& authored, const SkyState& sky, float he
     return light;
 }
 
+float ReferenceHeight(float cameraHeight, float cameraRise)
+{
+    return std::min(cameraHeight, cameraHeight + cameraRise) - kReferenceBelowCamera;
+}
+
 float ShareEnteringWater(float lightRise, float storm)
 {
     const float rise = std::clamp(lightRise, 0.0f, 1.0f);
     const float rate = rise + (1.0f - rise) * std::clamp(storm, 0.0f, 1.0f);
     return (1.0f - kWaterF0) * (1.0f - std::pow(1.0f - rate, 5.0f));
+}
+
+float WaterScatter(const AuthoredFog& authored, const SkyState* sky, float lightRise, float indoors)
+{
+    return std::max(g_settings.underwaterSun, 0.0f) * ShareEnteringWater(lightRise, sky ? sky->storm : 0.0f) *
+           LightMatch(authored, sky) * (1.0f - indoors);
 }
 
 ZoneLayer InWater(ZoneLayer layer)
@@ -378,6 +390,19 @@ float HeightShare(const ZoneLayer& layer, float height)
            std::min(std::exp((height - layer.lowerHeight) * layer.lowerFalloff), 1.0f);
 }
 
+float LevelDepth(const ZoneLayer& layer, float height, float from, float to, float maxDistance)
+{
+    const float begin = std::max(from, layer.start);
+    const float length = to - begin;
+    if (length <= 0.0f)
+    {
+        return 0.0f;
+    }
+    const float travelled = std::clamp((begin + length * 0.5f - layer.start) / maxDistance, 0.0f, 1.0f);
+    return layer.density * length * HeightShare(layer, height) *
+           (1.0f + layer.strength * std::pow(travelled, layer.exponent));
+}
+
 float LevelOpacity(const ZoneFog& fog, float height, float distance)
 {
     float opticalDepth = 0.0f;
@@ -388,15 +413,8 @@ float LevelOpacity(const ZoneFog& fog, float height, float distance)
         {
             const float from = static_cast<float>(step) / kOpacitySteps;
             const float to = static_cast<float>(step + 1) / kOpacitySteps;
-            const float begin = std::max(distance * from * from, layer.start);
-            const float length = distance * to * to - begin;
-            if (length <= 0.0f)
-            {
-                continue;
-            }
-            const float travelled = std::clamp((begin + length * 0.5f - layer.start) / fog.maxDistance, 0.0f, 1.0f);
-            opticalDepth += layer.density * MeanDensity(fog.banks[index]) * length * HeightShare(layer, height) *
-                            (1.0f + layer.strength * std::pow(travelled, layer.exponent));
+            opticalDepth += MeanDensity(fog.banks[index]) * LevelDepth(layer, height, distance * from * from,
+                                                                       distance * to * to, fog.maxDistance);
         }
     }
     return 1.0f - std::exp(-opticalDepth);
@@ -586,15 +604,12 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
         const float indoors = sky ? sky->indoors : 0.0f;
         const float airScatter = night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun;
-        const float waterScatter = std::max(g_settings.underwaterSun, 0.0f) *
-                                   ShareEnteringWater(inputs.lightDirection[2], sky ? sky->storm : 0.0f);
-        const float scatter = (inWater ? waterScatter : airScatter) *
-                              LightMatch(authored, sky) * (1.0f - indoors);
+        const float scatter = inWater ? WaterScatter(authored, sky, inputs.lightDirection[2], indoors)
+                                      : airScatter * LightMatch(authored, sky) * (1.0f - indoors);
         const float airDensity = g_settings.density * region.density * halo.density * IndoorDensityScale(indoors);
         const float clientHue = inWater ? 0.0f : std::clamp(region.skyColour, 0.0f, 1.0f);
         const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, inputs.lightDirection[2]);
-        const float reference =
-            std::min(inputs.camera[2], inputs.camera[2] + inputs.view[2][2]) - kReferenceBelowCamera;
+        const float reference = ReferenceHeight(inputs.camera[2], inputs.view[2][2]);
         float clientFog[3];
         LinearLight(moment.clientFogColour, 1.0f, clientFog);
         for (int index = 0; index < std::min(authored.layerCount, kMostZoneLayers); ++index)
@@ -625,6 +640,68 @@ bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, Zone
     fog = {};
     WorldState world;
     return g_settings.enabled && ReadWorldState(world) && BuildZoneFog(world, inputs, moment, fog);
+}
+
+bool ResolveWaterGlow(SkyState sky, const float* camera, const float* direction, bool glowFollows, WaterGlow& glow)
+{
+    glow = {};
+    WorldState world;
+    if (!g_settings.enabled || !g_settings.underwater || sky.liquid != CameraLiquid::Water || !ReadWorldState(world))
+    {
+        return false;
+    }
+    AuthoredFog authored = {};
+    if (!GlobalFogData().Resolve(world.mapId, camera, sky.dayFraction, SelectionFor(&sky), authored) ||
+        authored.layerCount <= 0)
+    {
+        return false;
+    }
+    const float indoors = InteriorAware() ? sky.indoors : 0.0f;
+    const float scatter = WaterScatter(authored, &sky, sky.toBody[2], indoors);
+    const float aboveHorizon = SmoothStep(-kLightHalfWidth, kLightHalfWidth, sky.toBody[2]);
+    const float reference = ReferenceHeight(camera[2], direction[2]);
+    const float clientFog[3] = {};
+    const int count = std::min(authored.layerCount, kMostZoneLayers);
+    ZoneLayer layers[kMostZoneLayers] = {};
+    for (int index = 0; index < count; ++index)
+    {
+        layers[index] = InWater(LayerFrom(authored.layers[index], std::max(g_settings.underwaterDensity, 0.0f), scatter,
+                                          sky.night, aboveHorizon, reference, clientFog, 0.0f, g_settings.banks));
+    }
+    float seen[kMostZoneLayers] = {};
+    float transmittance = 1.0f;
+    for (int step = 0; step < kDeepWaterSteps; ++step)
+    {
+        const float from = static_cast<float>(step) / kDeepWaterSteps;
+        const float to = static_cast<float>(step + 1) / kDeepWaterSteps;
+        float depths[kMostZoneLayers] = {};
+        float depth = 0.0f;
+        for (int index = 0; index < count; ++index)
+        {
+            depths[index] = LevelDepth(layers[index], camera[2], kMaxDistance * from * from, kMaxDistance * to * to,
+                                       kMaxDistance);
+            depth += depths[index];
+        }
+        const float opacity = 1.0f - std::exp(-depth);
+        for (int index = 0; index < count && depth > 0.0f; ++index)
+        {
+            seen[index] += transmittance * opacity * depths[index] / depth;
+        }
+        transmittance *= 1.0f - opacity;
+    }
+    for (int index = 0; index < count; ++index)
+    {
+        for (int channel = 0; channel < 3; ++channel)
+        {
+            glow.own[index][channel] = layers[index].emissive[channel] * seen[index];
+            glow.sunlit[index][channel] = layers[index].diffuse[channel] * seen[index];
+        }
+        glow.own[index][3] = layers[index].g;
+    }
+    std::copy(sky.toBody, sky.toBody + 3, glow.light);
+    BendIntoWater(sky.storm, glow.light);
+    glow.light[3] = glowFollows && g_settings.glowCompensation ? sky.glow : 0.0f;
+    return true;
 }
 
 bool ResolveZoneGrading(ZoneGrading& grading)

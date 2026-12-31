@@ -98,6 +98,13 @@ struct ZoneFog
     ShaftLight shafts;
 };
 
+struct WaterGlow
+{
+    float own[kMostZoneLayers][4];
+    float sunlit[kMostZoneLayers][4];
+    float light[4];
+};
+
 struct ZoneGrading
 {
     float weight = 0.0f;
@@ -122,5 +129,6 @@ void BendIntoWater(float storm, float* direction);
 float IndoorDensityScale(float indoors);
 bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
 bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
+bool ResolveWaterGlow(SkyState sky, const float* camera, const float* direction, bool glowFollows, WaterGlow& glow);
 bool ResolveZoneGrading(ZoneGrading& grading);
 }
