@@ -623,6 +623,10 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     const float seconds = SecondsSinceLastDraw();
     sky.indoors = SettleIndoors(sky.indoors, seconds);
     FogConstants constants = ConstantsFor(frame, width, height, seconds);
+    if (sky.liquid == CameraLiquid::Water)
+    {
+        BendIntoWater(sky.storm, constants.light);
+    }
     constants.light[3] *= 1.0f - sky.indoors;
     constants.layers[0] *= IndoorDensityScale(sky.indoors);
     constants.layers[2] *= IndoorDensityScale(sky.indoors);

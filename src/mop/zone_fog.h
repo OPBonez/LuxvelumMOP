@@ -118,6 +118,7 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
                       const std::string& ownZones);
 bool InteriorAware();
 bool UnderwaterFogOn();
+void BendIntoWater(float storm, float* direction);
 float IndoorDensityScale(float indoors);
 bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);
 bool ResolveZoneFog(const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);

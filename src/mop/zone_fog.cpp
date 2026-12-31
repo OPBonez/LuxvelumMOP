@@ -29,6 +29,8 @@ constexpr float kMostNormalisedG = 0.95f;
 constexpr float kFourPi = 12.5663706f;
 constexpr float kSunRises = 0.2013889f;
 constexpr float kSunSets = 0.9236111f;
+constexpr float kWaterIndexOfRefraction = 1.333f;
+constexpr float kWaterF0 = 0.02f;
 constexpr float kLightHalfWidth = 0.02f;
 constexpr float kReferenceBelowCamera = 1.0f;
 constexpr float kClearSkyReferenceUpward = 0.005f;
@@ -352,6 +354,13 @@ ShaftLight ShaftsFrom(const AuthoredFog& authored, const SkyState& sky, float he
     return light;
 }
 
+float ShareEnteringWater(float lightRise, float storm)
+{
+    const float rise = std::clamp(lightRise, 0.0f, 1.0f);
+    const float rate = rise + (1.0f - rise) * std::clamp(storm, 0.0f, 1.0f);
+    return (1.0f - kWaterF0) * (1.0f - std::pow(1.0f - rate, 5.0f));
+}
+
 ZoneLayer InWater(ZoneLayer layer)
 {
     layer.skyFalloff = 0.0f;
@@ -518,6 +527,14 @@ bool UnderwaterFogOn()
     return g_settings.underwater;
 }
 
+void BendIntoWater(float storm, float* direction)
+{
+    const float level = (1.0f - std::clamp(storm, 0.0f, 1.0f)) / kWaterIndexOfRefraction;
+    direction[0] *= level;
+    direction[1] *= level;
+    direction[2] = std::sqrt(std::max(1.0f - direction[0] * direction[0] - direction[1] * direction[1], 0.0f));
+}
+
 bool InteriorAware()
 {
     return g_settings.interiorAware;
@@ -569,7 +586,9 @@ bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMome
         const bool night = sky ? sky->night : world.dayFraction < kSunRises || world.dayFraction > kSunSets;
         const float indoors = sky ? sky->indoors : 0.0f;
         const float airScatter = night ? g_settings.moonScatter * halo.moon : g_settings.sunScatter * halo.sun;
-        const float scatter = (inWater ? std::max(g_settings.underwaterSun, 0.0f) : airScatter) *
+        const float waterScatter = std::max(g_settings.underwaterSun, 0.0f) *
+                                   ShareEnteringWater(inputs.lightDirection[2], sky ? sky->storm : 0.0f);
+        const float scatter = (inWater ? waterScatter : airScatter) *
                               LightMatch(authored, sky) * (1.0f - indoors);
         const float airDensity = g_settings.density * region.density * halo.density * IndoorDensityScale(indoors);
         const float clientHue = inWater ? 0.0f : std::clamp(region.skyColour, 0.0f, 1.0f);

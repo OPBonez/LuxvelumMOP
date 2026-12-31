@@ -643,6 +643,24 @@ At 5.7 yards the mean of the picture went from 30.7 47.9 30.1 to 45.7 96.8 117.7
 against 3.5 to 4.7 ms in the storm fog above the water. The client's own camera agreed in all 12475 frames compared.
 The same run was the first with the client's own storm: it read .45 on entering the world and 1.00 ten seconds later.
 
+**The light bends into the water.** On 31 December 2026 at 17:30 server time, in the storm, the owner saw the same lake almost white
+towards the sun; the mean of the picture went from 28 43 29 to 147 218 237. Elwynn's fog under water has the same light at every hour and
+in the storm, so only the height of the sun changes it, and a level view then looked straight into a low sun. Two rules were added, for
+the fog under water alone:
+
+- the light's direction is bent by 1.333 at the surface, and the share a surface reflects at that angle is lost (Schlick, .02)
+- a storm turns the light to come from straight above, as from a cloudy sky
+
+Calculated for thick water in Elwynn, looking level towards the sun, at the owner's 1.5 and 1.5:
+
+| Server time | Before | Clear | Storm |
+|---|---|---|---|
+| 08:00, 16:00 | 150 235 252 | 104 179 215 | 69 142 177 |
+| 12:00 | 80 156 188 | 76 152 184 | 69 145 177 |
+| 17:30 | 222 255 255 | 100 174 211 | 69 141 177 |
+
+Not yet seen in the game.
+
 ## The water's surface
 
 The addresses and inputs are read from the program file and from the shaders in the client's archives; the first run in the game
@@ -890,7 +908,8 @@ the near window (`0xEE6CE8`). They only go to the first window. In a calculated 
 100 ms, .13 after 400 ms and .1 after 600 ms, about the same with both dampings. Seen 25 degrees from above, a slope of .13
 changes our water by about 6 of 255, before the fog. So the drops are now drawn by `mp_ripple_drops.hlsl`, the client's shader times
 `WaterRainRings`, 2.5 by default; the same slope then gives about 22. Every 1800 frames the log has the number of drops the client sent,
-which had not been measured before. Not yet seen in the game.
+which had not been measured before. Seen on 31 December 2026 at 17:30 server time and confirmed by the owner; the log had
+3560 to 6820 drops in 1800 frames, 20 in each draw.
 
 **Water types of the newer zones.** `tools/mop/convert_new_waters.py` reads the inland water of the client's own map files and writes
 `data/watertypes-5.4.8.bin`, installed as `watertypes.bin`: the 10890 chunks of the old file, unchanged, and 7391 more.
