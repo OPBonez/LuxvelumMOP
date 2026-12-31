@@ -177,7 +177,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** stronger rings of rain on the water (`WaterRainRings`)
 - [x] The light bends into the water, so a low sun no longer whitens it from inside
 - [x] The surface from below as in 3.3.5a, a mirror of the water's own light
-- [ ] **Test:** a dive in Crystal Lake early or late in the day, in clear weather and in rain, and the surface from below
+- [x] **Tested in the game, 31 December 2026:** a dive in Crystal Lake at 17:51 in the rain, and the surface from below
+- [ ] **Test:** the same dive in clear weather with a low sun
 - [ ] **Test:** standing, walking, running, swimming and jumping in Crystal Lake, and drops of rain
 - [x] Water types of the zones added since Cataclysm (`convert_new_waters.py`)
 - [x] **Tested in the game, 31 December 2026:** a pool of the Wandering Isle; the rivers there were still

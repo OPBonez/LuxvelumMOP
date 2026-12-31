@@ -660,7 +660,7 @@ Calculated for thick water in Elwynn, looking level towards the sun, at the owne
 | 17:30 | 222 255 255 | 100 174 211 | 69 141 177 |
 
 The log of the next dive, the same day at 17:36 in the same storm and also .3 yards under the surface, has the mean of the picture at 57 115 141.
-The owner has not judged it yet.
+The owner saw this storm view on 31 December 2026 and approved it. Clear weather with a low sun has not been seen.
 
 ## The water's surface
 
@@ -779,7 +779,11 @@ move. Calculated for Elwynn at 17:30 in a storm, 5 yards deep, in 0 to 255:
 |---|---|---|---|---|---|---|
 | Surface with the water before it | 67 137 172 | 61 123 154 | 58 118 148 | 63 130 164 | 66 138 174 | 72 144 180 |
 
-Level water has 69 141 177 there. Not yet seen in the game.
+Level water has 69 141 177 there.
+
+**Its first run**, 31 December 2026, Crystal Lake at 17:51 server time in the storm, down to 14.2 yards deep. The log had our surface in
+every frame with the camera under water, always variant 6, with no warnings and no lasting jumps. With the surface in view the picture after
+the fog had means of about 57 117 147. The fog took .47 to .83 ms under water and the waves .30 ms. The owner approved it.
 
 **Its first run**, 31 December, Crystal Lake in Elwynn at 09:06 server time. The log had our water in every frame it was chosen, type
 1324, its own depth in every frame, and no error. The fog cost 2.6 to 2.7 ms with our water and with the client's. The owner called

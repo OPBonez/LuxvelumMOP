@@ -541,9 +541,17 @@ void ReportWaterLook()
                 c.body[2], c.sky[0], c.sky[1], c.sky[2], c.glint[0], c.glint[1], c.glint[2]);
     if (g_framesBelow > 0)
     {
-        const float* own = c.below.own[0];
-        const float* sunlit = c.below.sunlit[0];
-        VF_LOG_INFO("mop:   the surface from below in %u frame(s), first layer %.3f %.3f %.3f and sunlit "
+        float own[3] = {};
+        float sunlit[3] = {};
+        for (int layer = 0; layer < kMostZoneLayers; ++layer)
+        {
+            for (int channel = 0; channel < 3; ++channel)
+            {
+                own[channel] += c.below.own[layer][channel];
+                sunlit[channel] += c.below.sunlit[layer][channel];
+            }
+        }
+        VF_LOG_INFO("mop:   the surface from below in %u frame(s), the water's own light %.3f %.3f %.3f and sunlit "
                     "%.3f %.3f %.3f, light %.2f %.2f %.2f",
                     g_framesBelow, own[0], own[1], own[2], sunlit[0], sunlit[1], sunlit[2], c.below.light[0],
                     c.below.light[1], c.below.light[2]);
