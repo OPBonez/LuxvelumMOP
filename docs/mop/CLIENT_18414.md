@@ -1319,6 +1319,15 @@ The banks' error is below the march's own in the table above. Without the stretc
 `FogHalfSize` sets it, and Ctrl+F3 goes to the full size and back. The log's cost line now names the parts: shafts with the
 water's depth, the light's shadow, the march at half size, and the finish at full size.
 
+In the game on 31 December 2026, switched with Ctrl+F3 from the same spots, in ms of the graphics card per frame:
+
+| Place | Full size | Half size | Of that: shafts, shadow, march, finish |
+|---|---|---|---|
+| Near Goldshire, 15:38, real rain, eight lamps | 3.46 to 3.66 | 1.60 to 1.75 | .12, .09, .93, .59 |
+| Gilneas City, 15:41, clear, eight lamps | 2.09 to 2.26 | .92 to 1.00 | .11, .02, .51, .32 |
+
+No error in the log. Under water the fog took .67 to .78 ms. Clear weather near Goldshire was not measured, as it rained throughout.
+
 ## Fog for the zones of Cataclysm and Pandaria
 
 `tools/mop/convert_new_lights.py` adds them to the 3.3.5a build's `data/fogdata.bin` and writes

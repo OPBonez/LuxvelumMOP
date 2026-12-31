@@ -190,7 +190,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 - [x] The march and the lamps at half width and height, fitted to the full picture (`FogHalfSize`, Ctrl+F3)
 - [x] The parts' own times in the log
-- [ ] **Test:** Goldshire by day, a storm, and the lamps of Gilneas City: same look, no halos round edges, and the times
+- [x] **Measured in the game, 31 December 2026:** rain near Goldshire 3.5 to 1.7 ms, Gilneas City 2.2 to 1.0 ms
+- [ ] **Test:** the owner's word on the look: no halos round edges, no flicker
 
 ### Later stages
 
