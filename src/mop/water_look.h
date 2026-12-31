@@ -21,10 +21,11 @@ struct WaterLookSettings
     float seaFoam = 0.8f;
     float riverFoam = 1.0f;
     float shoreSoftness = 1.0f;
+    float current = 1.0f;
 };
 
 void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& typesPath,
-                        const std::string& placesPath);
+                        const std::string& placesPath, const std::string& currentPath);
 bool WaterLookReady(ID3D11DeviceContext* context);
 void BindWaterLook(ID3D11DeviceContext* context);
 void FinishWaterLookFrame();

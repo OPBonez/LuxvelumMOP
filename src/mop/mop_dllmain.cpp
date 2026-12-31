@@ -172,6 +172,7 @@ mop::WaterLookSettings ReadWaterSettings(const std::string& iniPath)
     water.seaFoam = ProfileFloat(iniPath, "WaterFoam", water.seaFoam);
     water.riverFoam = ProfileFloat(iniPath, "WaterRiverFoam", water.riverFoam);
     water.shoreSoftness = ProfileFloat(iniPath, "WaterShoreSoftness", water.shoreSoftness);
+    water.current = ProfileFloat(iniPath, "WaterFlow", water.current);
     return water;
 }
 
@@ -216,7 +217,7 @@ void StartLuxvelum()
             mop::LoadLampData(paths.lampData);
         }
         mop::ConfigureWorldGrade(ReadGradeSettings(paths.ini));
-        mop::ConfigureWaterLook(ReadWaterSettings(paths.ini), paths.waterData, paths.waterRegions);
+        mop::ConfigureWaterLook(ReadWaterSettings(paths.ini), paths.waterData, paths.waterRegions, paths.waterFlow);
     }
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
     VF_LOG_INFO("mop: settings from %s, Stage 1 pass %s, tint %.2f %.2f %.2f at %.2f, depth view %s",

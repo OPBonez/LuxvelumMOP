@@ -37,6 +37,7 @@ function(mop_shader name source profile)
                 ${SHADER_DIR}/mp_light_shadow_frame.hlsli ${SHADER_DIR}/mp_ray_character.hlsli
                 ${SHADER_DIR}/vf_pixel_noise.hlsli ${SHADER_DIR}/mp_water_client.hlsli
                 ${SHADER_DIR}/mp_water_types.hlsli ${SHADER_DIR}/mp_water_foam.hlsli
+                ${SHADER_DIR}/mp_water_current.hlsli
         COMMENT "fxc ${name}"
         VERBATIM)
     set(MOP_SHADER_HEADERS ${MOP_SHADER_HEADERS} ${out} PARENT_SCOPE)
@@ -104,6 +105,8 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/water_look.cpp
     ${REPO_ROOT}/src/mop/water_waves.cpp
     ${REPO_ROOT}/src/mop/water_foam.cpp
+    ${REPO_ROOT}/src/mop/water_current.cpp
+    ${REPO_ROOT}/src/water_flow.cpp
     ${REPO_ROOT}/src/water_spectrum.cpp
     ${REPO_ROOT}/src/water_data.cpp
     ${REPO_ROOT}/src/water_regions.cpp

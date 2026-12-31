@@ -824,9 +824,21 @@ foam's cover, a yard of depth, and its peak:
 | 30 degrees | 1.62, .100 | .38, .090 | .14, .053 |
 | 60 degrees | .94, .081 | .28, .091 | .12, .068 |
 
-At 0 lakes and rivers look as in the first run. The softer edge has not been seen in the game yet.
+At 0 lakes and rivers look as in the first run. Seen on 31 December 2026 at 13:28 server time at the same place, and approved by the owner.
 
-Not in yet: the rivers' flow and the foam of their rapids.
+**The rivers' flow.** `water_current` and `mp_water_current.hlsli` read `waterflow.bin` as the 3.3.5a build does: the camera's map tile and its
+eight neighbours lie in one map (21), the waves are taken from two places that move against the current, half a second apart, and grow
+rougher with its speed. The foam of the rapids comes in above a speed of .05. `WaterFlow` is the strength, 0 to 2, 1 by default. Water
+in rooms and beyond 533 yards does not flow, nor does any map but the two old continents, for which alone there is a flow file.
+
+The file was made for the old world, so it was compared with the water in this client's own map files:
+
+- Of 3491 map chunks that flow, 3112 have water here. Of the other 379, 104 have no water beside them either; nothing is drawn there.
+- Following the drift for up to 400 yards from the middle of a chunk, the water's level falls by more than .3 yards in 342 cases, rises in 6
+  and stays level in 734. So the rivers run downstream.
+
+Fast water near Crystal Lake is in the river north of it, at 48.6 58.1 and 49.5 50.9 of Elwynn, with a speed of .24 to .27 and nearly the
+whole foam of the rapids. The flow has not been seen in the game yet.
 
 ## Lamps
 

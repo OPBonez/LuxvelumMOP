@@ -4,7 +4,7 @@
 static const int kMostWaterTypes = 24;
 static const int kWaveRows = 3;
 static const int kRowsPerWaterType = 4 + kWaveRows;
-static const int kFoamRows = 6;
+static const int kFoamRows = 7;
 static const int kMostFoamPatterns = 16;
 static const float kOceanMark = 2.0;
 static const float kBuildingMark = 1.0;
@@ -21,6 +21,7 @@ cbuffer WaterTypes : register(b12)
     float4 waterGlint;
     float4 waterFoamSun;
     float4 waterFoamAmbient;
+    float4 waterCurrent;
     float4 waterWaveScales[kWaveRows];
     float4 waterTypes[kMostWaterTypes * kRowsPerWaterType];
     float4 waterFoam[kMostWaterTypes * kFoamRows];
@@ -28,6 +29,7 @@ cbuffer WaterTypes : register(b12)
 };
 
 Texture2D<uint> TypeMap : register(t16);
+SamplerState TileSampler : register(s5);
 
 struct TypeMix
 {

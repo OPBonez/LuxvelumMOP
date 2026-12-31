@@ -1,14 +1,12 @@
 #ifndef MP_WATER_FOAM_HLSLI
 #define MP_WATER_FOAM_HLSLI
 
+#include "mp_water_current.hlsli"
 #include "mp_water_types.hlsli"
 
 Texture2DArray<float> FoamPatterns : register(t19);
 Texture2DArray<float4> ColouredFoam : register(t20);
-SamplerState TileSampler : register(s5);
 
-static const float kFoamOrigin = 17066.666;
-static const float kFoamPerYard = 0.001875;
 static const float kFoamPerSlope = 0.001;
 static const float kLeastFoamFade = 1.0e-4;
 static const float kShoreYardsPerDepth = 4.0;
@@ -20,6 +18,9 @@ static const float kFoamCrestSharpness = 8.0;
 static const float kLeastLit = 1.0e-5;
 static const float kFoamEaseYards = 0.6;
 static const float kFoamWidening = 3.0;
+static const float kRapidsOnset = 0.22;
+static const float kRapidsRise = 3.030303;
+static const float kRapidsSecondShift = 0.1;
 
 struct FoamPlace
 {
@@ -30,18 +31,24 @@ struct FoamPlace
     float column;
     float path;
     float softness;
+    Current current;
+    float2 yardsX;
+    float2 yardsY;
 };
 
-FoamPlace FoamPlaceAt(float2 place, float2 rise, float2 alongX, float2 alongY)
+FoamPlace FoamPlaceAt(float2 place, float2 rise, float2 alongX, float2 alongY, Current current)
 {
     FoamPlace foam;
-    foam.uv = (kFoamOrigin - place.yx) * kFoamPerYard + rise * kFoamPerSlope;
-    foam.alongX = -alongX.yx * kFoamPerYard;
-    foam.alongY = -alongY.yx * kFoamPerYard;
+    foam.uv = (kTileOrigin - place.yx) * kTilesPerYard + rise * kFoamPerSlope;
+    foam.alongX = -alongX.yx * kTilesPerYard;
+    foam.alongY = -alongY.yx * kTilesPerYard;
     foam.state = 0.0;
     foam.column = 0.0;
     foam.path = 0.0;
     foam.softness = 0.0;
+    foam.current = current;
+    foam.yardsX = alongX;
+    foam.yardsY = alongY;
     return foam;
 }
 
@@ -74,6 +81,21 @@ float4 FoamLayer(float pattern, FoamPlace place, float scale, float2 drift)
     return foam;
 }
 
+float RapidsShare(float speed)
+{
+    float t = saturate((sqrt(speed) - kRapidsOnset) * kRapidsRise);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float4 RapidsLayer(float pattern, float2 tap, float4 rapids, FoamPlace place, float shift)
+{
+    float4 low = waterFoamTints[(int)pattern * 2];
+    float4 high = waterFoamTints[(int)pattern * 2 + 1];
+    float cover = FoamPatterns.SampleGrad(TileSampler, float3(tap * rapids.y + rapids.zw + shift, pattern),
+                                          place.yardsX * rapids.y, place.yardsY * rapids.y);
+    return float4(lerp(low.rgb, high.rgb, cover), cover);
+}
+
 float4 FoamOfType(int type, FoamPlace place)
 {
     float4 shore = FoamRow(type, 0);
@@ -82,6 +104,7 @@ float4 FoamOfType(int type, FoamPlace place)
     float4 patterns = FoamRow(type, 3);
     float4 drift = FoamRow(type, 4);
     float4 deepDrift = FoamRow(type, 5);
+    float4 rapids = FoamRow(type, 6);
     float wider = 1.0 + kFoamWidening * place.softness;
     float eased = smoothstep(0.0, max(kFoamEaseYards * place.softness, kLeastFoamFade), place.column);
     eased = (place.softness > 0.0 ? eased : 1.0) / (1.0 + place.softness);
@@ -103,6 +126,13 @@ float4 FoamOfType(int type, FoamPlace place)
     [branch] if (deepWeight > 0.0)
     {
         foam += deepWeight * FoamLayer(deep.w, place, deep.y, deepDrift.xy);
+    }
+    float rapidsWeight = rapids.x * RapidsShare(place.current.speed);
+    [branch] if (rapidsWeight > 0.0 && patterns.w >= 0.0)
+    {
+        float4 first = RapidsLayer(patterns.w, place.current.first, rapids, place, 0.0);
+        float4 second = RapidsLayer(patterns.w, place.current.second, rapids, place, kRapidsSecondShift);
+        foam += rapidsWeight * lerp(first, second, place.current.secondShare);
     }
     return saturate(foam);
 }

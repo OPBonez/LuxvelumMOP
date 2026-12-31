@@ -1,4 +1,5 @@
 #include "mp_water_client.hlsli"
+#include "mp_water_current.hlsli"
 #include "mp_water_foam.hlsli"
 #include "mp_water_types.hlsli"
 
@@ -22,6 +23,13 @@ struct RippledVertex
     float3 light : COLOR0;
 };
 
+struct WaveSum
+{
+    float4 moments;
+    float2 foam;
+    float count;
+};
+
 struct Waves
 {
     float2 rise;
@@ -37,6 +45,7 @@ static const float kWaterF0 = 0.02;
 static const float kLeastVariance = 1.0e-8;
 static const float kShallowWaves = 800.0;
 static const float kMostTanh = 10.0;
+static const float kCurrentWaveBoost = 20.0;
 static const float kGlintRoughness = 0.03;
 static const float kDiscAlpha = 0.02;
 static const float kLeastAlpha = 1.0e-3;
@@ -111,11 +120,9 @@ float DeepShare(float scale, float column)
     return saturate(lerp(shallow, 1.0, tanh(min(4.0 * kPi * column * scale, kMostTanh))));
 }
 
-Waves WavesAt(WaterLook look, float2 place, float2 alongX, float2 alongY, float column)
+WaveSum WavesSummed(WaterLook look, float2 place, float2 alongX, float2 alongY, float column)
 {
-    float4 moments = 0.0;
-    float2 foam = 0.0;
-    float count = 0.0;
+    WaveSum sum = (WaveSum)0;
     [unroll] for (int pattern = 0; pattern < 4 * kWaveRows; ++pattern)
     {
         float share = look.waves[pattern / 4][pattern % 4];
@@ -124,18 +131,33 @@ Waves WavesAt(WaterLook look, float2 place, float2 alongX, float2 alongY, float 
             float scale = waterWaveScales[pattern / 4][pattern % 4];
             float weight = share * DeepShare(scale, column);
             float3 uv = float3(place * scale, pattern);
-            moments += weight * WaveMaps.SampleGrad(TileSampler, uv, alongX * scale, alongY * scale);
-            foam += weight * WaveFoam.SampleLevel(TileSampler, uv, 0.0);
-            count += share;
+            sum.moments += weight * WaveMaps.SampleGrad(TileSampler, uv, alongX * scale, alongY * scale);
+            sum.foam += weight * WaveFoam.SampleLevel(TileSampler, uv, 0.0);
+            sum.count += share;
         }
     }
-    moments /= max(count, 1.0);
+    return sum;
+}
+
+Waves WavesAt(WaterLook look, Current current, float2 alongX, float2 alongY, float column)
+{
+    WaveSum sum = WavesSummed(look, current.first, alongX, alongY, column);
+    [branch] if (current.speed > 0.0)
+    {
+        WaveSum second = WavesSummed(look, current.second, alongX, alongY, column);
+        float boost = 1.0 + kCurrentWaveBoost * current.speed;
+        sum.moments = lerp(sum.moments, second.moments, current.secondShare) *
+                      float4(boost, boost, boost * boost, boost * boost);
+        sum.foam = lerp(sum.foam, second.foam, current.secondShare) * boost;
+    }
+    float count = max(sum.count, 1.0);
+    float4 moments = sum.moments / count;
     Waves waves;
-    waves.rise = moments.xy * max(count, 1.0);
+    waves.rise = sum.moments.xy;
     waves.variance = 0.5 * max(moments.z - dot(moments.xy, moments.xy), 0.0);
     waves.tilt = sqrt(moments.w / (moments.w + 1.0));
-    waves.foam = max(foam.x, 0.0);
-    waves.oxygen = foam.y;
+    waves.foam = max(sum.foam.x, 0.0);
+    waves.oxygen = sum.foam.y;
     return waves;
 }
 
@@ -252,13 +274,14 @@ float4 main(RippledVertex vertex) : SV_Target
     float2 place = client[17].xy + fromCamera.xy;
     float2 alongX = ddx(fromCamera.xy);
     float2 alongY = ddy(fromCamera.xy);
-    Waves waves = WavesAt(look, place, alongX, alongY, column);
+    Current current = CurrentAt(place, fromCamera.xy, client[23]);
+    Waves waves = WavesAt(look, current, alongX, alongY, column);
     waves.rise += RippleRise(vertex);
     float3 normal = normalize(float3(vertex.water.normal.xy - waves.rise, vertex.water.normal.z));
     float3 calmer = normalize(float3(vertex.water.normal.xy - waves.rise * waterBody.w, vertex.water.normal.z));
     float cosine = clamp(-dot(direction, normal), 1.0e-3, 1.0);
 
-    FoamPlace foamPlace = FoamPlaceAt(place, waves.rise, alongX, alongY);
+    FoamPlace foamPlace = FoamPlaceAt(place, waves.rise, alongX, alongY, current);
     foamPlace.state = waves.foam;
     foamPlace.column = column;
     foamPlace.path = max(straight - surface, 0.0);

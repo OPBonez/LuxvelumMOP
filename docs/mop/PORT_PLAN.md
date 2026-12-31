@@ -170,8 +170,9 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] **Test:** the same in the Stormwind canals, and the waves at sea
 - [x] Foam at the shore, over shallow ground and on the wave crests (`WaterFoam`, `WaterRiverFoam`)
 - [x] **Tested in the game, 31 December 2026:** the foam on Kezan's sea shore; a lake's edge was too hard
-- [ ] **Test:** the softer edge of lakes and rivers (`WaterShoreSoftness`)
-- [ ] The rivers' flow and the foam of their rapids
+- [x] **Tested in the game, 31 December 2026:** the softer edge of a lake (`WaterShoreSoftness`)
+- [x] The rivers' flow and the foam of their rapids (`WaterFlow`)
+- [ ] **Test:** the river north of Crystal Lake flows downstream and foams where it is fast
 - [ ] Ripples of our own, if the client's do not suffice
 - [ ] Water types of the zones added since Cataclysm
 
@@ -192,8 +193,7 @@ stands. Several may be dropped: the owner's client already runs MoP's own sun sh
   address this port takes must be checked against that list before it is trusted.
 - **Data.** The fog and water kits were built for the old world. Pandaria and Cataclysm's zones have fog
   derived from the client's lights, not authored for them. The changed parts of Eastern Kingdoms and Kalimdor keep
-  Classic's. Under water the new zones have fog as well. `waterdata.bin`, `waterflow.bin` and `watertypes.bin` are for the
-  water's surface, which the port does not draw, and cover the old world only.
+  Classic's. Under water the new zones have fog as well. `waterflow.bin` and `watertypes.bin` cover the old world only.
 
 ## Toolchain
 

@@ -1,5 +1,6 @@
 #include "water_look.h"
 
+#include "water_current.h"
 #include "water_foam.h"
 #include "water_waves.h"
 #include "world_state.h"
@@ -22,7 +23,7 @@ constexpr UINT kMapSlot = 16;
 constexpr int kMostTypes = 24;
 constexpr int kWaveRows = 3;
 constexpr int kRowsPerType = 4 + kWaveRows;
-constexpr int kFoamRows = 6;
+constexpr int kFoamRows = 7;
 constexpr int kMostFoamPatterns = 16;
 constexpr int kSpreadChunks = 2;
 constexpr float kGamma = 2.2f;
@@ -57,6 +58,7 @@ struct FoamRows
     float patterns[4];
     float drift[4];
     float deepDrift[4];
+    float rapids[4];
 };
 
 struct FoamTints
@@ -75,6 +77,7 @@ struct Constants
     float glint[4];
     float foamSun[4];
     float foamAmbient[4];
+    float current[4];
     float waveScales[kWaterMaxTiles];
     TypeRows types[kMostTypes];
     FoamRows foam[kMostTypes];
@@ -82,7 +85,7 @@ struct Constants
 };
 static_assert(sizeof(TypeRows) == kRowsPerType * 4 * sizeof(float), "rows of mp_water_types.hlsli");
 static_assert(sizeof(FoamRows) == kFoamRows * 4 * sizeof(float), "foam rows of mp_water_types.hlsli");
-static_assert(sizeof(Constants) == (8 + kWaveRows + kMostTypes * (kRowsPerType + kFoamRows) + 2 * kMostFoamPatterns) *
+static_assert(sizeof(Constants) == (9 + kWaveRows + kMostTypes * (kRowsPerType + kFoamRows) + 2 * kMostFoamPatterns) *
                                        4 * sizeof(float),
               "mp_water_types.hlsli");
 
@@ -367,6 +370,10 @@ void FillFoam(bool ready, const SkyState& sky)
         rows.patterns[0] = FoamPattern(preset, WaterMaskSlot::HighFoam);
         rows.patterns[1] = FoamPattern(preset, WaterMaskSlot::MidFoam);
         rows.patterns[2] = FoamPattern(preset, WaterMaskSlot::LowFoam);
+        rows.patterns[3] = FoamPattern(preset, WaterMaskSlot::RiverFoam);
+        rows.rapids[0] = std::max(preset.flow[0], 0.0f) * strength;
+        rows.rapids[1] = preset.flow[1];
+        Drift(seconds, preset.flow[2], rows.rapids + 2);
         Drift(seconds, preset.waveFoam[1], rows.drift);
         Drift(seconds, preset.shoreFoam[3], rows.drift + 2);
         Drift(seconds, preset.depthFadeFoam[3], rows.deepDrift);
@@ -446,6 +453,7 @@ bool FillFrame(ID3D11DeviceContext* context)
     FillTypes(SimulateWaterWaves(context, waves) ? waves : 0u);
     FillLight(sky);
     FillFoam(WaterFoamReady(context), sky);
+    FillWaterCurrent(context, world.mapId, camera, g_constants.current);
     g_constants.grid[0] = kMapGridOriginYards;
     g_constants.grid[1] = 1.0f / kMapChunkYards;
     g_constants.kinds[0] = static_cast<float>(TypeOf(WaterClass::Lake));
@@ -460,7 +468,7 @@ bool FillFrame(ID3D11DeviceContext* context)
 }
 
 void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& typesPath,
-                        const std::string& placesPath)
+                        const std::string& placesPath, const std::string& currentPath)
 {
     g_settings = settings;
     g_loaded = settings.enabled && g_data.Load(typesPath) && !g_data.Presets().empty();
@@ -469,6 +477,7 @@ void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& ty
         g_places.Load(placesPath);
         ConfigureWaterWaves({settings.waves, settings.wind}, g_data.Tiles());
         ConfigureWaterFoam(g_data.Masks());
+        ConfigureWaterCurrent(settings.current, currentPath);
         FillFoamTints();
     }
     VF_LOG_INFO("mop: the water's own colours %s, %d type(s), clearness %.2f, zone colours %.2f, "
@@ -488,6 +497,7 @@ void BindWaterLook(ID3D11DeviceContext* context)
     context->PSSetShaderResources(kMapSlot, 1, &g_mapView);
     BindWaterWaves(context);
     BindWaterFoam(context);
+    BindWaterCurrent(context);
 }
 
 void FinishWaterLookFrame()
@@ -510,6 +520,7 @@ void ReportWaterLook()
                 g_framesDrawn, g_framesWithoutSky, g_places.LiquidAt(world.mapId, camera), c.sun[0], c.sun[1], c.sun[2],
                 c.body[2], c.sky[0], c.sky[1], c.sky[2], c.glint[0], c.glint[1], c.glint[2]);
     ReportWaterWaves();
+    ReportWaterCurrent(camera);
     g_framesDrawn = 0;
     g_framesWithoutSky = 0;
 }
