@@ -17,7 +17,7 @@ struct WaterLookSettings
     float waves = 1.0f;
     float wind = 1.0f;
     float waviness = 0.35f;
-    float zoneColours = 0.5f;
+    float zoneColours = 1.0f;
 };
 
 void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& typesPath,

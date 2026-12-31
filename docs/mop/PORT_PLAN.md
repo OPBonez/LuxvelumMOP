@@ -164,8 +164,9 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [ ] **Test:** the same in a sea, a swamp and a canal, and by night
 - [x] Simulated waves, light glint and reflections from them
 - [x] **Tested in the game, 31 December 2026:** the waves and the glint on a river of the Wandering Isle, .4 ms
-- [x] The zone's own water colour on maps without Forever's types
-- [ ] **Test:** the river of the Wandering Isle is green again, and the waves in a lake and at sea
+- [x] The zone's own water colour on every map (`WaterZoneColors`)
+- [x] **Tested in the game, 31 December 2026:** the river of the Wandering Isle is green again
+- [ ] **Test:** the zone's colour in Elwynn and the Stormwind canals, and the waves in a lake and at sea
 - [ ] Foam and ripples
 - [ ] Water types of the zones, and the rivers' flow
 

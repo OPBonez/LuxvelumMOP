@@ -71,7 +71,6 @@ ID3D11ShaderResourceView* g_mapView = nullptr;
 int g_mapId = -1;
 std::vector<uint8_t> g_mapTypes;
 bool g_mapMade = false;
-bool g_mapHasTypes = false;
 bool g_filledThisFrame = false;
 unsigned g_framesDrawn = 0;
 unsigned g_framesWithoutSky = 0;
@@ -189,7 +188,6 @@ bool EnsureMap(int mapId)
     SafeRelease(g_map);
     int placed = 0;
     g_mapTypes = TypesOfMap(mapId, placed);
-    g_mapHasTypes = placed > 0;
     D3D11_TEXTURE2D_DESC shape = {};
     shape.Width = kMapGridChunks;
     shape.Height = kMapGridChunks;
@@ -209,8 +207,7 @@ bool EnsureMap(int mapId)
         VF_LOG_ERROR("mop: the map of water types could not be made for map %d", mapId);
         return false;
     }
-    VF_LOG_INFO("mop: water types of map %d, %d chunk(s) with their own%s", mapId, placed,
-                g_mapHasTypes ? "" : ", so the zones' colours are used");
+    VF_LOG_INFO("mop: water types of map %d, %d chunk(s) with their own", mapId, placed);
     return true;
 }
 
@@ -249,35 +246,24 @@ uint32_t WavesAround(const float* camera)
     return patterns;
 }
 
-void FillTypes(const SkyState& sky, uint32_t waves)
+void FillTypes(uint32_t waves)
 {
     for (size_t pattern = 0; pattern < g_data.Tiles().size() && pattern < kWaterMaxTiles; ++pattern)
     {
         g_constants.waveScales[pattern] = 1.0f / std::max(g_data.Tiles()[pattern].size, 1.0f);
     }
-    const float share = std::clamp(g_settings.zoneColours, 0.0f, 1.0f);
-    const int ocean = TypeOf(WaterClass::Ocean);
     const std::vector<WaterPreset>& presets = g_data.Presets();
     const int count = std::min(static_cast<int>(presets.size()), kMostTypes);
-    float zone[2][2][3];
-    for (int shade = 0; shade < 2; ++shade)
-    {
-        Linear(sky.riverWater[shade], zone[0][shade]);
-        Linear(sky.oceanWater[shade], zone[1][shade]);
-    }
     for (int type = 0; type < count; ++type)
     {
         const WaterPreset& preset = presets[type];
         TypeRows& rows = g_constants.types[type];
         const float density = preset.absorption[3] / std::max(g_settings.clarity, kLeastClarity);
-        const auto& tint = zone[type == ocean ? 1 : 0];
         for (int channel = 0; channel < 3; ++channel)
         {
             rows.absorption[channel] = preset.absorption[channel] * density;
-            rows.crest[channel] =
-                preset.scatteringTop[channel] + (tint[0][channel] - preset.scatteringTop[channel]) * share;
-            rows.trough[channel] =
-                preset.scatteringBottom[channel] + (tint[1][channel] - preset.scatteringBottom[channel]) * share;
+            rows.crest[channel] = preset.scatteringTop[channel];
+            rows.trough[channel] = preset.scatteringBottom[channel];
         }
         rows.absorption[3] = preset.roughness[2] * g_settings.reflections;
         std::memcpy(rows.intensities, preset.scatteringIntensities, sizeof(rows.intensities));
@@ -358,14 +344,14 @@ bool FillFrame(ID3D11DeviceContext* context)
         return false;
     }
     const uint32_t waves = WavesAround(camera);
-    FillTypes(sky, SimulateWaterWaves(context, waves) ? waves : 0u);
+    FillTypes(SimulateWaterWaves(context, waves) ? waves : 0u);
     FillLight(sky);
     g_constants.grid[0] = kMapGridOriginYards;
     g_constants.grid[1] = 1.0f / kMapChunkYards;
     g_constants.kinds[0] = static_cast<float>(TypeOf(WaterClass::Lake));
     g_constants.kinds[1] = static_cast<float>(TypeOf(WaterClass::Ocean));
     g_constants.kinds[2] = static_cast<float>(TypeOf(WaterClass::Interior));
-    g_constants.kinds[3] = g_mapHasTypes ? 0.0f : 1.0f;
+    g_constants.kinds[3] = std::clamp(g_settings.zoneColours, 0.0f, 1.0f);
     context->UpdateSubresource(g_buffer, 0, nullptr, &g_constants, 0, 0);
     g_filledThisFrame = true;
     ++g_framesDrawn;

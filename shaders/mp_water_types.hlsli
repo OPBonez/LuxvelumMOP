@@ -108,7 +108,7 @@ WaterLight LightOn(float4 marks, float3 vertexLight)
     light.sun = room ? 0.0 : waterSun.rgb;
     light.sky = room ? waterSky.w * saturate(vertexLight) : waterSky.rgb;
     light.glint = room ? 0.0 : waterGlint.rgb;
-    light.zoneOwn = room ? 0.0 : waterKinds.w;
+    light.zoneOwn = waterKinds.w;
     return light;
 }
 

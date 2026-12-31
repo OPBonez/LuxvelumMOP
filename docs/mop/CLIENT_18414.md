@@ -771,10 +771,14 @@ alone, so both ran at about 86 frames a second.
 **The zones' own colours.** On that river the client's water is green, 107 129 76 on the screen, and ours was brown, 129 109 74. The
 isle's river colours are 0 58 6 near and 29 86 51 far, but the general lake scatters only a quarter of the light, so the river bed and the
 orange reflection decided the colour. White light and the zone's colour in full changed the calculated result by at most 19 of 255.
-The client takes the colour as it is, from texture 2 by depth times the vertex light, and gives the reflection 60% of it. On
-a map without types of its own, which is every map but the two old continents, our water now scatters that colour, unchanged by the
-light, and gives half of it to the reflection. Calculated for the isle from 82 97 60 to 96 111 74 at 5 and 12 yards without that half, and
-71 93 55 to 86 102 64 at 5 yards with it, before the fog. Indoor water keeps its type. Not yet seen in the game.
+The client takes the colour as it is, from texture 2 by depth times the vertex light, and gives the reflection 60% of it. Our
+water now scatters that colour, unchanged by the light, and gives half of it to the reflection. `WaterZoneColors` is the share, 1 by
+default; at 0 the colours are those of Forever's types. Calculated for the isle from 82 97 60 to 96 111 74 at 5 and 12 yards without that half, and
+71 93 55 to 86 102 64 at 5 yards with it, before the fog.
+
+Its first run, 31 December, was on maps without types alone: the same river was green, with the waves and the glint on it. 1800 frames
+took 12.5 to 13.0 s with our water and 13.2 to 13.7 s with the client's. The owner asked for it on every map, so it now holds for the old
+continents and indoor water too, where the type still decides clearness, waves and reflection. That has not been seen in the game.
 
 **Variants 16 and 17** first appeared there. They are 12 and 13 without the coarse scene of texture 1, with the fog colour of constant 21 in
 its place; their inputs are the same. The port replaces them as well.
