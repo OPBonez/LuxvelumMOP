@@ -261,7 +261,8 @@ def drop_along(flow, levels):
     total = 0.0
     for (column, row), (right, down) in flow.items():
         here = levels[column, row]
-        total += right * (here - levels.get((column + 1, row), here)) + down * (here - levels.get((column, row + 1), here))
+        total += right * (here - levels.get((column + 1, row), here))
+        total += down * (here - levels.get((column, row + 1), here))
     return total
 
 
