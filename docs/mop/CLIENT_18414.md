@@ -1326,7 +1326,7 @@ In the game on 31 December 2026, switched with Ctrl+F3 from the same spots, in m
 | Near Goldshire, 15:38, real rain, eight lamps | 3.46 to 3.66 | 1.60 to 1.75 | .12, .09, .93, .59 |
 | Gilneas City, 15:41, clear, eight lamps | 2.09 to 2.26 | .92 to 1.00 | .11, .02, .51, .32 |
 
-No error in the log. Under water the fog took .67 to .78 ms. Clear weather near Goldshire was not measured, as it rained throughout.
+No error in the log, and the owner saw the same picture, without outlines or flicker. Under water the fog took .67 to .78 ms. Clear weather near Goldshire was not measured, as it rained throughout.
 
 ## Fog for the zones of Cataclysm and Pandaria
 
