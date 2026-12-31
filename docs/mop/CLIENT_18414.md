@@ -879,7 +879,18 @@ is the one whose picture has just turned over. The numbers are fitted to the 3.3
 
 In a calculated run at 7 yd/s, the mean slope 2 to 5 yards behind the unit is .385, against .376 in the 3.3.5a build and .619 with the
 client's pulses; standing still, it is below .002 beyond 1.5 yards in both. `WaterRipples` is the strength, 0 to 2, .5 by default. Ctrl+F12 compares
-with the client's ripples, together with its water. Not yet seen in the game.
+with the client's ripples, together with its water.
+
+**Its first run**, 31 December 2026 at 17:10 server time, Crystal Lake in the rain. The log had 306 to 497 near steps in 1800 frames, one
+of them left to the client, up to two units at once, 10 splashes, and .04 ms a step. The owner missed the rings of the rain.
+
+**Rings of rain.** `0x9D3980` drops them, after the weather's update. While the weather is rain and stronger than .2, every 33 ms brings 20
+drops within 50 yards of the place at `0x1F0` of the weather. A drop has a radius of .3 yards and a strength of -.2 to -.4, times 1.25 in
+the near window (`0xEE6CE8`). They only go to the first window. In a calculated run the steepest slope of a ring is .28 to .30 after
+100 ms, .13 after 400 ms and .1 after 600 ms, about the same with both dampings. Seen 25 degrees from above, a slope of .13
+changes our water by about 6 of 255, before the fog. So the drops are now drawn by `mp_ripple_drops.hlsl`, the client's shader times
+`WaterRainRings`, 2.5 by default; the same slope then gives about 22. Every 1800 frames the log has the number of drops the client sent,
+which had not been measured before. Not yet seen in the game.
 
 **Water types of the newer zones.** `tools/mop/convert_new_waters.py` reads the inland water of the client's own map files and writes
 `data/watertypes-5.4.8.bin`, installed as `watertypes.bin`: the 10890 chunks of the old file, unchanged, and 7391 more.

@@ -4,6 +4,7 @@
 #include "pass_timer.h"
 #include "../log.h"
 
+#include "shaders/mp_ripple_drops.h"
 #include "shaders/mp_ripple_none.h"
 #include "shaders/mp_ripple_step.h"
 
@@ -24,6 +25,7 @@ constexpr int kFar = 1;
 constexpr int kMostFootprints = 48;
 constexpr uint32_t kMostDiscs = 256;
 constexpr float kMostStrength = 2.0f;
+constexpr float kMostRainStrength = 6.0f;
 constexpr float kSecondsPerMs = 0.001f;
 
 constexpr float kDamping[kWindows] = {0.9774f, 0.97f};
@@ -98,6 +100,12 @@ struct Unit
     bool splashed[kWindows] = {true, true};
 };
 
+struct DropConstants
+{
+    float strength;
+    float unused[3];
+};
+
 struct Constants
 {
     float damping;
@@ -108,11 +116,14 @@ struct Constants
 };
 
 float g_strength = 0.5f;
+float g_rainStrength = 2.5f;
 ID3D11Device* g_device = nullptr;
 bool g_failed = false;
 ID3D11PixelShader* g_stepShader = nullptr;
 ID3D11PixelShader* g_noneShader = nullptr;
+ID3D11PixelShader* g_dropShader = nullptr;
 ID3D11Buffer* g_buffer = nullptr;
+ID3D11Buffer* g_dropBuffer = nullptr;
 PassTimer g_timer;
 
 std::vector<Unit> g_units;
@@ -128,6 +139,8 @@ Constants g_constants = {};
 unsigned g_steps[kWindows] = {};
 unsigned g_left = 0;
 unsigned g_replacedDiscs = 0;
+unsigned g_drops = 0;
+unsigned g_dropDraws = 0;
 unsigned g_splashes = 0;
 unsigned g_mostUnits = 0;
 bool g_shapeLogged = false;
@@ -162,16 +175,14 @@ uint32_t PictureOf(int window)
     return g_clientImage.At<const volatile uint32_t>(kRipplePictureRva)[window];
 }
 
-bool DrawingPassingDiscs()
+unsigned PassingDiscs()
 {
+    unsigned count = 0;
     for (int window = 0; window < WindowCount(); ++window)
     {
-        if (*g_clientImage.At<const volatile uint32_t>(kRipplePassingDiscsRva + window * kRippleListSize) != 0)
-        {
-            return true;
-        }
+        count += *g_clientImage.At<const volatile uint32_t>(kRipplePassingDiscsRva + window * kRippleListSize);
     }
-    return false;
+    return count;
 }
 
 WindowShape ShapeOf(int window)
@@ -484,15 +495,24 @@ bool EnsureResources(ID3D11DeviceContext* context)
     }
     SafeRelease(g_stepShader);
     SafeRelease(g_noneShader);
+    SafeRelease(g_dropShader);
     SafeRelease(g_buffer);
+    SafeRelease(g_dropBuffer);
     g_timer.Release();
     g_device = device;
     D3D11_BUFFER_DESC shape = {};
     shape.ByteWidth = sizeof(Constants);
     shape.Usage = D3D11_USAGE_DEFAULT;
     shape.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    D3D11_BUFFER_DESC dropShape = shape;
+    dropShape.ByteWidth = sizeof(DropConstants);
+    dropShape.Usage = D3D11_USAGE_IMMUTABLE;
+    const DropConstants drops = {g_rainStrength, {}};
+    const D3D11_SUBRESOURCE_DATA dropData = {&drops, 0, 0};
     g_failed =
         FAILED(device->CreateBuffer(&shape, nullptr, &g_buffer)) ||
+        FAILED(device->CreateBuffer(&dropShape, &dropData, &g_dropBuffer)) ||
+        FAILED(device->CreatePixelShader(g_mp_ripple_drops, sizeof(g_mp_ripple_drops), nullptr, &g_dropShader)) ||
         FAILED(device->CreatePixelShader(g_mp_ripple_step, sizeof(g_mp_ripple_step), nullptr, &g_stepShader)) ||
         FAILED(device->CreatePixelShader(g_mp_ripple_none, sizeof(g_mp_ripple_none), nullptr, &g_noneShader));
     if (g_failed)
@@ -547,10 +567,12 @@ ID3D11PixelShader* SpreadShader(ID3D11DeviceContext* context, bool ours)
 }
 }
 
-void ConfigureRippleStep(float strength)
+void ConfigureRippleStep(float strength, float rainStrength)
 {
     g_strength = std::isfinite(strength) ? std::clamp(strength, 0.0f, kMostStrength) : 0.5f;
-    VF_LOG_INFO("mop: ripples of units in the water, strength %.2f", g_strength);
+    g_rainStrength = std::isfinite(rainStrength) ? std::clamp(rainStrength, 0.0f, kMostRainStrength) : 2.5f;
+    VF_LOG_INFO("mop: ripples of units in the water, strength %.2f; rings of rain %.2f times the game's", g_strength,
+                g_rainStrength);
 }
 
 ID3D11PixelShader* RippleShaderFor(ID3D11DeviceContext* context, RippleShader kind, bool ours)
@@ -563,9 +585,17 @@ ID3D11PixelShader* RippleShaderFor(ID3D11DeviceContext* context, RippleShader ki
     {
         return SpreadShader(context, ours);
     }
-    if (!ours || DrawingPassingDiscs())
+    const unsigned passing = PassingDiscs();
+    g_drops += passing;
+    g_dropDraws += passing ? 1 : 0;
+    if (!ours)
     {
         return nullptr;
+    }
+    if (passing)
+    {
+        context->PSSetConstantBuffers(kConstantSlot, 1, &g_dropBuffer);
+        return g_dropShader;
     }
     ++g_replacedDiscs;
     return g_noneShader;
@@ -584,6 +614,13 @@ void FinishRippleFrame()
 
 void ReportRippleStep()
 {
+    if (g_dropDraws > 0)
+    {
+        VF_LOG_INFO("mop:   rain dropped %u ring(s) on the water in %u draw(s), %.2f times the game's strength",
+                    g_drops, g_dropDraws, g_rainStrength);
+    }
+    g_drops = 0;
+    g_dropDraws = 0;
     if (g_steps[kNear] + g_steps[kFar] + g_left == 0)
     {
         return;

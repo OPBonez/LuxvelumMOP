@@ -231,7 +231,8 @@ void StartLuxvelum()
         }
         mop::ConfigureWorldGrade(ReadGradeSettings(paths.ini));
         mop::ConfigureWaterLook(ReadWaterSettings(paths.ini), paths.waterData, paths.waterRegions, paths.waterFlow);
-        mop::ConfigureRippleStep(ProfileFloat(paths.ini, "WaterRipples", 0.5f));
+        mop::ConfigureRippleStep(ProfileFloat(paths.ini, "WaterRipples", 0.5f),
+                                 ProfileFloat(paths.ini, "WaterRainRings", 2.5f));
     }
     mop::ConfigureGrassSway(ReadGrassSettings(paths.ini));
     mop::AllowConstantScan(GetPrivateProfileIntA("Luxvelum", "ConstantScan", 0, paths.ini.c_str()) != 0);
