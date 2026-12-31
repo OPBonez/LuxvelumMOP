@@ -36,6 +36,7 @@ constexpr float kDiscAlpha = 0.02f;
 constexpr float kLeastLight = 1.0e-6f;
 constexpr float kLightWeights[3] = {0.2126f, 0.7152f, 0.0722f};
 constexpr int kWaveReachChunks = 24;
+constexpr float kMostSoftness = 4.0f;
 constexpr double kFoamDrift[2] = {0.8, 0.6};
 static_assert(kWaveRows * 4 == kWaterMaxTiles, "one share for each wave pattern");
 
@@ -372,6 +373,7 @@ void FillFoam(bool ready, const SkyState& sky)
     }
     std::memcpy(g_constants.foamSun, sky.directLight, sizeof(sky.directLight));
     std::memcpy(g_constants.foamAmbient, sky.ambientLight, sizeof(sky.ambientLight));
+    g_constants.foamAmbient[3] = std::clamp(g_settings.shoreSoftness, 0.0f, kMostSoftness);
 }
 
 float Brightness(const float* light)
@@ -470,9 +472,9 @@ void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& ty
         FillFoamTints();
     }
     VF_LOG_INFO("mop: the water's own colours %s, %d type(s), clearness %.2f, zone colours %.2f, "
-                "foam %.2f at sea and %.2f on lakes and rivers",
+                "foam %.2f at sea and %.2f on lakes and rivers, whose edge is softened by %.2f",
                 g_loaded ? "on" : "off", static_cast<int>(g_data.Presets().size()), settings.clarity,
-                settings.zoneColours, settings.seaFoam, settings.riverFoam);
+                settings.zoneColours, settings.seaFoam, settings.riverFoam, settings.shoreSoftness);
 }
 
 bool WaterLookReady(ID3D11DeviceContext* context)

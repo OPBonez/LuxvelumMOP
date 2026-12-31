@@ -47,7 +47,7 @@ static const float kZoneReflection = 0.5;
 static const float kZoneRoughness = 0.1;
 static const float kRefractionPerSlopeYard = 0.005;
 static const float kMostRefractionYards = 50.0;
-static const float kShorePerYard = 2.0;
+static const float kShoreYards = 0.5;
 static const float kSunFadePerYard = 0.005;
 static const float kColourMix = 0.5;
 static const float kCoarseReach = 20.0;
@@ -229,6 +229,12 @@ float3 Softened(float3 glint)
     return glint * (kGlintShoulder * (1.0 - exp(-peak / kGlintShoulder)) / peak);
 }
 
+float ShoreAlpha(float yards, float softness)
+{
+    float share = saturate(yards / (kShoreYards * (1.0 + softness)));
+    return lerp(share, share * share * (3.0 - 2.0 * share), saturate(softness));
+}
+
 float4 main(RippledVertex vertex) : SV_Target
 {
     float3 fromCamera = vertex.water.fromCamera;
@@ -256,6 +262,7 @@ float4 main(RippledVertex vertex) : SV_Target
     foamPlace.state = waves.foam;
     foamPlace.column = column;
     foamPlace.path = max(straight - surface, 0.0);
+    foamPlace.softness = EdgeSoftness(client[23]);
     float4 foam = FoamAt(types, foamPlace);
     float3 foamColour = foam.rgb * FoamLight(client[23], vertex.light, normal, waves.foam);
     float roughness = saturate(pow(max(waves.variance, kLeastVariance), 0.25) +
@@ -279,5 +286,5 @@ float4 main(RippledVertex vertex) : SV_Target
 
     float3 encoded = Encoded(KeepHue(colour));
     encoded = lerp(client[0].rgb, encoded, saturate(vertex.water.clientFog));
-    return float4(encoded, saturate(below.straightYards * kShorePerYard));
+    return float4(encoded, ShoreAlpha(below.straightYards, foamPlace.softness));
 }

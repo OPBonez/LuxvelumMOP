@@ -171,6 +171,7 @@ mop::WaterLookSettings ReadWaterSettings(const std::string& iniPath)
     water.waviness = ProfileFloat(iniPath, "WaterReflectionWaviness", water.waviness);
     water.seaFoam = ProfileFloat(iniPath, "WaterFoam", water.seaFoam);
     water.riverFoam = ProfileFloat(iniPath, "WaterRiverFoam", water.riverFoam);
+    water.shoreSoftness = ProfileFloat(iniPath, "WaterShoreSoftness", water.shoreSoftness);
     return water;
 }
 

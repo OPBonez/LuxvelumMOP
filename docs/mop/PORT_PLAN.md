@@ -169,7 +169,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** the zone's colour in Crystal Lake by day
 - [ ] **Test:** the same in the Stormwind canals, and the waves at sea
 - [x] Foam at the shore, over shallow ground and on the wave crests (`WaterFoam`, `WaterRiverFoam`)
-- [ ] **Test:** the foam at a lake's edge and on a sea shore
+- [x] **Tested in the game, 31 December 2026:** the foam on Kezan's sea shore; a lake's edge was too hard
+- [ ] **Test:** the softer edge of lakes and rivers (`WaterShoreSoftness`)
 - [ ] The rivers' flow and the foam of their rapids
 - [ ] Ripples of our own, if the client's do not suffice
 - [ ] Water types of the zones added since Cataclysm

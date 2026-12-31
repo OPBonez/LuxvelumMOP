@@ -18,6 +18,8 @@ static const float kFoamStateGain = 10.0;
 static const float kFoamWrap = 0.25;
 static const float kFoamCrestSharpness = 8.0;
 static const float kLeastLit = 1.0e-5;
+static const float kFoamEaseYards = 0.6;
+static const float kFoamWidening = 3.0;
 
 struct FoamPlace
 {
@@ -27,6 +29,7 @@ struct FoamPlace
     float state;
     float column;
     float path;
+    float softness;
 };
 
 FoamPlace FoamPlaceAt(float2 place, float2 rise, float2 alongX, float2 alongY)
@@ -38,6 +41,7 @@ FoamPlace FoamPlaceAt(float2 place, float2 rise, float2 alongX, float2 alongY)
     foam.state = 0.0;
     foam.column = 0.0;
     foam.path = 0.0;
+    foam.softness = 0.0;
     return foam;
 }
 
@@ -78,8 +82,11 @@ float4 FoamOfType(int type, FoamPlace place)
     float4 patterns = FoamRow(type, 3);
     float4 drift = FoamRow(type, 4);
     float4 deepDrift = FoamRow(type, 5);
-    float shoreWeight = shore.x * FoamFade(place.column * kShoreYardsPerDepth, shore.z);
-    float deepWeight = deep.x * FoamFade(place.path, deep.z);
+    float wider = 1.0 + kFoamWidening * place.softness;
+    float eased = smoothstep(0.0, max(kFoamEaseYards * place.softness, kLeastFoamFade), place.column);
+    eased = (place.softness > 0.0 ? eased : 1.0) / (1.0 + place.softness);
+    float shoreWeight = eased * shore.x * FoamFade(place.column * kShoreYardsPerDepth, shore.z * wider);
+    float deepWeight = eased * deep.x * FoamFade(place.path, deep.z * wider);
     float4 foam = 0.0;
     [branch] if (place.state * wave.w > 0.0)
     {

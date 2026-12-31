@@ -806,7 +806,25 @@ foam, looking down at 30 degrees:
 | 8 | 0 | .01 |
 
 So a lake has a rim of less than half a yard and the sea lace over its first six yards or so. The crests' foam state is near 0 at
-`WaterWind` 1 for almost every pattern, so little of that foam is expected. None of this has been seen in the game yet.
+`WaterWind` 1 for almost every pattern, so little of that foam is expected.
+
+**The foam's first run**, 31 December 2026, Kezan's sea at 13:15 and Crystal Lake in the rain at 13:20 server time. No error; the waves
+cost .30 to .38 ms. The owner accepted the sea and found the lake's edge too hard. On the picture the red channel went from 60 to 90
+within some 15 pixels on the land side and back over 50 on the water side, as the lake's foam is strongest at the waterline and gone
+within half a yard.
+
+**Softer lakes and rivers.** `WaterShoreSoftness`, 1 by default, applies to everything but the sea, which constant 23 marks with 2
+(Kezan had 1 1 2 .7). At softness s the foam starts from nothing over .6 s yards of depth, its reach is 1 + 3 s times as long and its
+strength is divided by 1 + s; the water itself fades in along a smooth curve over .5 (1 + s) yards. Calculated steepest rise of the
+foam's cover, a yard of depth, and its peak:
+
+| View down by | Softness 0 | Softness 1 | Softness 2 |
+|---|---|---|---|
+| 17 degrees | 2.63, .114 | .36, .059 | .12, .032 |
+| 30 degrees | 1.62, .100 | .38, .090 | .14, .053 |
+| 60 degrees | .94, .081 | .28, .091 | .12, .068 |
+
+At 0 lakes and rivers look as in the first run. The softer edge has not been seen in the game yet.
 
 Not in yet: the rivers' flow and the foam of their rapids.
 

@@ -67,6 +67,11 @@ bool IsInRoom(float4 marks)
     return abs(marks.z - kBuildingMark) < kMarkWidth && abs(marks.w - kRoomStrength) < kMarkWidth;
 }
 
+float EdgeSoftness(float4 marks)
+{
+    return IsOcean(marks) ? 0.0 : waterFoamAmbient.w;
+}
+
 float4 TypeRow(int type, int row)
 {
     return waterTypes[type * kRowsPerWaterType + row];

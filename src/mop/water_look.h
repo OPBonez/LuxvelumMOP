@@ -20,6 +20,7 @@ struct WaterLookSettings
     float zoneColours = 1.0f;
     float seaFoam = 0.8f;
     float riverFoam = 1.0f;
+    float shoreSoftness = 1.0f;
 };
 
 void ConfigureWaterLook(const WaterLookSettings& settings, const std::string& typesPath,
