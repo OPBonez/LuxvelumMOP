@@ -15,8 +15,8 @@ from mpq_archive import MpqArchive
 DESCRIPTION = ("Add fog lights for the maps and zones of Cataclysm and Mists of Pandaria to a fogdata.bin, placed and "
                "coloured by the 5.4.8 client's own light tables, with the layers of the Classic light whose lighting "
                "in the 5.4.8 client is most alike. The lights already in the file stay as they are, except the Classic "
-               "ones inside the zones that Cataclysm added to the old continents. With --nights the new fog dims at "
-               "night as that archive's light table does.")
+               "ones inside the zones that Cataclysm added to the old continents, and in Azshara and the Barrens, "
+               "which it reshaped. With --nights the new fog dims at night as that archive's light table does.")
 LIGHT_DATA_FILE = "DBFilesClient\\LightData.dbc"
 SELECTED_LAYER_FLAG = 0x8
 CLEAR_WATER_SLOT = 1
@@ -53,6 +53,7 @@ DATA_COLOURS = 3
 DATA_FOG_END = 21
 DATA_BANDS = {old.DIRECT_BAND: 0, old.AMBIENT_BAND: 1, old.SKY_TOP_BAND: 2, old.SKY_MIDDLE_BAND: 3, old.FOG_BAND: 7,
               old.SUN_BAND: 8}
+RESHAPED_ID_BASE = 2500000
 CATACLYSM_ID_BASE = 3000000
 PANDARIA_ID_BASE = 4000000
 MISTS_OF_PANDARIA = 4
@@ -60,6 +61,9 @@ PANDARIA_MAPS = frozenset({860})
 EASTERN_KINGDOMS = 0
 KALIMDOR = 1
 NEW_ZONES_ON_OLD_MAPS = (147, 155, 156, 157, 237, 323)
+RESHAPED_ZONES = (141, 153, 154)
+AZSHARA_LIGHT = 247
+AZSHARA_YARDS_SEEN_BEFORE = 667.0
 LEAST_OUTLINE_POINTS = 3
 BORROWED_ID_STEP = 10000
 BORROWED_POSITION = (1.0, 0.0, 1.0)
@@ -182,12 +186,17 @@ def inside(outline, x, y):
     return found
 
 
+def in_any(zones, map_id, x, y):
+    return any(map_id == zone[1] and inside(zone[3], x, y) for zone in zones)
+
+
 class NewWorld:
     def __init__(self, tables, covered):
         self.expansions = {row[0]: row[MAP_EXPANSION] for row in rows(tables.read("Map"), MAP_ROW)}
         self.covered = covered
         self.outlines = outlines(tables)
         self.new_zones = [zone for zone in self.outlines if zone[0] in NEW_ZONES_ON_OLD_MAPS]
+        self.reshaped_zones = [zone for zone in self.outlines if zone[0] in RESHAPED_ZONES]
 
     def is_new_map(self, map_id):
         return map_id not in self.covered
@@ -196,13 +205,23 @@ class NewWorld:
         vashjir, across, along = VASHJIR
         if map_id == vashjir and across[0] < x < across[1] and along[0] < y < along[1]:
             return True
-        return any(map_id == zone[1] and inside(zone[3], x, y) for zone in self.new_zones)
+        return in_any(self.new_zones, map_id, x, y)
+
+    def replaces_classic(self, map_id, x, y):
+        return self.in_new_zone(map_id, x, y) or in_any(self.reshaped_zones, map_id, x, y)
 
     def takes(self, light):
         if self.is_new_map(light[1]):
             return True
         x, y, _ = old.world_position(light)
-        return not old.is_map_wide(light) and self.in_new_zone(light[1], x, y)
+        return not old.is_map_wide(light) and self.replaces_classic(light[1], x, y)
+
+    def is_reshaped(self, light):
+        x, y, _ = old.world_position(light)
+        return not self.is_new_map(light[1]) and not self.in_new_zone(light[1], x, y)
+
+    def light_id(self, light):
+        return (RESHAPED_ID_BASE if self.is_reshaped(light) else self.id_base(light[1])) + light[0]
 
     def id_base(self, map_id):
         pandaria = self.expansions.get(map_id) == MISTS_OF_PANDARIA or map_id in PANDARIA_MAPS
@@ -250,6 +269,7 @@ def key_between(keys, half_minute):
 
 class Builder(old.Builder):
     in_water = False
+    yards_seen_before = None
 
     def add_params(self, params_id, classic_params, twin_params, target_params, *rest):
         first_key, first_layer = len(self.keys), len(self.layers)
@@ -272,6 +292,9 @@ class Builder(old.Builder):
         self.params[params_id] = (params_id, first_key, len(self.keys) - first_key, self.params[params_id][3])
 
     def density_ratio(self, twin_params, target_params, half_minute):
+        seen = self.client.fog_distance(target_params, half_minute)
+        if self.yards_seen_before and twin_params == target_params and seen:
+            return old.clamped(self.yards_seen_before / seen, old.DENSITY_RATIO_RANGE)
         ratio = super().density_ratio(twin_params, target_params, half_minute)
         return old.clamped(ratio, WATER_DENSITY_RANGE) if self.in_water else ratio
 
@@ -328,6 +351,25 @@ def water_templates(pool, fog, client):
             is_usual_water(fog, classic)]
 
 
+def with_fog_in_storms(light, general, fog):
+    slots = list(light)
+    for slot in range(7, len(slots)):
+        if not fog.has_fog(slots[slot]):
+            slots[slot] = general[slot]
+    return tuple(slots)
+
+
+def azshara_template(fog, client):
+    classic, twin = ({light[0]: light for light in lights}[AZSHARA_LIGHT] for lights in (fog.lights, client.lights))
+    general, general_twin = (next(light for light in lights if light[1] == KALIMDOR and wide(light))
+                             for lights, wide in ((fog.lights, old.is_map_wide_classic),
+                                                  (client.lights, old.is_map_wide)))
+    storms = with_fog_in_storms(classic, general, fog)
+    twins = tuple(ours if storms[index] == classic[index] else other
+                  for index, (ours, other) in enumerate(zip(twin, general_twin)))
+    return storms, twins, ()
+
+
 def borrowed_lights(lights, zones):
     known = {light[0]: light for light in lights}
     wanted = {(zone[2], zone[1]) for zone in zones if known[zone[2]][1] != zone[1]}
@@ -342,7 +384,7 @@ def check(builder):
         raise SystemExit("two lights share a number")
     if any(zone[2] not in set(ids) for zone in builder.zone_lights):
         raise SystemExit("an outline has no light")
-    if any(slot and slot not in builder.params for light in builder.lights if light[0] >= CATACLYSM_ID_BASE
+    if any(slot and slot not in builder.params for light in builder.lights if light[0] >= RESHAPED_ID_BASE
            for slot in light[7:]):
         raise SystemExit("a new light has no light params")
 
@@ -352,8 +394,9 @@ def convert(fog, client, world):
     if not pool:
         raise SystemExit("no Classic light with fog has a twin in the client's Light table")
     water_pool = water_templates(pool, fog, client)
+    azshara = azshara_template(fog, client)
     replaced = [light[0] for light in fog.lights if light[0] < old.GENERATED_ID_BASE and
-                not old.is_map_wide_classic(light) and world.in_new_zone(light[1], light[2], light[3])]
+                not old.is_map_wide_classic(light) and world.replaces_classic(light[1], light[2], light[3])]
     fog.lights = [light for light in fog.lights if light[0] not in replaced]
     dropped_zones = [zone[0] for zone in fog.zone_lights if zone[2] in replaced]
     fog.zone_lights = [zone for zone in fog.zone_lights if zone[2] not in replaced]
@@ -361,20 +404,22 @@ def convert(fog, client, world):
     added = {}
     chosen = []
     zones = [zone for zone in world.outlines if len(zone[3]) >= LEAST_OUTLINE_POINTS and
-             (world.is_new_map(zone[1]) or zone in world.new_zones)]
+             (world.is_new_map(zone[1]) or zone in world.new_zones + world.reshaped_zones)]
     borrowed = borrowed_lights(client.lights, zones)
-    for light in client.lights + list(borrowed.values()):
+    for light in sorted(client.lights + list(borrowed.values()), key=world.is_reshaped):
         clear = light[7 + old.CLEAR_SLOT]
         if not world.takes(light) or not client.has_lighting(clear):
             continue
-        template = old.nearest_template(pool, client.signature(clear))
+        in_azshara = light[:2] == (AZSHARA_LIGHT, KALIMDOR)
+        template = azshara if in_azshara else old.nearest_template(pool, client.signature(clear))
+        builder.yards_seen_before = AZSHARA_YARDS_SEEN_BEFORE if in_azshara else None
         builder.id_base = CATACLYSM_ID_BASE
         water = light[7 + CLEAR_WATER_SLOT]
         water = water if client.has_lighting(water) else clear
         water_template = old.nearest_template(water_pool, client.signature(water))
         slots = builder.slots_of(light, template, water_template)
         start, end = (value / old.CLIENT_UNITS_PER_YARD for value in light[5:7])
-        light_id = world.id_base(light[1]) + light[0]
+        light_id = world.light_id(light)
         added[light[:2]] = light_id
         builder.lights.append((light_id, light[1], *old.world_position(light), start, end, *slots))
         chosen.append((light, template[0][0], client.keeps_sun(clear, light[1])))

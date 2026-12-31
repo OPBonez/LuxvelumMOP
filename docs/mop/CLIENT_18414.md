@@ -1505,7 +1505,8 @@ Classic outline of one of them, make way. Everything else in the file stays byte
 light most alike in the 5.4.8 client's own lighting, as `README.md` describes for Outland and Northrend. An outline whose
 light stands on another map gets a copy of it. New lights are numbered from 3000000 (Cataclysm) and 4000000 (Pandaria),
 and `RegionOf` in `zone_fog.cpp` takes the region's settings from these numbers by weight, so they fade in at a zone's
-border. On 30 December 2026: 712 lights on 102 maps, from 56 of 146 templates, 41 outlines.
+border. On 30 December 2026: 712 lights on 102 maps, from 56 of 146 templates, 41 outlines. With Azshara and the
+Barrens, 31 December 2026: 724 lights, 59 templates, 44 outlines.
 
 **Checked against the terrain, not yet in the game.** The blend was recomputed in Python at 40 random places per zone, at
 the ground height from the map files. Share of the scene hidden at noon in clear weather, median, at density 1:
@@ -1538,8 +1539,34 @@ evening. The other zones of Cataclysm and the mainland of Pandaria have not been
 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags; the Vale of Eternal Blossoms is
 among them, and whether its sky shows a sun is still to be seen.
 
-Lamps there glow by their own look (see Lamps). The zones that Cataclysm changed on the old
-continents, such as Azshara and the Barrens, keep their Classic fog.
+Lamps there glow by their own look (see Lamps). Azshara and the Barrens are described next; the other zones that
+Cataclysm changed on the old continents keep their Classic fog.
+
+**Azshara and the Barrens.** Until 31 December 2026 they had Classic's lights, which cover only parts of them: the general
+light of Kalimdor, 191, made up 64 % of Azshara, 55 % of the Northern Barrens and 56 % of the Southern Barrens. The client
+has outlines for them, ZoneLight 141 (Azshara, light 247), 153 (both Barrens, light 193) and 154 (the inner Southern Barrens,
+light 206). The tool now takes these three and the client's 12 lights inside them, in place of 15 Classic ones. They are
+numbered from 2500000, below the numbers of Cataclysm, so that `RegionOf` keeps them in the old world's region. They are
+converted last, so that every other light in the file keeps its content; compared light by light, none differs.
+
+Noon fog distances grew from 3.3.5a to 5.4.8: Azshara 620 to 1667 yards, the Northern Barrens 500 to 833, the Southern
+Barrens 542 to 833. Azshara's light 247 has the same lighting params in both clients, but the light most alike among the
+templates is an unrelated one, 325, whose storm hid .07 at 50 yards where Azshara had .51. So 247 keeps its own Classic
+layers, thinned by the longer fog distance (667 yards before, at most to half), and since its Classic storm has no fog of
+its own, it takes the storm of light 191, as lights 193 and 206 do.
+
+The Southern Barrens are a zone of their own in this client, 4709, which `zones.ini` did not list, so they ran at density 1
+while the Barrens have .30. They now have the Barrens' factors. Share hidden, median of 60 places, at 50, 200 and 1000 yards:
+
+| Zone | Clear noon, before | after | Storm, before | after |
+|---|---|---|---|---|
+| Azshara | .05, .23, .89 | .04, .19, .89 | .51, .94, 1.00 | .34, .81, 1.00 |
+| Northern Barrens | .01, .06, .38 | .00, .04, .28 | .20, .59, .99 | .20, .59, .99 |
+| Southern Barrens | .04, .18, .79 | .00, .04, .28 | .52, .95, 1.00 | .20, .59, .99 |
+
+At 1500 places in the Eastern Kingdoms nothing changed. In Kalimdor the changed places lie in the two zones, in the sea off
+them and at the edges of their neighbours (7 of 32 places in Durotar, 13 of 105 in Stonetalon, 6 of 45 in Mulgore). The largest steps across the borders are at older small lights, 220, 235
+and 209, and were there before. Not yet seen in the game.
 
 First seen in the game on 30 December 2026. The zone fog came up on the Wandering Isle (map 860, light 4003525), in
 Kezan (map 648, light 3001914) and in Gilneas (map 654, lights 3001917, 3001930 and 3001945, blended at their borders),

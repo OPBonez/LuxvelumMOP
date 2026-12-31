@@ -206,6 +206,11 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** it opens and closes, and `Density` and `Haze` change live
 - [ ] **Test:** Save and a restart; the waves and the wind changed live
 
+### Fog of Azshara and the Barrens
+
+- [x] The client's own outlines and lights for them, and the Barrens' factors for the Southern Barrens
+- [ ] **Test:** both zones in the game, in clear weather and in a storm
+
 ## Known risks
 
 - **Anti-cheat.** `Scan.dll`, `Scan-64.dll` and `Warden` ship with this client, and the port patches a global in
@@ -216,8 +221,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - **`rebuffed.dll` patches the client at run time.** Its patches are logged by RVA in `Logs\rebuffed.log`; any
   address this port takes must be checked against that list before it is trusted.
 - **Data.** The fog and water kits were built for the old world. Pandaria and Cataclysm's zones have fog
-  derived from the client's lights, not authored for them. The changed parts of Eastern Kingdoms and Kalimdor keep
-  Classic's. Under water the new zones have fog as well. The
+  derived from the client's lights, not authored for them; so have Azshara and the Barrens. The other changed parts of
+  Eastern Kingdoms and Kalimdor keep Classic's. Under water the new zones have fog as well. The
   rivers' flow in the new zones is calculated from their water, not authored.
 
 ## Toolchain
