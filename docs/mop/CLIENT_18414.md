@@ -838,7 +838,29 @@ The file was made for the old world, so it was compared with the water in this c
   and stays level in 734. So the rivers run downstream.
 
 Fast water near Crystal Lake is in the river north of it, at 48.6 58.1 and 49.5 50.9 of Elwynn, with a speed of .24 to .27 and nearly the
-whole foam of the rapids. The flow has not been seen in the game yet.
+whole foam of the rapids. Seen there on 31 December 2026 at 13:33 server time: foam streaks along the river, the lake calm beside it. The
+log had speeds of .039 and .061 at the camera, no error, and the waves at .33 to .36 ms as before. The owner called it correct.
+
+**Water types of the newer zones.** `tools/mop/convert_new_waters.py` reads the inland water of the client's own map files and writes
+`data/watertypes-5.4.8.bin`, installed as `watertypes.bin`: the 10890 chunks of the old file, unchanged, and 7391 more.
+
+```
+python tools/mop/convert_new_waters.py <client>/Data data/watertypes.bin data/watertypes-5.4.8.bin
+```
+
+There is no authored type for these zones. The choice rests on two things: how the old file treats such places (1325 for large lakes,
+1288 for rivers, 1319 for Ashenvale's clear water, 1337 for Feralas, 1297 for the swamps), and the client's opacity of deep water in
+`LightParams`, field 6. That is 1 in nearly all of the old world, but .4 to .7 in the clear zones below; no newer zone is set up as a swamp.
+
+| Zones | Lakes | Rivers | Other water |
+|---|---|---|---|
+| Jade Forest, Kun-Lai Summit, Vale of Eternal Blossoms, Dread Wastes, Timeless Isle, Isle of Giants, Hyjal | 1343 | 1319 | 1319 |
+| Uldum, Twilight Highlands, Gilneas, Lost Isles, Kezan, Krasarang, Valley of the Four Winds, Townlong, Isle of Thunder | 1325 | 1288 | 1240 |
+| Wandering Isle, clear in the client too, but its river was approved with the general lake | 1325 | 1240 | 1240 |
+
+Lakes and rivers are told by the name of their area. The rest of Feralas has 1337 and that of Un'Goro 1297 now. Deepholm's quicksilver, the
+sea and dungeons are left out. Every new chunk outside the Isle of Thunder, 7086, was checked against its place in the world and has
+inland water there. Calculated for the Jade Forest at 6 yards, 59% of the light comes through instead of 40%. Not seen in the game yet.
 
 ## Lamps
 
