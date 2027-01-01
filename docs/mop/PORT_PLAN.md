@@ -205,7 +205,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The factors of each zone (`Luxvelum-zones.ini`)
 - [x] **Tested in the game, 31 December 2026:** it opens and closes, and `Density` and `Haze` change live
 - [x] **Tested in the game, 1 January 2027:** `Haze` and a zone's density are written to the two files
-- [ ] **Test:** the saved values after a restart; the waves and the wind changed live
+- [x] **Tested by the owner, 1 January 2027:** saving works
+- [ ] **Test:** the waves and the wind changed live
 
 ### Fog of Azshara and the Barrens
 
