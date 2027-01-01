@@ -634,8 +634,20 @@ Mulgore's light has only one of the three layers, and what the map's water adds 
 | Elwynn, 16849 | .15 | .34 | .57 | .83 | 1.00 |
 | Mulgore, 201 | .09 | .22 | .39 | .63 | .95 |
 
-Two things differ from the 3.3.5a build. The client's own blur under water, set at `0x7B1759`, stays, where the
-owner's 3.3.5a settings remove it. And the allowance for the client's glow stays, because the client still draws it there.
+One thing differs from the 3.3.5a build: the allowance for the client's glow stays, because the client still draws it there.
+
+**The client's blur under water.** With the camera in any liquid, `0x7B1769` raises the blur's share to at least `0x54` of 255, a third.
+`0xD04380` writes that byte into the three colours of two passes of the glow effect at `0x14A13A0`, at 8 of each: the third of the list
+at `0x18`, `FFXGlow`, and the one at `0x30`, `FFXGlowWave`, which replaces it under water and lets the picture waver. Both shaders
+were read from the client's files: `lerp(picture, quarter-size picture, c.z) + quarter-size picture^2 * c.w`, where `c` is that colour.
+The passes read it as they draw (`0xD0770A`, `0xD07C59`), and the effects are drawn after the whole world (`0x7B4A2C` after `0x7B4A22`).
+
+`src/mop/underwater_blur.cpp` sets the three colours to 0 after our fog has been drawn in water, at the start of the glow step, and only
+while they hold the client's `0x54`, so the stronger blur of a drunk character stays. The glow's byte beside them is untouched, and so are
+the wavering and the client's effect in slot 0 (`FFXUnderWaterLow`, `FFXUnderWaterHigh`), which has light patterns but no blur. The client
+writes the colours anew in every frame, so nothing has to be put back. `UnderwaterBlur=1` or the switch in the panel keeps the blur; it
+also stays where our fog does not draw, in lava and slime and with `UnderwaterMedium=0`. On leaving the water the log has the number of
+frames. Not yet seen in the game.
 
 **Seen in the game, 30 December 2026**, in the lake east of Goldshire, in real rain. The camera was in liquid 5, down to
 12.4 yards under the surface, and the logged opacities were the calculated ones for Elwynn at 10, 25, 50 and 100 yards.

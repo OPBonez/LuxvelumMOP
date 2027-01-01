@@ -20,6 +20,7 @@ struct ZoneFogSettings
     bool interiorAware = true;
     float interiorDensity = 0.15f;
     bool underwater = true;
+    bool underwaterBlur = false;
     float underwaterDensity = 1.0f;
     float underwaterBrightness = 1.0f;
     float underwaterSun = 1.0f;
@@ -126,6 +127,7 @@ void ConfigureZoneFog(const ZoneFogSettings& settings, const std::string& dataPa
 void UpdateZoneFog(const ZoneFogSettings& settings);
 bool InteriorAware();
 bool UnderwaterFogOn();
+bool UnderwaterBlurKept();
 void BendIntoWater(float storm, float* direction);
 float IndoorDensityScale(float indoors);
 bool BuildZoneFog(WorldState world, const FrameInputs& inputs, const ZoneFogMoment& moment, ZoneFog& fog);

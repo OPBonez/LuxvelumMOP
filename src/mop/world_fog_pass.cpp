@@ -14,6 +14,7 @@
 #include "scene_texture.h"
 #include "settings.h"
 #include "sun_shafts.h"
+#include "underwater_blur.h"
 #include "world_grade.h"
 #include "world_lamps.h"
 #include "world_state.h"
@@ -478,6 +479,7 @@ void NoteLiquid(const SkyState& sky)
         {
             VF_LOG_INFO("mop: the camera left liquid %d, at its deepest %.1f yd under the surface", g_notedLiquid,
                         g_deepestLiquid);
+            NoteUnderwaterBlurEnded();
         }
         if (type != 0)
         {
@@ -797,6 +799,10 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     g_timer.End(context);
     context->PSSetShaderResources(0, kFogResources, noResources);
     RestorePipelineState(context, state);
+    if (sky.liquid == CameraLiquid::Water && !UnderwaterBlurKept())
+    {
+        LeaveOutUnderwaterBlur();
+    }
 }
 
 void FinishFogFrame(ID3D11DeviceContext* context, IDXGISwapChain* swapChain, HWND window)

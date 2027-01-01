@@ -552,6 +552,11 @@ bool UnderwaterFogOn()
     return g_settings.underwater;
 }
 
+bool UnderwaterBlurKept()
+{
+    return g_settings.underwaterBlur;
+}
+
 void BendIntoWater(float storm, float* direction)
 {
     const float level = (1.0f - std::clamp(storm, 0.0f, 1.0f)) / kWaterIndexOfRefraction;

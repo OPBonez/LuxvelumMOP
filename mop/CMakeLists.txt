@@ -164,6 +164,7 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/water_regions.cpp
     ${REPO_ROOT}/src/mop/water_depth.cpp
     ${REPO_ROOT}/src/mop/sun_shafts.cpp
+    ${REPO_ROOT}/src/mop/underwater_blur.cpp
     ${REPO_ROOT}/src/mop/light_shadow.cpp
     ${REPO_ROOT}/src/mop/pass_timer.cpp
     ${REPO_ROOT}/src/mop/settings.cpp

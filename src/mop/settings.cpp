@@ -153,6 +153,8 @@ const Setting kSettings[] = {
           "How bright the water around you is."),
     Range(kUnderWater, "UnderwaterSun", "Sunlight", g_now.zoneFog.underwaterSun, 0.0f, 4.0f,
           "How strongly the sun or moon lights the water around you."),
+    Switch(kUnderWater, "UnderwaterBlur", "The game's blur", g_now.zoneFog.underwaterBlur,
+           "Keep the blur the game lays over the picture under water. Off: a clear picture."),
 
     Switch(kGrass, "GrassWind", "Grass sways in the wind  (Ctrl+F4)", g_now.grass.wind, "Off: the game's own grass."),
     Range(kGrass, "GrassWindStrength", "Wind strength", g_now.grass.strength, 0.0f, 5.0f, "How far the grass sways."),

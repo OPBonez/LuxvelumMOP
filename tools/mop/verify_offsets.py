@@ -28,6 +28,7 @@ IN_WORLD_RVA = 0x014A2076
 WORLD_RVA = 0x01573150
 OWN_CHARACTER_RVA = 0x0157C3C0
 DEATH_EFFECT_RVA = 0x014A13A8
+GLOW_EFFECT_RVA = 0x014A13A0
 SCREEN_EFFECTS_RVA = 0x0164E3F0
 SUN_SHOWS_RVA = 0x00EB8D08
 SUN_HIDES_RVA = 0x01046A40
@@ -104,6 +105,14 @@ GUARDS = [
     ("that position is the world's eighth argument", 0x007B1C8F, bytes.fromhex("48894C2438")),
     ("the eighth argument is taken", 0x009BB867, bytes.fromhex("488B8C24B8000000")),
     ("the death effect is the screen's second", 0x007B1056, bytes.fromhex("B901000000")),
+    ("the blur under water is 0x54", 0x007B1769, bytes.fromhex("40B654")),
+    ("an effect without passes is left alone", 0x00D04380, bytes.fromhex("83791000")),
+    ("the glow's waving pass hangs at 0x30", 0x00D04396, bytes.fromhex("488B5130")),
+    ("the waving pass keeps its colour at 8", 0x00D043BC, bytes.fromhex("894208")),
+    ("an effect's passes hang at 0x18", 0x00D043BF, bytes.fromhex("488B4118")),
+    ("the glow's last pass is the third", 0x00D043C8, bytes.fromhex("488B4810")),
+    ("the last pass keeps its colour at 8", 0x00D043D5, bytes.fromhex("894108")),
+    ("the last pass reads its colour as it draws", 0x00D0770A, bytes.fromhex("498D5508")),
     ("a light's scene is its first field", 0x00171C33, bytes.fromhex("488B09")),
     ("a point light has type 1 at 0xC", 0x00171C3F, bytes.fromhex("837B0C01")),
     ("a light is on at 0x64", 0x00171C26, bytes.fromhex("83796400")),
@@ -172,6 +181,8 @@ RIP_TARGETS = [
     ("the own character's position is kept, second number", 0x009BB8A7, 6, OWN_CHARACTER_RVA + 4),
     ("the own character's position is kept, third number", 0x009BB8B8, 6, OWN_CHARACTER_RVA + 8),
     ("the death effect is kept", 0x007B5ED9, 7, DEATH_EFFECT_RVA),
+    ("the glow effect is kept", 0x007B5EA3, 7, GLOW_EFFECT_RVA),
+    ("the glow effect is handed the blur", 0x007B179A, 7, GLOW_EFFECT_RVA),
     ("the death effect is taken for the screen", 0x007B104F, 7, DEATH_EFFECT_RVA),
     ("the screen's effects are set", 0x00D01D19, 7, SCREEN_EFFECTS_RVA),
     ("the sky holder is returned", 0x00CA81F0, 7, SKY_RVA),
