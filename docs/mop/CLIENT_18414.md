@@ -1790,5 +1790,12 @@ liked that. The haze over the road and around the bushes differs between the two
 switch off and the camera still, the fog added 27, 7 and 27 of 255 to the picture's red at 23:40:58, 23:41:03 and 23:41:08. With the switch
 on, the log's "before the fog" is measured at the glow step and so already holds the fog. Which picture had the switch on is told by the rain.
 
+**The fifth session**, 1 January 2027, 23:47 to 2 January, 00:30, the same build: Stormwind, Elwynn, the Deeprun Tram, Ironforge, Searing
+Gorge, Burning Steppes and Redridge, in clear weather and rain. The owner reported that all of it looks good. 371761 of 374996 frames had
+the fog before the effects and none was refused. Of the other 3235, 1992 were under water in Stormwind's canals, to the frame as many as saw
+the water from below. In the rest the client asked for no see-through draw at any of the four places, so there was nothing to fog apart.
+Up to 289 draws a frame were fogged, and the processor took .36 ms in the median and .98 at most. New among those left alone: `Lightning`,
+`ShadowMonk*` and `DNGlareQuery`, none of which has the models' fog.
+
 **The log** names each new pair of shaders drawn after the fog once, with its blending, place, the game's line and ours, and every 1800
 frames how often the moment was found, by which address, how many draws were fogged or left, and the processor's time.

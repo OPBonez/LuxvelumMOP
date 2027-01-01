@@ -222,7 +222,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 
 - [x] The fog drawn before them, and fog for their own distance (`TransparentFog`, Ctrl+F2)
 - [x] **Tested in the game, 1 January 2027:** lanterns near and far and rain, near Goldshire at night
-- [ ] **Test:** spells, a campfire in front of distant hills, and flames beside water
+- [x] **Tested in the game, 2 January 2027:** 43 minutes from Stormwind to Redridge; the owner approved it
 
 ## Known risks
 
