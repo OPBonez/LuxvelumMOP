@@ -1566,7 +1566,9 @@ Calculated for a sky like that one, 172 160 172 before the fog and the glow:
 | .04, .65 | 244 242 255 | 229 228 247 | 218 218 236 | 208 211 228 | 205 208 225 |
 
 No rule by the client's glow was made of it: Mulgore has .50 as well and was approved. Only these four lights differ in the
-new file. The second step has not yet been seen in the game.
+new file. The owner called it right with the second step, 1 January 2027, and in the same session set the isle's density
+(zone 5736) to .37 and `Haze` from .4 to .22 in the panel, both saved. The first thins the fog of the whole isle, the second
+that of every zone.
 
 **Azshara and the Barrens.** Until 31 December 2026 they had Classic's lights, which cover only parts of them: the general
 light of Kalimdor, 191, made up 64 % of Azshara, 55 % of the Northern Barrens and 56 % of the Southern Barrens. The client

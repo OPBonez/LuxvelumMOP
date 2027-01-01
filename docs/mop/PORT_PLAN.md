@@ -204,7 +204,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] A window over the game with every setting, changed live and saved to the ini file (`Overlay`, Insert)
 - [x] The factors of each zone (`Luxvelum-zones.ini`)
 - [x] **Tested in the game, 31 December 2026:** it opens and closes, and `Density` and `Haze` change live
-- [ ] **Test:** Save and a restart; the waves and the wind changed live
+- [x] **Tested in the game, 1 January 2027:** `Haze` and a zone's density are written to the two files
+- [ ] **Test:** the saved values after a restart; the waves and the wind changed live
 
 ### Fog of Azshara and the Barrens
 
@@ -214,7 +215,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 ### Sun at the Singing Pools
 
 - [x] Weaker sun in the fog of the four lights there
-- [ ] **Test:** the sky toward the sun from the Singing Pools
+- [x] **Tested in the game, 1 January 2027:** right, after a second step that dims the fog's colour as well
 
 ## Known risks
 
