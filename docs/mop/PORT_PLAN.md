@@ -215,6 +215,11 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The client's own outlines and lights for them, and the Barrens' factors for the Southern Barrens
 - [ ] **Test:** both zones in the game, in clear weather and in a storm
 
+### Fog of four more old zones
+
+- [x] Western Plaguelands, Silverpine, Dustwallow and Thousand Needles, from the client's outlines and lights
+- [ ] **Test:** each of them in the game, in clear weather and in a storm
+
 ### Sun at the Singing Pools
 
 - [x] Weaker sun in the fog of the four lights there
@@ -236,8 +241,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - **`rebuffed.dll` patches the client at run time.** Its patches are logged by RVA in `Logs\rebuffed.log`; any
   address this port takes must be checked against that list before it is trusted.
 - **Data.** The fog and water kits were built for the old world. Pandaria and Cataclysm's zones have fog
-  derived from the client's lights, not authored for them; so have Azshara and the Barrens. The other changed parts of
-  Eastern Kingdoms and Kalimdor keep Classic's. Under water the new zones have fog as well. The
+  derived from the client's lights, not authored for them; so have Azshara, the Barrens, the Western Plaguelands,
+  Silverpine, Dustwallow and Thousand Needles. The rest of Eastern Kingdoms and Kalimdor keeps Classic's. Under water the new zones have fog as well. The
   rivers' flow in the new zones is calculated from their water, not authored.
 
 ## Toolchain

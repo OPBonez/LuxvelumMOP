@@ -1522,7 +1522,8 @@ light most alike in the 5.4.8 client's own lighting, as `README.md` describes fo
 light stands on another map gets a copy of it. New lights are numbered from 3000000 (Cataclysm) and 4000000 (Pandaria),
 and `RegionOf` in `zone_fog.cpp` takes the region's settings from these numbers by weight, so they fade in at a zone's
 border. On 30 December 2026: 712 lights on 102 maps, from 56 of 146 templates, 41 outlines. With Azshara and the
-Barrens, 31 December 2026: 724 lights, 59 templates, 44 outlines.
+Barrens, 31 December 2026: 724 lights, 59 templates, 44 outlines. With four more old zones, 2 January 2027: 746 lights,
+65 templates, 49 outlines.
 
 **Checked against the terrain, not yet in the game.** The blend was recomputed in Python at 40 random places per zone, at
 the ground height from the map files. Share of the scene hidden at noon in clear weather, median, at density 1:
@@ -1555,8 +1556,8 @@ evening. The other zones of Cataclysm and the mainland of Pandaria have not been
 185 of the new lights draw no sun halo, by the 3.3.5a rule on the sky model's flags; the Vale of Eternal Blossoms is
 among them, and whether its sky shows a sun is still to be seen.
 
-Lamps there glow by their own look (see Lamps). Azshara and the Barrens are described next; the other zones that
-Cataclysm changed on the old continents keep their Classic fog.
+Lamps there glow by their own look (see Lamps). Further down come Azshara, the Barrens and four more zones that Cataclysm
+changed on the old continents; the rest of those continents keep their Classic fog.
 
 **The sun at the Singing Pools.** On 1 January 2027 the owner found it too bright: in the screenshot the sky is 255 255 255
 from edge to edge. Lights 3389 to 3392 of the Wandering Isle all use the client's params 1071. Against the isle's general
@@ -1611,6 +1612,31 @@ while the Barrens have .30. They now have the Barrens' factors. Share hidden, me
 At 1500 places in the Eastern Kingdoms nothing changed. In Kalimdor the changed places lie in the two zones, in the sea off
 them and at the edges of their neighbours (7 of 32 places in Durotar, 13 of 105 in Stonetalon, 6 of 45 in Mulgore). The largest steps across the borders are at older small lights, 220, 235
 and 209, and were there before. Not yet seen in the game.
+
+**Western Plaguelands, Silverpine, Dustwallow and Thousand Needles.** Added the same way on 2 January 2027, from five more
+outlines: 145 (west of the Western Plaguelands, light 2546), 146 (their southeast, light 31), 158 (Silverpine, light 28),
+295 (Dustwallow, light 198) and 300 (Thousand Needles, light 230). 36 Classic lights now make way in all. A Classic light
+that moved is skipped by the search for the most alike, so the first trial gave lights 28, 31, 230 and 253 unrelated layers.
+`CONTINUED_LIGHTS` names the Classic light that each continues; they keep its layers, scaled by the fog distance, and its water
+fog. Light 253 has no storm fog of its own and takes that of 198. Lights 2812 to 2820 in Thousand Needles follow the light
+around them, as their own match was 2.7 times thicker. 2546, 2618, 2619, 2682 and 2683 keep their clear fog in storms.
+
+`zones.ini` did not list the Western Plaguelands, whose moon halo therefore ran at 1. They now have the Eastern Plaguelands'
+halo factors. Share hidden, median, at 50, 200 and 1000 yards, at density 1 and haze 1:
+
+| Zone | Clear noon, before | after | 22:00, before | after | Storm, before | after |
+|---|---|---|---|---|---|---|
+| Western Plaguelands | .31, .82, 1.00 | .08, .37, .95 | .30, .80, 1.00 | .17, .59, 1.00 | .31, .82, 1.00 | .08, .37, .95 |
+| Silverpine | .08, .32, .94 | .09, .35, .97 | .12, .43, .99 | .12, .46, .99 | .11, .40, .98 | .09, .35, .97 |
+| Dustwallow | .13, .60, 1.00 | .33, .93, 1.00 | .13, .61, 1.00 | .28, .90, 1.00 | .25, .84, 1.00 | .33, .93, 1.00 |
+| Thousand Needles | .05, .21, .86 | .08, .36, .99 | .11, .41, .99 | .14, .56, 1.00 | .52, .95, 1.00 | .52, .95, 1.00 |
+
+The Western Plaguelands healed in Cataclysm and their fog is thinner in the client too. Dustwallow is thicker because its own
+swamp fog now covers all of it; half of it had Kalimdor's general light. The fog of the four zones dims with the darker nights.
+
+Every light outside these zones keeps its content. Of 1500 places in the Eastern Kingdoms 101 changed and of 1500 in Kalimdor
+87, in the four zones, the sea and the edges of their neighbours. The largest new step across a border is .26 at noon, .17 at
+22:00 and .60 in a storm, against .26, .22 and .58 before. Not yet seen in the game.
 
 First seen in the game on 30 December 2026. The zone fog came up on the Wandering Isle (map 860, light 4003525), in
 Kezan (map 648, light 3001914) and in Gilneas (map 654, lights 3001917, 3001930 and 3001945, blended at their borders),

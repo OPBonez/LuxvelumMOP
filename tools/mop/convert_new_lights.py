@@ -15,8 +15,9 @@ from mpq_archive import MpqArchive
 DESCRIPTION = ("Add fog lights for the maps and zones of Cataclysm and Mists of Pandaria to a fogdata.bin, placed and "
                "coloured by the 5.4.8 client's own light tables, with the layers of the Classic light whose lighting "
                "in the 5.4.8 client is most alike. The lights already in the file stay as they are, except the Classic "
-               "ones inside the zones that Cataclysm added to the old continents, and in Azshara and the Barrens, "
-               "which it reshaped. With --nights the new fog dims at night as that archive's light table does.")
+               "ones inside the zones that Cataclysm added to the old continents, and inside some that it reshaped: "
+               "Azshara, the Barrens, the Western Plaguelands, Silverpine Forest, Dustwallow Marsh and Thousand "
+               "Needles. With --nights the new fog dims at night as that archive's light table does.")
 LIGHT_DATA_FILE = "DBFilesClient\\LightData.dbc"
 SELECTED_LAYER_FLAG = 0x8
 CLEAR_WATER_SLOT = 1
@@ -61,9 +62,16 @@ PANDARIA_MAPS = frozenset({860})
 EASTERN_KINGDOMS = 0
 KALIMDOR = 1
 NEW_ZONES_ON_OLD_MAPS = (147, 155, 156, 157, 237, 323)
-RESHAPED_ZONES = (141, 153, 154)
+RESHAPED_ZONES = (141, 145, 146, 153, 154, 158, 295, 300)
 AZSHARA_LIGHT = 247
 AZSHARA_YARDS_SEEN_BEFORE = 667.0
+THOUSAND_NEEDLES_LIGHT = 230
+INSIDE_THOUSAND_NEEDLES = tuple(range(2812, 2821))
+CONTINUED_LIGHTS = {AZSHARA_LIGHT: AZSHARA_LIGHT, 28: 28, 31: 31, 34: 31, 211: THOUSAND_NEEDLES_LIGHT,
+                    THOUSAND_NEEDLES_LIGHT: THOUSAND_NEEDLES_LIGHT, 198: 198, 231: 231, 253: 253,
+                    **dict.fromkeys(INSIDE_THOUSAND_NEEDLES, THOUSAND_NEEDLES_LIGHT)}
+STORMS_OF_ANOTHER = {253: 198}
+SAME_IN_STORMS = (2546, 2618, 2619, 2682, 2683)
 SINGING_POOLS_PARAMS = 1071
 SUN_AND_FOG_SHARES = {SINGING_POOLS_PARAMS: (0.04, 0.65)}
 LEAST_OUTLINE_POINTS = 3
@@ -372,15 +380,36 @@ def with_fog_in_storms(light, general, fog):
     return tuple(slots)
 
 
-def azshara_template(fog, client):
-    classic, twin = ({light[0]: light for light in lights}[AZSHARA_LIGHT] for lights in (fog.lights, client.lights))
-    general, general_twin = (next(light for light in lights if light[1] == KALIMDOR and wide(light))
+def continued_template(fog, client, number):
+    classic, twin = ({light[0]: light for light in lights}[number] for lights in (fog.lights, client.lights))
+    stormy = STORMS_OF_ANOTHER.get(number)
+    general, general_twin = (next(light for light in lights if light[1] == classic[1] and
+                                  (light[0] == stormy if stormy else wide(light)))
                              for lights, wide in ((fog.lights, old.is_map_wide_classic),
                                                   (client.lights, old.is_map_wide)))
     storms = with_fog_in_storms(classic, general, fog)
     twins = tuple(ours if storms[index] == classic[index] else other
                   for index, (ours, other) in enumerate(zip(twin, general_twin)))
     return storms, twins, ()
+
+
+def with_slot(light, slot, params):
+    return light[:7 + slot] + (params,) + light[8 + slot:]
+
+
+def with_storm_of_the_place(light, template):
+    classic, twin = template[:2]
+    if light[0] in SAME_IN_STORMS:
+        classic, twin = (with_slot(one, old.STORM_SLOT, one[7 + old.CLEAR_SLOT]) for one in (classic, twin))
+    elif light[0] in INSIDE_THOUSAND_NEEDLES:
+        twin = with_slot(twin, old.STORM_SLOT, light[7 + old.STORM_SLOT])
+    return classic, twin, template[2]
+
+
+def continued_water(fog, light, template):
+    classic, twin = template[:2]
+    slot = 7 + CLEAR_WATER_SLOT
+    return fog.has_fog(classic[slot]) and twin[slot] == light[slot]
 
 
 def borrowed_lights(lights, zones):
@@ -407,7 +436,7 @@ def convert(fog, client, world):
     if not pool:
         raise SystemExit("no Classic light with fog has a twin in the client's Light table")
     water_pool = water_templates(pool, fog, client)
-    azshara = azshara_template(fog, client)
+    continued = {number: continued_template(fog, client, classic) for number, classic in CONTINUED_LIGHTS.items()}
     replaced = [light[0] for light in fog.lights if light[0] < old.GENERATED_ID_BASE and
                 not old.is_map_wide_classic(light) and world.replaces_classic(light[1], light[2], light[3])]
     fog.lights = [light for light in fog.lights if light[0] not in replaced]
@@ -423,13 +452,16 @@ def convert(fog, client, world):
         clear = light[7 + old.CLEAR_SLOT]
         if not world.takes(light) or not client.has_lighting(clear):
             continue
-        in_azshara = light[:2] == (AZSHARA_LIGHT, KALIMDOR)
-        template = azshara if in_azshara else old.nearest_template(pool, client.signature(clear))
+        continues = world.is_reshaped(light) and light[0] in continued
+        in_azshara = continues and light[0] == AZSHARA_LIGHT
+        template = continued[light[0]] if continues else old.nearest_template(pool, client.signature(clear))
+        template = with_storm_of_the_place(light, template)
         builder.yards_seen_before = AZSHARA_YARDS_SEEN_BEFORE if in_azshara else None
         builder.id_base = CATACLYSM_ID_BASE
         water = light[7 + CLEAR_WATER_SLOT]
         water = water if client.has_lighting(water) else clear
-        water_template = old.nearest_template(water_pool, client.signature(water))
+        keeps_water = continues and not in_azshara and continued_water(fog, light, template)
+        water_template = template if keeps_water else old.nearest_template(water_pool, client.signature(water))
         slots = builder.slots_of(light, template, water_template)
         start, end = (value / old.CLIENT_UNITS_PER_YARD for value in light[5:7])
         light_id = world.light_id(light)
