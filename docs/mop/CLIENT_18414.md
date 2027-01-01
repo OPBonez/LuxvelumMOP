@@ -1542,6 +1542,22 @@ among them, and whether its sky shows a sun is still to be seen.
 Lamps there glow by their own look (see Lamps). Azshara and the Barrens are described next; the other zones that
 Cataclysm changed on the old continents keep their Classic fog.
 
+**The sun at the Singing Pools.** On 1 January 2027 the owner found it too bright: in the screenshot the sky is 255 255 255
+from edge to edge. Lights 3389 to 3392 of the Wandering Isle all use the client's params 1071. Against the isle's general
+light 3525 their fog distance is 278 yards and not 611, so their fog and its sunlight are 2.2 times as dense, and the
+client's own glow is .50 and not .10, which already lifts their fog colour 151 163 173 to 206 228 247. The sky has little
+room left for the sun. `SUN_SHARES` in the tool scales the strength of the sun in the layers of these params to .07; the
+density, the colours and the shafts stay. Calculated for a sky in the client's fog colour, by the angle from the sun:
+
+| Sun | 5 degrees | 10 | 20 | 30 | 45 |
+|---|---|---|---|---|---|
+| 1 | 255 255 255 | 255 255 255 | 255 255 255 | 255 255 255 | 255 255 255 |
+| .25 | 255 255 255 | 255 255 255 | 255 255 255 | 247 255 255 | 233 255 255 |
+| .07 | 255 255 255 | 241 255 255 | 231 255 255 | 227 250 255 | 223 245 255 |
+
+No rule by the client's glow was made of it: Mulgore has .50 as well and was approved. Only these four lights differ in the
+new file. Not yet seen in the game.
+
 **Azshara and the Barrens.** Until 31 December 2026 they had Classic's lights, which cover only parts of them: the general
 light of Kalimdor, 191, made up 64 % of Azshara, 55 % of the Northern Barrens and 56 % of the Southern Barrens. The client
 has outlines for them, ZoneLight 141 (Azshara, light 247), 153 (both Barrens, light 193) and 154 (the inner Southern Barrens,

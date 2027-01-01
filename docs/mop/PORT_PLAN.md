@@ -211,6 +211,11 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] The client's own outlines and lights for them, and the Barrens' factors for the Southern Barrens
 - [ ] **Test:** both zones in the game, in clear weather and in a storm
 
+### Sun at the Singing Pools
+
+- [x] Weaker sun in the fog of the four lights there
+- [ ] **Test:** the sky toward the sun from the Singing Pools
+
 ## Known risks
 
 - **Anti-cheat.** `Scan.dll`, `Scan-64.dll` and `Warden` ship with this client, and the port patches a global in
