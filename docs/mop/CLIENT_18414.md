@@ -1546,8 +1546,8 @@ Cataclysm changed on the old continents keep their Classic fog.
 from edge to edge. Lights 3389 to 3392 of the Wandering Isle all use the client's params 1071. Against the isle's general
 light 3525 their fog distance is 278 yards and not 611, so their fog and its sunlight are 2.2 times as dense, and the
 client's own glow is .50 and not .10, which already lifts their fog colour 151 163 173 to 206 228 247. The sky has little
-room left for the sun. `SUN_SHARES` in the tool scales the strength of the sun in the layers of these params to .07; the
-density, the colours and the shafts stay. Calculated for a sky in the client's fog colour, by the angle from the sun:
+room left for the sun. The tool first scaled the strength of the sun in the layers of these params to .07; the
+density, the colours and the shafts stayed. Calculated for a sky in the client's fog colour, by the angle from the sun:
 
 | Sun | 5 degrees | 10 | 20 | 30 | 45 |
 |---|---|---|---|---|---|
@@ -1555,8 +1555,18 @@ density, the colours and the shafts stay. Calculated for a sky in the client's f
 | .25 | 255 255 255 | 255 255 255 | 255 255 255 | 247 255 255 | 233 255 255 |
 | .07 | 255 255 255 | 241 255 255 | 231 255 255 | 227 250 255 | 223 245 255 |
 
+With it the clouds came back, but the owner still found it slightly too bright the same evening: the open sky measured 246
+to 255 in red, 232 to 253 in green. What was left is the fog's own colour, .74 .88 1.00 against .32 .37 .43 in the
+client's fog, under the client's glow. `SUN_AND_FOG_SHARES` now has .04 for the sun and .65 for the fog's colours.
+Calculated for a sky like that one, 172 160 172 before the fog and the glow:
+
+| Sun, fog colour | 5 degrees | 10 | 20 | 30 | 45 |
+|---|---|---|---|---|---|
+| .07, 1 | 255 255 255 | 255 255 255 | 247 253 255 | 240 248 255 | 236 244 255 |
+| .04, .65 | 244 242 255 | 229 228 247 | 218 218 236 | 208 211 228 | 205 208 225 |
+
 No rule by the client's glow was made of it: Mulgore has .50 as well and was approved. Only these four lights differ in the
-new file. Not yet seen in the game.
+new file. The second step has not yet been seen in the game.
 
 **Azshara and the Barrens.** Until 31 December 2026 they had Classic's lights, which cover only parts of them: the general
 light of Kalimdor, 191, made up 64 % of Azshara, 55 % of the Northern Barrens and 56 % of the Southern Barrens. The client

@@ -65,7 +65,7 @@ RESHAPED_ZONES = (141, 153, 154)
 AZSHARA_LIGHT = 247
 AZSHARA_YARDS_SEEN_BEFORE = 667.0
 SINGING_POOLS_PARAMS = 1071
-SUN_SHARES = {SINGING_POOLS_PARAMS: 0.07}
+SUN_AND_FOG_SHARES = {SINGING_POOLS_PARAMS: (0.04, 0.65)}
 LEAST_OUTLINE_POINTS = 3
 BORROWED_ID_STEP = 10000
 BORROWED_POSITION = (1.0, 0.0, 1.0)
@@ -269,8 +269,12 @@ def key_between(keys, half_minute):
             [layer_between(a, b, fraction) for a, b in zip(before[1], after[1])])
 
 
-def with_less_sun(layer, share):
-    return (*layer[:LAYER_INTENSITY], layer[LAYER_INTENSITY] * share, *layer[LAYER_INTENSITY + 1:])
+def with_less_light(layer, sun, fog):
+    layer = list(layer)
+    layer[LAYER_INTENSITY] *= sun
+    for field in FOG_COLOURS:
+        layer[field] = dimmed(layer[field], fog)
+    return tuple(layer)
 
 
 class Builder(old.Builder):
@@ -280,8 +284,8 @@ class Builder(old.Builder):
     def add_params(self, params_id, classic_params, twin_params, target_params, *rest):
         first_key, first_layer = len(self.keys), len(self.layers)
         super().add_params(params_id, classic_params, twin_params, target_params, *rest)
-        if target_params in SUN_SHARES and not self.in_water:
-            self.layers[first_layer:] = [with_less_sun(layer, SUN_SHARES[target_params])
+        if target_params in SUN_AND_FOG_SHARES and not self.in_water:
+            self.layers[first_layer:] = [with_less_light(layer, *SUN_AND_FOG_SHARES[target_params])
                                          for layer in self.layers[first_layer:]]
         times = self.client.dimmed_times(target_params)
         keys = [(key, self.layers[key[2]:key[2] + key[1]]) for key in self.keys[first_key:]]
