@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 
@@ -85,7 +86,6 @@ struct Tally
 
 Moment g_moments[] = {
     {kModelsAfterWaterRva, "the models after the water", 0},
-    {kWeatherRva, "the weather", 0},
     {kLastModelsRva, "the last models", 0},
     {kAfterLastModelsRva, "what follows the last models", 0},
     {kAfterTheWorldRva, "what follows the world", 0},
@@ -105,6 +105,7 @@ StageBuffer g_vertex;
 StageBuffer g_pixel;
 Tally g_tally;
 std::set<std::string> g_sightings;
+std::map<uintptr_t, unsigned> g_askedFrom;
 unsigned g_traces = 0;
 unsigned g_framesMissed = 0;
 double g_secondsPerTick = 0.0;
@@ -285,6 +286,11 @@ Moment* MomentOfThisDraw()
         {
             RememberTheWorldCall();
             return nullptr;
+        }
+        const uintptr_t rva = reinterpret_cast<uintptr_t>(callers[index]) - g_clientImage.base();
+        if (rva > kSeeThroughWorldRva && rva < kSeeThroughWorldEndRva)
+        {
+            ++g_askedFrom[rva];
         }
         for (Moment& moment : g_moments)
         {
@@ -487,6 +493,16 @@ void Report()
                 "another lens, %.3f ms of the processor",
                 g_tally.fogged / frames, g_tally.placed / frames, g_tally.left / frames, g_tally.otherLens / frames,
                 g_tally.seconds * 1000.0 / frames);
+    std::string asked;
+    for (const auto& [rva, count] : g_askedFrom)
+    {
+        char entry[40];
+        std::snprintf(entry, sizeof(entry), " %llX %.1f,", static_cast<unsigned long long>(rva), count / frames);
+        asked += entry;
+    }
+    VF_LOG_INFO("mop:   see-through draws up to that moment, by the place that asked for them:%s",
+                asked.empty() ? " none" : asked.c_str());
+    g_askedFrom.clear();
     g_tally = {};
 }
 }

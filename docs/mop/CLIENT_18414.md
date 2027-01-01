@@ -1740,16 +1740,19 @@ has no saved line and no change of `WaterWaves`, `WaterWind` or `LocalLightPhase
 The fog used to be drawn after the whole world, so a flame took the fog of the hill behind it. `TransparentFog=1`, as in the 3.3.5a
 build, draws the fog before the see-through models and gives each of them fog for its own distance. Ctrl+F2 flips it.
 
-**The moment.** `0xA0CB70` draws the see-through part of the world. With the camera above the water it draws models (return address
-`0xA0CDEC`), the liquids, the models on the camera's side of the water (`0xA0CE8B`), the weather (`0xA0CE9A`), the last models
-(`0xA0CEB2`) and `0xD028A0` (`0xA0CEBD`); `0x9DCEE0` follows the world (`0xA0D312`). The hook on `IASetPrimitiveTopology`, which
-`0x1350D0` and its three sisters call before every draw, looks for one of the last five addresses among the callers of each blended draw.
+**The moment.** `0xA0CB70` draws the see-through part of the world, in two orders. It asks the world's `0x1C5C`, the camera's liquid. With
+the camera out of the water it draws the liquids (`0xA0C960`), the models beyond the surface (pass 4), the weather, the surface
+(`0xA0CA10`), the see-through map objects (`0xA191F0`), the models on the camera's side (pass 3, return address `0xA0CD7C`), the last
+models (pass 6, `0xA0CD8A`) and `0xA04D60` (`0xA0CD9C`); `0x9DCEE0` follows the world (`0xA0D312`). With the camera in the water the order
+from `0xA0CDA1` is the other way round. The hook on `IASetPrimitiveTopology`, which
+`0x1350D0` and its three sisters call before every draw, looks for one of those four addresses among the callers of each blended draw.
 The first hit draws the fog.
 
 The solid world before it has more than 600 blended draws a frame, and finding the callers of one takes about 2 µs. So the hook remembers
 where on the stack the return address of the solid world's call (`0xA0D301`) lies and skips every draw while it is there; the call of the
 see-through part right after it overwrites that place. The first run, 1 January 2027, still lacked this: it gave up after 600 searches in
-every frame, took 1.2 ms of the processor and changed nothing in the picture. Nothing of the client is patched. With the camera in a liquid, or when no such draw comes, the fog is drawn at
+every frame, took 1.2 ms of the processor and changed nothing in the picture. The second run found no moment either, in Elwynn, in
+zone 6452 and in Gilneas City: it watched the addresses of the order for a camera under water. Nothing of the client is patched. With the camera in a liquid, or when no such draw comes, the fog is drawn at
 the glow step as before.
 
 **The shaders.** The client keeps every shader in a table by name: five tables of `0x50` bytes at `0x129F350`, looked up by `0x1FAA20`.

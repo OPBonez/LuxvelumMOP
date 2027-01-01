@@ -99,10 +99,11 @@ constexpr uintptr_t kPixelShaderType = 4;
 constexpr uintptr_t kShaderConstantsRva = 0x01298230;
 constexpr uintptr_t kShaderConstantsSize = 0x1010;
 constexpr uintptr_t kSolidWorldRva = 0x00A0D301;
-constexpr uintptr_t kModelsAfterWaterRva = 0x00A0CE8B;
-constexpr uintptr_t kWeatherRva = 0x00A0CE9A;
-constexpr uintptr_t kLastModelsRva = 0x00A0CEB2;
-constexpr uintptr_t kAfterLastModelsRva = 0x00A0CEBD;
+constexpr uintptr_t kSeeThroughWorldRva = 0x00A0CB70;
+constexpr uintptr_t kSeeThroughWorldEndRva = 0x00A0CEE6;
+constexpr uintptr_t kModelsAfterWaterRva = 0x00A0CD7C;
+constexpr uintptr_t kLastModelsRva = 0x00A0CD8A;
+constexpr uintptr_t kAfterLastModelsRva = 0x00A0CD9C;
 constexpr uintptr_t kAfterTheWorldRva = 0x00A0D312;
 
 class ClientImage18414

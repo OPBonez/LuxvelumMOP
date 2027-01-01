@@ -152,6 +152,7 @@ GUARDS = [
     ("a shader's constant bytes are kept at 0x1C", 0x00130ED2, bytes.fromhex("410FB7581C")),
     ("a stage's constants end 0x1008 before its count", 0x00130F94, bytes.fromhex("488D97F8EFFFFF")),
     ("the next stage's constants follow at 0x1010", 0x00130FEC, bytes.fromhex("4881C710100000")),
+    ("the order of drawing asks for the camera's liquid", 0x00A0CC49, bytes.fromhex("83BB5C1C000000")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -198,10 +199,9 @@ RIP_TARGETS = [
     ("the constants of the vertex shader", 0x00130E93, 7, STAGE_CONSTANTS_RVA + 0x1008),
     ("the solid world is drawn", 0x00A0D2FC, 5, 0x00A0CFE0),
     ("the see-through world is drawn", 0x00A0D304, 5, 0x00A0CB70),
-    ("the models on the camera's side of the water are drawn", 0x00A0CE86, 5, DRAW_MODELS_RVA),
-    ("the weather is drawn", 0x00A0CE95, 5, 0x00D036C0),
-    ("the last models are drawn", 0x00A0CEAD, 5, DRAW_MODELS_RVA),
-    ("what follows the last models is drawn", 0x00A0CEB8, 5, 0x00D028A0),
+    ("the models on the camera's side of the water are drawn", 0x00A0CD77, 5, DRAW_MODELS_RVA),
+    ("the last models are drawn", 0x00A0CD85, 5, DRAW_MODELS_RVA),
+    ("what follows the last models is drawn", 0x00A0CD97, 5, 0x00A04D60),
     ("what follows the world is drawn", 0x00A0D30D, 5, 0x009DCEE0),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
