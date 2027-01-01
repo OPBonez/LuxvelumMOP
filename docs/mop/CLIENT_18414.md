@@ -647,7 +647,11 @@ while they hold the client's `0x54`, so the stronger blur of a drunk character s
 the wavering and the client's effect in slot 0 (`FFXUnderWaterLow`, `FFXUnderWaterHigh`), which has light patterns but no blur. The client
 writes the colours anew in every frame, so nothing has to be put back. `UnderwaterBlur=1` or the switch in the panel keeps the blur; it
 also stays where our fog does not draw, in lava and slime and with `UnderwaterMedium=0`. On leaving the water the log has the number of
-frames. Not yet seen in the game.
+frames.
+
+**Seen in the game, 2 January 2027, 01:02 to 01:04**, in Crystal Lake. The owner flipped the switch seven times and sent a picture of
+each state: without the blur the water plants and the robe have clean edges, with it they are soft, and colour and brightness look the
+same. The log had no error. The camera was still in the water when the log was read, so the count of frames has not been seen.
 
 **Seen in the game, 30 December 2026**, in the lake east of Goldshire, in real rain. The camera was in liquid 5, down to
 12.4 yards under the surface, and the logged opacities were the calculated ones for Elwynn at 10, 25, 50 and 100 yards.

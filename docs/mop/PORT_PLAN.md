@@ -180,7 +180,7 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] **Tested in the game, 31 December 2026:** a dive in Crystal Lake at 17:51 in the rain, and the surface from below
 - [ ] **Test:** the same dive in clear weather with a low sun
 - [x] The client's blur under water left out, as in 3.3.5a (`UnderwaterBlur`)
-- [ ] **Test:** a dive with the blur on and off in the panel
+- [x] **Tested in the game, 2 January 2027:** a dive in Crystal Lake with the blur on and off in the panel
 - [ ] **Test:** standing, walking, running, swimming and jumping in Crystal Lake, and drops of rain
 - [x] Water types of the zones added since Cataclysm (`convert_new_waters.py`)
 - [x] **Tested in the game, 31 December 2026:** a pool of the Wandering Isle; the rivers there were still
