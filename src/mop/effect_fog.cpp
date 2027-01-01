@@ -234,11 +234,27 @@ void ColourFor(Mixing mixing, const float* fog, float* colour)
     }
 }
 
-bool InTheSolidWorld()
+bool CannotBeTheMoment()
 {
     const auto* const here = static_cast<const uintptr_t*>(_AddressOfReturnAddress());
     const auto* const end = static_cast<const uintptr_t*>(reinterpret_cast<const NT_TIB*>(NtCurrentTeb())->StackBase);
-    return g_worldCall > here && g_worldCall < end && *g_worldCall == g_clientImage.Resolve(kSolidWorldRva);
+    const uintptr_t* const innerCall = g_worldCall - kSeeThroughWorldCalls / sizeof(uintptr_t);
+    if (!g_worldCall || innerCall <= here || g_worldCall >= end)
+    {
+        return false;
+    }
+    if (*g_worldCall != g_clientImage.Resolve(kAfterSeeThroughWorldRva))
+    {
+        return *g_worldCall == g_clientImage.Resolve(kSolidWorldRva);
+    }
+    for (const Moment& moment : g_moments)
+    {
+        if (*innerCall == g_clientImage.Resolve(moment.rva))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void RememberTheWorldCall()
@@ -315,7 +331,7 @@ void LookForTheMoment(ID3D11DeviceContext* context)
     {
         return;
     }
-    if (InTheSolidWorld())
+    if (CannotBeTheMoment())
     {
         ++g_tally.skipped;
         return;

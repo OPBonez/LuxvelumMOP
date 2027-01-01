@@ -152,6 +152,7 @@ GUARDS = [
     ("a shader's constant bytes are kept at 0x1C", 0x00130ED2, bytes.fromhex("410FB7581C")),
     ("a stage's constants end 0x1008 before its count", 0x00130F94, bytes.fromhex("488D97F8EFFFFF")),
     ("the next stage's constants follow at 0x1010", 0x00130FEC, bytes.fromhex("4881C710100000")),
+    ("the see-through world keeps 0x68 bytes of the stack", 0x00A0CB70, bytes.fromhex("40564883EC60")),
     ("the order of drawing asks for the camera's liquid", 0x00A0CC49, bytes.fromhex("83BB5C1C000000")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]

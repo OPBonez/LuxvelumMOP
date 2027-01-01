@@ -1750,7 +1750,8 @@ The first hit draws the fog.
 
 The solid world before it has more than 600 blended draws a frame, and finding the callers of one takes about 2 µs. So the hook remembers
 where on the stack the return address of the solid world's call (`0xA0D301`) lies and skips every draw while it is there; the call of the
-see-through part right after it overwrites that place. The first run, 1 January 2027, still lacked this: it gave up after 600 searches in
+see-through part right after it overwrites that place. During that call the return address `0x70` bytes below tells which step is being
+drawn, so the grass and the water, some 300 blended draws a frame, are skipped as well. The first run, 1 January 2027, still lacked this: it gave up after 600 searches in
 every frame, took 1.2 ms of the processor and changed nothing in the picture. The second run found no moment either, in Elwynn, in
 zone 6452 and in Gilneas City: it watched the addresses of the order for a camera under water. Nothing of the client is patched. With the camera in a liquid, or when no such draw comes, the fog is drawn at
 the glow step as before.
@@ -1774,6 +1775,12 @@ white, those that double to grey.
 Negative powers are allowed for `c26.z`, because near fog lifts dark colours steeply. Over 95 random cases of the shipped layers the
 greatest error of the curve had a median of .032, and .053 in nine of ten; with the powers 1 to 8 alone it was .069 and .108. Rays at the
 edge of the picture differ from the one curve by .051 in the median within 150 yd.
+
+**The third run**, 1 January 2027, 22:05, found the moment in every frame with the camera out of the water, always at the first models on
+the camera's side. 38 to 161 draws a frame took their own fog, nine in ten of them in their place, and none came through another lens. The
+game's own line for all of them was the same, from `c26` = -.000769 1 2.42 0. Left alone were the rain (`rain`, `patter`), text
+(`RebuffedMSDF`), `ProjTex2D` and the `Default_*` shaders, 67 to 110 draws a frame. The processor took .9 to 1.2 ms a frame, mostly for
+the callers of the grass; the fourth build no longer asks for those.
 
 **The log** names each new pair of shaders drawn after the fog once, with its blending, place, the game's line and ours, and every 1800
 frames how often the moment was found, by which address, how many draws were fogged or left, and the processor's time.
