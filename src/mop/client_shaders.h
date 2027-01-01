@@ -2,6 +2,8 @@
 
 #include <d3d11.h>
 
+#include <cstdint>
+
 namespace mop
 {
 enum class WaterShader
@@ -40,6 +42,7 @@ enum class RippleShader
     Discs
 };
 
+uintptr_t ClientShaderInState(uintptr_t state);
 RippleShader RippleShaderInUse(ID3D11PixelShader* shader);
 GrassShaderChoice GrassShaderInUse(ID3D11VertexShader* shader);
 WaterShaderChoice WaterShaderInUse(ID3D11PixelShader* shader);

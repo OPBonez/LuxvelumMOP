@@ -147,6 +147,9 @@ add_library(Luxvelum64 SHARED
     ${REPO_ROOT}/src/mop/light_archive.cpp
     ${REPO_ROOT}/src/mop/zone_fog.cpp
     ${REPO_ROOT}/src/mop/client_shaders.cpp
+    ${REPO_ROOT}/src/mop/client_effects.cpp
+    ${REPO_ROOT}/src/mop/effect_line.cpp
+    ${REPO_ROOT}/src/mop/effect_fog.cpp
     ${REPO_ROOT}/src/mop/water_surface.cpp
     ${REPO_ROOT}/src/mop/grass_sway.cpp
     ${REPO_ROOT}/src/mop/water_survey.cpp

@@ -1734,3 +1734,38 @@ imports `D3DCOMPILER_47.dll`, part of Windows, for the panel's two small shaders
 **Its first run**, 31 December 2026, Elwynn at 18:17 server time in the storm. The panel opened and closed twice, `Density` and `Haze`
 changed live, and the log had no errors. The window and `Present` are on the same thread. The owner reported that everything works. The log
 has no saved line and no change of `WaterWaves`, `WaterWind` or `LocalLightPhase`, so those are still to be seen in the game.
+
+## Flames, spells and other see-through models in the fog
+
+The fog used to be drawn after the whole world, so a flame took the fog of the hill behind it. `TransparentFog=1`, as in the 3.3.5a
+build, draws the fog before the see-through models and gives each of them fog for its own distance. Ctrl+F2 flips it.
+
+**The moment.** `0xA0CB70` draws the see-through part of the world. With the camera above the water it draws models (return address
+`0xA0CDEC`), the liquids, the models on the camera's side of the water (`0xA0CE8B`), the weather (`0xA0CE9A`), the last models
+(`0xA0CEB2`) and `0xD028A0` (`0xA0CEBD`); `0x9DCEE0` follows the world (`0xA0D312`). The hook on `IASetPrimitiveTopology`, which
+`0x1350D0` and its three sisters call before every draw, looks for one of the last five addresses among the callers of each blended draw.
+The first hit draws the fog. Nothing of the client is patched. With the camera in a liquid, or when no such draw comes, the fog is drawn at
+the glow step as before.
+
+**The shaders.** The client keeps every shader in a table by name: five tables of `0x50` bytes at `0x129F350`, looked up by `0x1FAA20`.
+`client_effects.cpp` finds the name of the shaders in use there. The models' vertex shaders `Diffuse_*`, `CDiffuse_*` and `Color_*` work
+out `f = min(max((z - c26.w) c26.x + c26.y, 0) ^ c26.z, 1)` from the view depth z, and the pixel shaders `Combiners_*` and `Illum` blend
+`lerp(c2.rgb, colour, f)`. Rain, map objects and the ground have other formulas and are left alone; `LitSphere_*` and `ShadowMonk*` have
+no fog at all.
+
+**The constants.** The client keeps a copy of each stage's constants at `0x1298230 + stage * 0x1010`. For a fogged draw both copies go
+into buffers of ours with `c26` and `c2.rgb` changed, bound in slot 0 for that draw. The client's own buffers come back for the next draw
+that takes no fog and at every change of target. A draw through another lens than the world's is left alone.
+
+**The line.** `effect_line.cpp` marches the zone's layers on the processor along 15 rays over the picture, 16 depths each, without the
+noise, the lamps and the shadows. The linear fog becomes one opacity on the screen that is exact over black and white, as in the 3.3.5a
+build. A model whose place is known from `c27` to `c29` (one model, or its first bone) gets the fog at that place. Models drawn many at a
+time, and particles given in world coordinates, get one curve for the whole picture. Blends that add light fade to black, those that darken to
+white, those that double to grey.
+
+Negative powers are allowed for `c26.z`, because near fog lifts dark colours steeply. Over 95 random cases of the shipped layers the
+greatest error of the curve had a median of .032, and .053 in nine of ten; with the powers 1 to 8 alone it was .069 and .108. Rays at the
+edge of the picture differ from the one curve by .051 in the median within 150 yd.
+
+**The log** names each new pair of shaders drawn after the fog once, with its blending, place, the game's line and ours, and every 1800
+frames how often the moment was found, by which address, how many draws were fogged or left, and the processor's time.

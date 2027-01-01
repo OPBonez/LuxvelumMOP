@@ -218,6 +218,11 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 - [x] Weaker sun in the fog of the four lights there
 - [x] **Tested in the game, 1 January 2027:** right, after a second step that dims the fog's colour as well
 
+### Flames, spells and other see-through models
+
+- [x] The fog drawn before them, and fog for their own distance (`TransparentFog`, Ctrl+F2)
+- [ ] **Test:** a torch or a spell in front of distant hills, distant flames, rain, beside water, and the log's list of shaders
+
 ## Known risks
 
 - **Anti-cheat.** `Scan.dll`, `Scan-64.dll` and `Warden` ship with this client, and the port patches a global in

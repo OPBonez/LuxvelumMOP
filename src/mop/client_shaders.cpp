@@ -23,13 +23,6 @@ uintptr_t ReadPointer(uintptr_t address)
     return *reinterpret_cast<const uintptr_t*>(address);
 }
 
-uintptr_t ShaderInState(uintptr_t state)
-{
-    const uintptr_t device = ReadPointer(g_clientImage.Resolve(kGraphicsDeviceRva));
-    const uintptr_t states = device ? ReadPointer(device + kDeviceStates) : 0;
-    return states ? ReadPointer(states + state * kDeviceStateSize) : 0;
-}
-
 bool VariantOf(uintptr_t rva, uintptr_t inUse, unsigned& variant)
 {
     const uintptr_t effect = ReadPointer(g_clientImage.Resolve(rva));
@@ -44,13 +37,20 @@ bool VariantOf(uintptr_t rva, uintptr_t inUse, unsigned& variant)
 }
 }
 
+uintptr_t ClientShaderInState(uintptr_t state)
+{
+    const uintptr_t device = ReadPointer(g_clientImage.Resolve(kGraphicsDeviceRva));
+    const uintptr_t states = device ? ReadPointer(device + kDeviceStates) : 0;
+    return states ? ReadPointer(states + state * kDeviceStateSize) : 0;
+}
+
 WaterShaderChoice WaterShaderInUse(ID3D11PixelShader* shader)
 {
     if (!shader || !g_clientImage.attached())
     {
         return {};
     }
-    const uintptr_t inUse = ShaderInState(kPixelShaderState);
+    const uintptr_t inUse = ClientShaderInState(kPixelShaderState);
     if (!inUse || ReadPointer(inUse) != reinterpret_cast<uintptr_t>(shader))
     {
         return {};
@@ -72,7 +72,7 @@ RippleShader RippleShaderInUse(ID3D11PixelShader* shader)
     {
         return RippleShader::None;
     }
-    const uintptr_t inUse = ShaderInState(kPixelShaderState);
+    const uintptr_t inUse = ClientShaderInState(kPixelShaderState);
     if (!inUse || ReadPointer(inUse) != reinterpret_cast<uintptr_t>(shader))
     {
         return RippleShader::None;
@@ -91,7 +91,7 @@ GrassShaderChoice GrassShaderInUse(ID3D11VertexShader* shader)
     {
         return {};
     }
-    const uintptr_t inUse = ShaderInState(kVertexShaderState);
+    const uintptr_t inUse = ClientShaderInState(kVertexShaderState);
     if (!inUse || ReadPointer(inUse) != reinterpret_cast<uintptr_t>(shader))
     {
         return {};

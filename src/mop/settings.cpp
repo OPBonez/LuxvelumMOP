@@ -103,6 +103,8 @@ const Setting kSettings[] = {
            "Keeps bright fog from being bleached white by the glow the game adds afterwards."),
     Switch(kFog, "FogHalfSize", "Work out at half size  (Ctrl+F3)", g_now.fog.halfSize,
            "Much cheaper for the graphics card. Off: full size."),
+    Switch(kFog, "TransparentFog", "Flames and spells by their own distance  (Ctrl+F2)", g_now.fog.effectsApart,
+           "Off: they take the fog of whatever stands behind them."),
 
     Range(kLight, "SunScatter", "Sun in the fog", g_now.zoneFog.sunScatter, 0.0f, 4.0f,
           "The sun's light in the fog, the halo around it."),

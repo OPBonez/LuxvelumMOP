@@ -27,6 +27,8 @@ void OnSceneFinished(SceneFinishedFn handler);
 void ExpectBackBuffer(IDXGISwapChain* swapChain);
 bool SceneDepthIsClearedEarly();
 bool GlowStepFollows();
+bool GlowStepIsUsual();
+bool FinishSceneEarly(ID3D11DeviceContext* context);
 void ExpectSnapshotSize(unsigned width, unsigned height);
 void SuspendDepthSelection(bool suspended);
 bool DepthSelectionSuspended();

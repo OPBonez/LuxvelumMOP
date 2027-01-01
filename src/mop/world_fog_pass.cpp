@@ -1,6 +1,7 @@
 #include "world_fog_pass.h"
 
 #include "depth_selection.h"
+#include "effect_fog.h"
 #include "fog_constants.h"
 #include "frame_inputs.h"
 #include "ground_level.h"
@@ -82,6 +83,7 @@ const ShaderCode kZoneShaderCode[kZoneShaders] = {
 
 WorldFogSettings g_settings;
 bool g_halfKeyHeld = false;
+bool g_effectKeyHeld = false;
 bool g_shown = true;
 bool g_waterKeyHeld = false;
 bool g_grassKeyHeld = false;
@@ -499,6 +501,10 @@ bool PressedWithControl(HWND window, int key, bool& heldBefore)
 
 void PollToggle(HWND window)
 {
+    if (PressedWithControl(window, VK_F2, g_effectKeyHeld))
+    {
+        FlipSetting("TransparentFog");
+    }
     if (PressedWithControl(window, VK_F3, g_halfKeyHeld))
     {
         FlipSetting("FogHalfSize");
@@ -613,6 +619,11 @@ bool ZoneFogShown()
     return g_settings.enabled && g_shown && g_zoneShown;
 }
 
+bool EffectsKeepTheirOwnFog()
+{
+    return ZoneFogShown() && g_settings.effectsApart;
+}
+
 bool StormShownAsTest()
 {
     return g_stormShown;
@@ -687,7 +698,7 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     moment.clientFogColour = g_colour;
     moment.farClip = constants.ground[1];
     moment.seconds = SecondsNow();
-    moment.glowFollows = GlowStepFollows();
+    moment.glowFollows = GlowStepFollows() || GlowStepIsUsual();
     moment.noiseReady = g_noiseReady;
     ZoneFog zone = {};
     ID3D11ShaderResourceView* const sceneCopy =
@@ -704,6 +715,10 @@ void DrawWorldFog(ID3D11DeviceContext* context, ID3D11RenderTargetView* scene)
     constants.march[3] = AnyBanks(zone) ? kBankSteps : kEvenSteps;
     std::memcpy(constants.zoneLayers, zone.layers, sizeof(constants.zoneLayers));
     WatchInputs(constants, authored, sky.indoors);
+    if (authored && EffectsKeepTheirOwnFog())
+    {
+        KeepFogForEffects(constants, zone);
+    }
     NoiseConstants noise = {};
     std::memcpy(noise.patches, zone.patches, sizeof(noise.patches));
     std::memcpy(noise.layers, zone.banks, sizeof(noise.layers));

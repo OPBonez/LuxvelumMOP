@@ -2,6 +2,7 @@
 
 #include "client_shaders.h"
 #include "depth_selection.h"
+#include "effect_fog.h"
 #include "interface_start.h"
 #include "ripple_step.h"
 #include "vtable_hook.h"
@@ -190,6 +191,7 @@ void ChooseRippleShader(ID3D11DeviceContext* context)
 void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PRIMITIVE_TOPOLOGY topology)
 {
     const SetTopologyFn real = g_realSetTopology;
+    BeforeEffectDraw(context);
     if (g_drawing.kind != WaterShader::None && !DepthSelectionSuspended())
     {
         SurveyWaterDraw(context, g_drawing);
@@ -212,7 +214,8 @@ void STDMETHODCALLTYPE SetTopologyWrapper(ID3D11DeviceContext* context, D3D11_PR
 
 void WatchWaterDraws(ID3D11DeviceContext* context)
 {
-    if (AwaitingInterface())
+    if (AwaitingInterface() || (*reinterpret_cast<void***>(context))[kSetTopologySlot] ==
+                                   reinterpret_cast<void*>(&SetTopologyWrapper))
     {
         return;
     }
@@ -234,6 +237,10 @@ void STDMETHODCALLTYPE SetPixelShaderWrapper(ID3D11DeviceContext* context, ID3D1
         return;
     }
     EndWaterDraws(context);
+    if (EffectsKeepTheirOwnFog())
+    {
+        WatchWaterDraws(context);
+    }
     if (g_spreading != RippleShader::None)
     {
         EndRippleDraw(context);
@@ -336,6 +343,7 @@ void FinishWaterFrame(ID3D11DeviceContext* context)
     g_drawing = {};
     g_ownDrawn = false;
     g_spreading = RippleShader::None;
+    FinishEffectFrame(context);
     FinishRippleFrame();
     FinishWaterDepthFrame();
     FinishWaterLookFrame();

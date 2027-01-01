@@ -49,6 +49,9 @@ SHADER_CONSTANTS_RVA = 0x0157D5B0
 RIPPLE_SPREAD_SHADER_RVA = 0x013695A0
 RIPPLE_DISC_SHADER_RVA = 0x013695B0
 RIPPLE_WINDOW_COUNT_RVA = 0x0136953C
+SHADER_TABLES_RVA = 0x0129F350
+STAGE_CONSTANTS_RVA = 0x01298230
+DRAW_MODELS_RVA = 0x0017E0B0
 
 GUARDS = [
     ("ILoadD3dLib prologue", LOAD_D3D_LIB_RVA, bytes.fromhex("4883EC28")),
@@ -140,6 +143,15 @@ GUARDS = [
     ("a disc's strength is read at 0x10", 0x0056A1C8, bytes.fromhex("F3440F104210")),
     ("a disc's radius is read at 0xC", 0x0056A1E2, bytes.fromhex("F30F10420C")),
     ("a disc's second number is read at 4", 0x0056A2AA, bytes.fromhex("F30F104A04")),
+    ("a table of shaders is empty at 0x48", 0x001FAA38, bytes.fromhex("837948FF")),
+    ("its buckets hang at 0x30", 0x001FAA50, bytes.fromhex("4D8B6D30")),
+    ("a bucket is 0x18 bytes and starts at 0x10", 0x001FAA5C, bytes.fromhex("4F8D24494B8B5CE510")),
+    ("the next shader is kept at 8 past the link", 0x001FAA80, bytes.fromhex("488B7C1808")),
+    ("a shader's name hangs at 0x28", 0x001FAA89, bytes.fromhex("488B4B28")),
+    ("a table of shaders is 0x50 bytes", 0x001194DB, bytes.fromhex("4B8D34A4")),
+    ("a shader's constant bytes are kept at 0x1C", 0x00130ED2, bytes.fromhex("410FB7581C")),
+    ("a stage's constants end 0x1008 before its count", 0x00130F94, bytes.fromhex("488D97F8EFFFFF")),
+    ("the next stage's constants follow at 0x1010", 0x00130FEC, bytes.fromhex("4881C710100000")),
     ("the glow is returned from 0x208", 0x00CA8863, bytes.fromhex("F30F108008020000")),
 ]
 
@@ -182,6 +194,13 @@ RIP_TARGETS = [
     ("the shader that spreads ripples is read for a draw", 0x0056B544, 7, RIPPLE_SPREAD_SHADER_RVA),
     ("the shader for discs of ripples is read for a draw", 0x0056A6B6, 7, RIPPLE_DISC_SHADER_RVA),
     ("the ripple windows are counted", 0x0056B79D, 7, RIPPLE_WINDOW_COUNT_RVA),
+    ("the tables of shaders", 0x001194D1, 7, SHADER_TABLES_RVA),
+    ("the constants of the vertex shader", 0x00130E93, 7, STAGE_CONSTANTS_RVA + 0x1008),
+    ("the models on the camera's side of the water are drawn", 0x00A0CE86, 5, DRAW_MODELS_RVA),
+    ("the weather is drawn", 0x00A0CE95, 5, 0x00D036C0),
+    ("the last models are drawn", 0x00A0CEAD, 5, DRAW_MODELS_RVA),
+    ("what follows the last models is drawn", 0x00A0CEB8, 5, 0x00D028A0),
+    ("what follows the world is drawn", 0x00A0D30D, 5, 0x009DCEE0),
     ("the storm limit is applied", 0x009C0716, 8, MOST_STORM_RVA),
 ]
 

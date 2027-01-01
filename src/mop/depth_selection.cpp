@@ -1,5 +1,6 @@
 #include "depth_selection.h"
 
+#include "effect_fog.h"
 #include "frame_inputs.h"
 #include "ground_level.h"
 #include "interface_start.h"
@@ -598,6 +599,7 @@ void STDMETHODCALLTYPE SetRenderTargetsWrapper(ID3D11DeviceContext* context, UIN
 {
     if (!g_suspended)
     {
+        EndEffectDraws(context);
         EndWaterDraws(context);
     }
     if (g_suspended || !g_allowed)
@@ -728,6 +730,31 @@ bool SceneDepthIsClearedEarly()
 bool GlowStepFollows()
 {
     return g_landmarkSeen && g_landmarkFrame == g_frame;
+}
+
+bool GlowStepIsUsual()
+{
+    return g_landmarkSeen && g_frame - g_landmarkFrame <= 1;
+}
+
+bool FinishSceneEarly(ID3D11DeviceContext* context)
+{
+    if (g_suspended || !g_allowed || g_finishedThisFrame || !g_bound || !g_sceneFinished)
+    {
+        return false;
+    }
+    ID3D11RenderTargetView* scene = nullptr;
+    context->OMGetRenderTargets(1, &scene, nullptr);
+    const bool onScreen = scene && ResourceOf(scene) == g_backBuffer;
+    if (onScreen)
+    {
+        TakeSnapshot(context, g_bound);
+        SuspendDepthSelection(true);
+        g_sceneFinished(context, scene);
+        SuspendDepthSelection(false);
+    }
+    SafeRelease(scene);
+    return onScreen;
 }
 
 void AllowDepthSnapshot(bool allowed)

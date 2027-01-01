@@ -85,6 +85,24 @@ constexpr uintptr_t kRippleListEntries = 8;
 constexpr uintptr_t kEffectVariantCount = 0x58;
 constexpr uintptr_t kEffectVariants = 0x60;
 constexpr uintptr_t kShaderSize = 0x38;
+constexpr uintptr_t kShaderConstantBytes = 0x1C;
+constexpr uintptr_t kEffectName = 0x28;
+constexpr uintptr_t kShaderTablesRva = 0x0129F350;
+constexpr uintptr_t kShaderTableSize = 0x50;
+constexpr uintptr_t kShaderTableBuckets = 0x30;
+constexpr uintptr_t kShaderTableMask = 0x48;
+constexpr uintptr_t kShaderBucketSize = 0x18;
+constexpr uintptr_t kShaderBucketFirst = 0x10;
+constexpr uintptr_t kShaderLinkNext = 8;
+constexpr uintptr_t kVertexShaderType = 0;
+constexpr uintptr_t kPixelShaderType = 4;
+constexpr uintptr_t kShaderConstantsRva = 0x01298230;
+constexpr uintptr_t kShaderConstantsSize = 0x1010;
+constexpr uintptr_t kModelsAfterWaterRva = 0x00A0CE8B;
+constexpr uintptr_t kWeatherRva = 0x00A0CE9A;
+constexpr uintptr_t kLastModelsRva = 0x00A0CEB2;
+constexpr uintptr_t kAfterLastModelsRva = 0x00A0CEBD;
+constexpr uintptr_t kAfterTheWorldRva = 0x00A0D312;
 
 class ClientImage18414
 {
