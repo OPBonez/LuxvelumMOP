@@ -1782,5 +1782,13 @@ game's own line for all of them was the same, from `c26` = -.000769 1 2.42 0. Le
 (`RebuffedMSDF`), `ProjTex2D` and the `Default_*` shaders, 67 to 110 draws a frame. The processor took .9 to 1.2 ms a frame, mostly for
 the callers of the grass; the fourth build no longer asks for those.
 
+**The fourth run**, 1 January 2027, 23:39 to 23:42, near Goldshire at night in the rain: the moment in every frame, 52 to 179 draws fogged,
+30 to 49 left, no error. About 3 draws a frame are asked for their callers and 850 to 1280 skipped; the processor takes .48 to .67 ms.
+In the owner's two pictures, with the switch on and off, the near lantern keeps its glow with the switch on and the far ones are dimmer with
+distance. The rain is clearer with it, because it is drawn after the fog and has none, as in the 3.3.5a build, where testers
+liked that. The haze over the road and around the bushes differs between the two pictures for another reason, the drifting banks: with the
+switch off and the camera still, the fog added 27, 7 and 27 of 255 to the picture's red at 23:40:58, 23:41:03 and 23:41:08. With the switch
+on, the log's "before the fog" is measured at the glow step and so already holds the fog. Which picture had the switch on is told by the rain.
+
 **The log** names each new pair of shaders drawn after the fog once, with its blending, place, the game's line and ours, and every 1800
 frames how often the moment was found, by which address, how many draws were fogged or left, and the processor's time.

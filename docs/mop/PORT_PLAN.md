@@ -221,7 +221,8 @@ Here the real reverse engineering begins: the work that `engine.cpp`'s 148 addre
 ### Flames, spells and other see-through models
 
 - [x] The fog drawn before them, and fog for their own distance (`TransparentFog`, Ctrl+F2)
-- [ ] **Test:** a torch or a spell in front of distant hills, distant flames, rain, beside water, and the log's list of shaders
+- [x] **Tested in the game, 1 January 2027:** lanterns near and far and rain, near Goldshire at night
+- [ ] **Test:** spells, a campfire in front of distant hills, and flames beside water
 
 ## Known risks
 
