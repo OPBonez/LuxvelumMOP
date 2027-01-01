@@ -98,6 +98,7 @@ constexpr uintptr_t kVertexShaderType = 0;
 constexpr uintptr_t kPixelShaderType = 4;
 constexpr uintptr_t kShaderConstantsRva = 0x01298230;
 constexpr uintptr_t kShaderConstantsSize = 0x1010;
+constexpr uintptr_t kSolidWorldRva = 0x00A0D301;
 constexpr uintptr_t kModelsAfterWaterRva = 0x00A0CE8B;
 constexpr uintptr_t kWeatherRva = 0x00A0CE9A;
 constexpr uintptr_t kLastModelsRva = 0x00A0CEB2;

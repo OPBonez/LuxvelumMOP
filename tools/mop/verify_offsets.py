@@ -196,6 +196,8 @@ RIP_TARGETS = [
     ("the ripple windows are counted", 0x0056B79D, 7, RIPPLE_WINDOW_COUNT_RVA),
     ("the tables of shaders", 0x001194D1, 7, SHADER_TABLES_RVA),
     ("the constants of the vertex shader", 0x00130E93, 7, STAGE_CONSTANTS_RVA + 0x1008),
+    ("the solid world is drawn", 0x00A0D2FC, 5, 0x00A0CFE0),
+    ("the see-through world is drawn", 0x00A0D304, 5, 0x00A0CB70),
     ("the models on the camera's side of the water are drawn", 0x00A0CE86, 5, DRAW_MODELS_RVA),
     ("the weather is drawn", 0x00A0CE95, 5, 0x00D036C0),
     ("the last models are drawn", 0x00A0CEAD, 5, DRAW_MODELS_RVA),

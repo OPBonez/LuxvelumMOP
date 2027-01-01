@@ -1744,7 +1744,12 @@ build, draws the fog before the see-through models and gives each of them fog fo
 `0xA0CDEC`), the liquids, the models on the camera's side of the water (`0xA0CE8B`), the weather (`0xA0CE9A`), the last models
 (`0xA0CEB2`) and `0xD028A0` (`0xA0CEBD`); `0x9DCEE0` follows the world (`0xA0D312`). The hook on `IASetPrimitiveTopology`, which
 `0x1350D0` and its three sisters call before every draw, looks for one of the last five addresses among the callers of each blended draw.
-The first hit draws the fog. Nothing of the client is patched. With the camera in a liquid, or when no such draw comes, the fog is drawn at
+The first hit draws the fog.
+
+The solid world before it has more than 600 blended draws a frame, and finding the callers of one takes about 2 µs. So the hook remembers
+where on the stack the return address of the solid world's call (`0xA0D301`) lies and skips every draw while it is there; the call of the
+see-through part right after it overwrites that place. The first run, 1 January 2027, still lacked this: it gave up after 600 searches in
+every frame, took 1.2 ms of the processor and changed nothing in the picture. Nothing of the client is patched. With the camera in a liquid, or when no such draw comes, the fog is drawn at
 the glow step as before.
 
 **The shaders.** The client keeps every shader in a table by name: five tables of `0x50` bytes at `0x129F350`, looked up by `0x1FAA20`.

@@ -10,6 +10,8 @@
 #include "world_state.h"
 #include "../log.h"
 
+#include <intrin.h>
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -22,7 +24,7 @@ namespace mop
 namespace
 {
 constexpr ULONG kMostCallers = 32;
-constexpr unsigned kMostSearches = 600;
+constexpr unsigned kMostSearches = 2000;
 constexpr unsigned kReportFrames = 1800;
 constexpr unsigned kMostSightings = 90;
 constexpr unsigned kMostTraces = 3;
@@ -73,6 +75,7 @@ struct Tally
     unsigned inWater = 0;
     unsigned refused = 0;
     unsigned searches = 0;
+    unsigned skipped = 0;
     unsigned fogged = 0;
     unsigned placed = 0;
     unsigned left = 0;
@@ -90,6 +93,8 @@ Moment g_moments[] = {
 
 Search g_search = Search::Looking;
 unsigned g_searches = 0;
+const uintptr_t* g_worldCall = nullptr;
+bool g_reportedFirst = false;
 bool g_fogKept = false;
 bool g_fogUsual = false;
 float g_lens[2] = {};
@@ -228,6 +233,28 @@ void ColourFor(Mixing mixing, const float* fog, float* colour)
     }
 }
 
+bool InTheSolidWorld()
+{
+    const auto* const here = static_cast<const uintptr_t*>(_AddressOfReturnAddress());
+    const auto* const end = static_cast<const uintptr_t*>(reinterpret_cast<const NT_TIB*>(NtCurrentTeb())->StackBase);
+    return g_worldCall > here && g_worldCall < end && *g_worldCall == g_clientImage.Resolve(kSolidWorldRva);
+}
+
+void RememberTheWorldCall()
+{
+    const auto* const here = static_cast<const uintptr_t*>(_AddressOfReturnAddress());
+    const auto* const end = static_cast<const uintptr_t*>(reinterpret_cast<const NT_TIB*>(NtCurrentTeb())->StackBase);
+    const uintptr_t wanted = g_clientImage.Resolve(kSolidWorldRva);
+    for (const uintptr_t* place = end - 1; place > here; --place)
+    {
+        if (*place == wanted)
+        {
+            g_worldCall = place;
+            return;
+        }
+    }
+}
+
 void TraceCallers(void* const* callers, USHORT count)
 {
     std::string line;
@@ -254,6 +281,11 @@ Moment* MomentOfThisDraw()
     }
     for (USHORT index = 0; index < count; ++index)
     {
+        if (reinterpret_cast<uintptr_t>(callers[index]) == g_clientImage.Resolve(kSolidWorldRva))
+        {
+            RememberTheWorldCall();
+            return nullptr;
+        }
         for (Moment& moment : g_moments)
         {
             if (reinterpret_cast<uintptr_t>(callers[index]) == g_clientImage.Resolve(moment.rva))
@@ -273,7 +305,16 @@ bool CameraInLiquid()
 
 void LookForTheMoment(ID3D11DeviceContext* context)
 {
-    if (!g_fogUsual || !g_clientImage.attached() || !GlowStepIsUsual() || MixingOf(context) == Mixing::Solid)
+    if (!g_fogUsual || !g_clientImage.attached() || !GlowStepIsUsual())
+    {
+        return;
+    }
+    if (InTheSolidWorld())
+    {
+        ++g_tally.skipped;
+        return;
+    }
+    if (MixingOf(context) == Mixing::Solid)
     {
         return;
     }
@@ -299,6 +340,12 @@ void LookForTheMoment(ID3D11DeviceContext* context)
         g_search = Search::Fogged;
         ++moment->frames;
         ++g_tally.found;
+        if (!g_reportedFirst)
+        {
+            g_reportedFirst = true;
+            VF_LOG_INFO("mop: the fog is drawn before the effects, first at %s after %u searches", moment->name,
+                        g_searches);
+        }
     }
     else
     {
@@ -433,9 +480,9 @@ void Report()
     }
     const double frames = static_cast<double>(g_tally.frames);
     VF_LOG_INFO("mop: the fog was drawn before the effects in %u of %u frames, at%s in water %u, refused %u, %.1f "
-                "searches a frame",
+                "searches a frame, %.1f draws skipped",
                 g_tally.found, g_tally.wanted, moments.empty() ? " no moment," : moments.c_str(), g_tally.inWater,
-                g_tally.refused, g_tally.searches / frames);
+                g_tally.refused, g_tally.searches / frames, g_tally.skipped / frames);
     VF_LOG_INFO("mop:   a frame: %.1f draws fogged by themselves, %.1f of them in their place, %.1f left, %.1f of "
                 "another lens, %.3f ms of the processor",
                 g_tally.fogged / frames, g_tally.placed / frames, g_tally.left / frames, g_tally.otherLens / frames,
